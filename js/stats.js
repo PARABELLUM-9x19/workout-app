@@ -154,6 +154,18 @@ export function weekStreak(state, now = new Date()) {
   return n;
 }
 
+// 연속 운동 일수: 오늘(안 했으면 어제)부터 거꾸로 매일 끝낸 운동이 있는 날 수
+const dayKey = (d) => { const x = new Date(d); return `${x.getFullYear()}-${x.getMonth()}-${x.getDate()}`; };
+export function dayStreak(state, now = new Date()) {
+  const days = new Set(state.workouts.filter((w) => w.finished).map((w) => dayKey(w.date)));
+  const cur = new Date(now);
+  if (!days.has(dayKey(cur))) cur.setDate(cur.getDate() - 1);
+  let n = 0;
+  while (days.has(dayKey(cur))) { n++; cur.setDate(cur.getDate() - 1); }
+  return n;
+}
+export const doneToday = (state, now = new Date()) => state.workouts.some((w) => w.finished && dayKey(w.date) === dayKey(now));
+
 const partOf = (state) => Object.fromEntries(state.exercises.map((e) => [e.id, e.part]));
 
 // 최근 days일 동안 부위별 일반 세트 수

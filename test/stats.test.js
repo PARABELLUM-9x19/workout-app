@@ -148,7 +148,7 @@ test('퀵블럭 38kg 세트 + 0.5kg: 5.5~36.5kg, 0.5kg 단위', () => {
 test('루틴 생성: 매트+덤벨이면 헬스장·의자 종목 없이 주 3회 전신 A/B', () => {
   const s = emptyState();
   const eq = ['매트', '덤벨'];
-  const g = generateRoutines(s.exercises, { equipment: eq, goal: '근비대', days: 3, minutes: 30 });
+  const g = generateRoutines(s.exercises, { equipment: eq, goal: '근비대', days: 3, minutes: 30, split: 'split' });
   assert.equal(g.routines.length, 2);
   for (const r of g.routines) {
     assert.equal(r.items.length, 5);
@@ -156,7 +156,7 @@ test('루틴 생성: 매트+덤벨이면 헬스장·의자 종목 없이 주 3�
   }
   const first = new Set(g.routines[0].items.map((i) => i.exerciseId));
   assert.ok(g.routines[1].items.some((i) => !first.has(i.exerciseId)));
-  const g4 = generateRoutines(s.exercises, { equipment: [], goal: '체력', days: 4, minutes: 20 });
+  const g4 = generateRoutines(s.exercises, { equipment: [], goal: '체력', days: 4, minutes: 20, split: 'split' });
   assert.deepEqual(g4.routines.map((r) => r.name), ['상체', '하체']);
   for (const r of g4.routines) for (const i of r.items) assert.equal(s.exercises.find((x) => x.id === i.exerciseId).needs.length, 0);
 });
@@ -173,4 +173,29 @@ test('progression: 실패 세트·RPE·연속 미달 반영', () => {
   assert.equal(progression(s, r, 10, s.settings), null); // 한 번 미달 → 그대로(제안 없음)
   add('d', '2026-12-07T10:00:00Z', [{ w: 13.5, r: 7, type: 'n' }]);
   assert.equal(progression(s, r, 10, s.settings).w, 11.5); // 2번 연속 미달 → 한 단계 낮춤
+});
+
+test('루틴 생성: 매일 전신은 A/B/C 3개, 날마다 종목이 바뀌고 주 4회 이상이면 세트 줄임', () => {
+  const s = emptyState();
+  const eq = ['매트', '덤벨', '벤치', '복근롤러'];
+  const g = generateRoutines(s.exercises, { equipment: eq, goal: '근비대', days: 6, minutes: 45 });
+  assert.deepEqual(g.routines.map((r) => r.name), ['전신 A', '전신 B', '전신 C']);
+  const [a, b, c] = g.routines.map((r) => new Set(r.items.map((i) => i.exerciseId)));
+  const same = (x, y) => [...x].filter((id) => y.has(id)).length;
+  assert.ok(same(a, b) <= 1 && same(b, c) <= 1, '이웃한 날 종목이 거의 안 겹침');
+  for (const r of g.routines) {
+    const parts = new Set(r.items.map((i) => s.exercises.find((x) => x.id === i.exerciseId).part));
+    assert.ok(parts.has('하체') && parts.has('가슴') && parts.has('등'), '매일 전신');
+    assert.ok(r.items.every((i) => i.sets <= 2));
+  }
+});
+
+test('연속 일수: 오늘 안 했으면 어제부터 세고, 하루 빠지면 끊김', async () => {
+  const { dayStreak, doneToday } = await import('../js/stats.js');
+  const now = new Date(2026, 11, 5, 20);
+  const wo = (d) => ({ finished: true, date: new Date(2026, 11, d, 9).toISOString(), entries: [] });
+  assert.equal(dayStreak({ workouts: [wo(2), wo(3), wo(4)] }, now), 3);
+  assert.equal(doneToday({ workouts: [wo(4)] }, now), false);
+  assert.equal(dayStreak({ workouts: [wo(2), wo(4), wo(5)] }, now), 2);
+  assert.equal(dayStreak({ workouts: [wo(2), wo(3)] }, now), 0);
 });

@@ -7,6 +7,10 @@ const DAYS = {
   'B': ['lunge', 'push_h', 'pull_v|pull_h', 'glute', 'rear|side', 'core', 'tri', 'calf'],
   '상체': ['push_h', 'pull_h', 'push_v', 'pull_v|pull_h', 'side', 'bi', 'tri', 'rear'],
   '하체': ['squat', 'hinge', 'lunge', 'glute', 'calf', 'core', 'core'],
+  // 매일 전신: 날마다 순서와 종목을 바꿔서 같은 부위 같은 자극이 겹치지 않게
+  'F1': ['squat', 'push_h', 'pull_h', 'hinge', 'push_v', 'core', 'side', 'bi'],
+  'F2': ['lunge', 'push_h', 'pull_v|pull_h', 'glute', 'rear|side', 'core', 'tri', 'calf'],
+  'F3': ['hinge', 'push_v', 'pull_h', 'squat', 'push_h', 'core', 'bi', 'rear|side'],
   '밀기': ['push_h', 'push_v', 'push_h', 'side', 'tri', 'tri'],
   '당기기': ['pull_h', 'pull_v|pull_h', 'hinge', 'rear', 'bi', 'bi'],
 };
@@ -17,6 +21,7 @@ const SPLITS = {
   5: { name: '밀기·당기기·하체 3분할', days: [['밀기', '밀기'], ['당기기', '당기기'], ['하체', '하체']] },
   6: { name: '밀기·당기기·하체 3분할', days: [['밀기', '밀기'], ['당기기', '당기기'], ['하체', '하체']] },
 };
+const FULL = { name: '매일 전신 (종목 로테이션)', days: [['전신 A', 'F1'], ['전신 B', 'F2'], ['전신 C', 'F3']] };
 const COUNT = { 20: 4, 30: 5, 45: 6, 60: 7 }; // 시간당 종목 수
 const ISO = new Set(['side', 'rear', 'bi', 'tri', 'calf', 'core']);
 
@@ -30,12 +35,16 @@ function dose(goal, ex, pattern) {
 
 const GOAL_NAME = { 근비대: '벌크업', 근력: '스트렝스', 체력: '커팅' };
 
-export function generateRoutines(exercises, { equipment, goal, days, minutes }) {
+export function generateRoutines(exercises, { equipment, goal, days, minutes, split: mode = 'full' }) {
   const avail = exercises.filter((e) => e.pattern && canDo(e, equipment));
-  const split = SPLITS[Math.min(6, Math.max(2, days))];
+  const full = mode === 'full';
+  const split = full ? { ...FULL, days: FULL.days.slice(0, Math.min(3, Math.max(2, days))) } : SPLITS[Math.min(6, Math.max(2, days))];
+  // 매일 전신을 주 4회 이상 하면 종목당 세트를 1개 줄여 회복 여유 확보
+  const doseFor = (ex, p) => { const d = dose(goal, ex, p); return full && days >= 4 ? { ...d, sets: Math.max(2, d.sets - 1) } : d; };
   const used = new Set();
   // 무게를 올릴 수 있는 덤벨 종목을 먼저, 체력 목표면 맨몸 먼저. 이미 다른 날 쓴 종목은 뒤로.
-  const rank = (e) => (used.has(e.id) ? 10 : 0) + (goal === '체력' ? (e.kind === 'w' ? 1 : 0) : (e.kind === 'w' ? 0 : 1)) - (e.needs?.includes('벤치') ? 0.5 : 0) - (e.needs?.includes('복근롤러') ? 1.5 : 0); // 벤치·롤러 있으면 그 종목 우선 (가동범위·강도 큼)
+  let prev = new Set(); // 매일 전신: 바로 전날 종목은 피하고, 그 전 종목은 살짝만 뒤로
+  const rank = (e) => (full ? (prev.has(e.id) ? 10 : used.has(e.id) ? 0.8 : 0) : (used.has(e.id) ? 10 : 0)) + (goal === '체력' ? (e.kind === 'w' ? 1 : 0) : (e.kind === 'w' ? 0 : 1)) - (e.needs?.includes('벤치') ? 0.5 : 0) - (e.needs?.includes('복근롤러') ? 1.5 : 0); // 벤치·롤러 있으면 그 종목 우선 (가동범위·강도 큼)
   const routines = split.days.map(([name, key]) => {
     const n = COUNT[minutes] ?? 5;
     const items = [];
@@ -44,16 +53,17 @@ export function generateRoutines(exercises, { equipment, goal, days, minutes }) 
       if (items.length >= n) break;
       for (const pattern of slot.split('|')) {
         const pick = avail.filter((e) => e.pattern === pattern && !today.has(e.id)).sort((a, b) => rank(a) - rank(b))[0];
-        if (pick) { today.add(pick.id); used.add(pick.id); items.push({ exerciseId: pick.id, ...dose(goal, pick, pattern) }); break; }
+        if (pick) { today.add(pick.id); used.add(pick.id); items.push({ exerciseId: pick.id, ...doseFor(pick, pattern) }); break; }
       }
     }
     if (goal === '체력') {
       const c = avail.find((e) => e.pattern === 'cardio' && !today.has(e.id));
-      if (c) items.push({ exerciseId: c.id, ...dose(goal, c, 'cardio') });
+      if (c) items.push({ exerciseId: c.id, ...doseFor(c, 'cardio') });
     }
+    prev = today;
     return { name, items };
   });
   const eq = equipment.length ? equipment.join('·') : '맨몸';
-  const reason = `${eq}로 할 수 있는 운동만 골랐어. 주 ${days}회라 ${split.name}, ${GOAL_NAME[goal] ?? goal} 목표라 ${goal === '근력' ? '무겁게 적은 횟수' : goal === '체력' ? '가볍게 많은 횟수' : '중간 무게로 10~12회'}.`;
+  const reason = `${eq}로 할 수 있는 운동만 골랐어. ${full ? `매일 전신으로 하되 전신 ${split.days.map((d) => d[0].slice(-1)).join('→')} 순서로 종목을 바꿔 돌려,` : `주 ${days}회라 ${split.name},`} ${GOAL_NAME[goal] ?? goal} 목표라 ${goal === '근력' ? '무겁게 적은 횟수' : goal === '체력' ? '가볍게 많은 횟수' : '중간 무게로 10~12회'}.`;
   return { routines, reason, avail: avail.length };
 }

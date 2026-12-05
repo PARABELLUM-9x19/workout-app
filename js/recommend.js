@@ -24,14 +24,22 @@ export function recommendToday(state, now = new Date()) {
     return bits.join('. ') || '회복 상태 무난';
   };
 
+  // 로테이션: 최근에 한 루틴, 지난 운동과 종목이 겹치는 루틴은 뒤로
+  const done = state.workouts.filter((w) => w.finished).sort((a, b) => b.date.localeCompare(a.date));
+  const lastIds = new Set((done[0]?.entries ?? []).map((e) => e.exerciseId));
+  const ago = (r) => { const w = done.find((x) => x.routineId === r.id); return w ? (now - new Date(w.date)) / 36e5 : Infinity; };
   let pick = null;
   for (const r of state.routines) {
     const parts = [...new Set(r.items.map((i) => partOf[i.exerciseId]).filter(Boolean))];
     if (!parts.length) continue;
-    const s = score(parts);
+    const overlap = r.items.filter((i) => lastIds.has(i.exerciseId)).length / r.items.length;
+    const s = score(parts) - overlap * 40 - (ago(r) < 72 ? (72 - ago(r)) / 72 * 30 : 0);
     if (!pick || s > pick.score) pick = { routine: r, parts, score: s };
   }
-  if (pick) return { recovery: rec, week, routine: pick.routine, reason: reasonFor(pick.parts) };
+  if (pick) {
+    const swap = !fresh && lastIds.size && !pick.routine.items.some((i) => lastIds.has(i.exerciseId));
+    return { recovery: rec, week, routine: pick.routine, reason: (swap ? '지난번과 다른 종목으로 돌림. ' : '') + reasonFor(pick.parts) };
+  }
 
   // 루틴이 없으면: 회복됐고 이번 주 덜 한 부위 2개
   const parts = rec.map((r) => r.part).filter((p) => p !== '코어')
