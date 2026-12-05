@@ -1,0 +1,47 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mergeStates } from '../js/merge.js';
+
+const ex = [{ id: 'e1', name: '푸시업' }];
+const wo = (id, reps, extra = {}) => ({ id, date: '2026-12-01T10:00:00Z', finished: true, entries: [{ exerciseId: 'e1', sets: [{ w: 0, r: reps, type: 'n' }] }], ...extra });
+const st = (over) => ({ version: 5, exercises: ex, routines: [], workouts: [], body: [], settings: { rest: 120, goal: '근비대' }, ...over });
+
+test('양쪽에서 새로 추가한 기록은 둘 다 남음', () => {
+  const base = st({ workouts: [wo('a', 10)] });
+  const local = st({ workouts: [wo('a', 10), wo('phone', 12)], savedAt: '2026-12-05T10:00:00Z' });
+  const remote = st({ workouts: [wo('a', 10)], body: [{ id: 'b1', date: '2026-12-05', weight: 63.2 }], savedAt: '2026-12-05T09:00:00Z' });
+  const m = mergeStates(base, local, remote);
+  assert.deepEqual(m.workouts.map((w) => w.id).sort(), ['a', 'phone']);
+  assert.equal(m.body[0].weight, 63.2);
+});
+
+test('한쪽에서 지운 건 되살아나지 않음, 다른 쪽이 고쳤으면 살림', () => {
+  const base = st({ workouts: [wo('a', 10), wo('b', 10)] });
+  const local = st({ workouts: [wo('b', 10)], savedAt: '2026-12-05T10:00:00Z' }); // a 삭제, b 그대로
+  const remote = st({ workouts: [wo('a', 10), wo('b', 15)], savedAt: '2026-12-05T09:00:00Z' }); // b 수정
+  assert.deepEqual(mergeStates(base, local, remote).workouts.map((w) => [w.id, w.entries[0].sets[0].r]), [['b', 15]]);
+  const local2 = st({ workouts: [wo('a', 10)], savedAt: '2026-12-05T10:00:00Z' }); // b 삭제
+  assert.deepEqual(mergeStates(base, local2, remote).workouts.map((w) => w.id).sort(), ['a', 'b']); // 저쪽이 b를 고쳐서 살림
+});
+
+test('같은 항목을 양쪽이 다르게 고치면 더 최근에 저장한 쪽', () => {
+  const base = st({ workouts: [wo('a', 10)] });
+  const local = st({ workouts: [wo('a', 11)], savedAt: '2026-12-05T08:00:00Z' });
+  const remote = st({ workouts: [wo('a', 12)], savedAt: '2026-12-05T09:00:00Z', settings: { rest: 90, goal: '근비대' } });
+  const m = mergeStates(base, { ...local, settings: { rest: 120, goal: '근력' } }, remote);
+  assert.equal(m.workouts[0].entries[0].sets[0].r, 12);
+  assert.deepEqual(m.settings, { rest: 90, goal: '근력' }); // 설정은 키별로: rest는 저쪽만, goal은 이쪽만 바꿈
+});
+
+test('기준 없이(처음 연결) 합치면 같은 이름 종목은 저장소 id로 맞추고 기록은 다 남김', () => {
+  const local = st({ exercises: [{ id: 'x9', name: '푸시업' }], workouts: [{ ...wo('p', 8), entries: [{ exerciseId: 'x9', sets: [{ w: 0, r: 8, type: 'n' }] }] }], savedAt: '2026-12-05T10:00:00Z' });
+  const remote = st({ workouts: [wo('a', 10)], savedAt: '2026-12-05T09:00:00Z' });
+  const m = mergeStates(null, local, remote);
+  assert.deepEqual(m.exercises.map((x) => x.id), ['e1']);
+  assert.deepEqual(m.workouts.map((w) => [w.id, w.entries[0].exerciseId]).sort(), [['a', 'e1'], ['p', 'e1']]);
+});
+
+test('사진 삭제 목록은 합집합', () => {
+  const m = mergeStates(st({}), st({ photoDeleted: ['p1'] }), st({ photoDeleted: ['p2'] }));
+  assert.deepEqual(m.photoDeleted.sort(), ['p1', 'p2']);
+});

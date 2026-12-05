@@ -3,10 +3,12 @@
 import { store, render, toast } from './store.js';
 import { save } from './db.js';
 import { toJSON, parseBackup } from './backup.js';
+import { mergeStates } from './merge.js';
 import { allPhotos, putPhoto, delPhoto } from './photos.js';
 
 const TOKEN = 'workout-app/ghtoken';
 const META = 'workout-app/sync'; // { lastSync, sha }
+const BASE = 'workout-app/sync-base'; // 마지막으로 저장소와 맞춘 기록 (합칠 때 기준)
 const FILE = 'backup.json';
 export const status = { busy: false, msg: '', at: null };
 
@@ -43,14 +45,20 @@ async function getRemote() {
 async function push(sha) {
   const s = store.state;
   const at = s.savedAt;
-  const r = await gh(`repos/${repo()}/contents/${FILE}`, { method: 'PUT', body: JSON.stringify({ message: `기록 동기화 ${new Date().toLocaleString('ko-KR')}`, content: enc(toJSON(s)), ...(sha ? { sha } : {}) }) });
+  const text = toJSON(s);
+  const r = await gh(`repos/${repo()}/contents/${FILE}`, { method: 'PUT', body: JSON.stringify({ message: `기록 동기화 ${new Date().toLocaleString('ko-KR')}`, content: enc(text), ...(sha ? { sha } : {}) }) });
   setMeta({ lastSync: at, sha: r.content.sha });
+  setBase(text);
 }
+
+const setBase = (text) => { try { localStorage.setItem(BASE, text); } catch { localStorage.removeItem(BASE); } }; // 용량 넘치면 기준 없이 합침(합집합)
+const getBase = () => { try { const t = localStorage.getItem(BASE); return t ? parseBackup(t) : null; } catch { return null; } };
 
 function take(remote) {
   store.state = parseBackup(remote.text);
   save(store.state);
   setMeta({ lastSync: store.state.savedAt, sha: remote.sha });
+  setBase(remote.text);
 }
 
 // 양쪽 비교: 원격만 바뀜 → 받기, 폰만 바뀜 → 올리기, 둘 다 → 물어보기
@@ -62,12 +70,14 @@ export async function sync(manual = false) {
     const remote = await getRemote();
     const dirty = !m.lastSync || (store.state.savedAt || '') > m.lastSync;
     const remoteNew = remote && remote.sha !== m.sha;
-    if (remoteNew && (!dirty || !m.sha)) {
-      if (m.sha || !store.state.workouts.length || confirm('저장소에 기록이 있어. 그걸로 이 폰 기록을 바꿀까? (취소하면 이 폰 기록을 저장소에 올림)')) take(remote);
-      else await push(remote.sha);
-    } else if (remoteNew && dirty) {
-      if (confirm('다른 기기와 이 폰 기록이 둘 다 바뀌었어. 저장소 기록으로 바꿀까? (취소하면 이 폰 기록으로 덮어씀)')) take(remote);
-      else await push(remote.sha);
+    const blank = !store.state.workouts.length && !store.state.body.length; // 새로 깐 앱: 저장소 걸 그대로 받음
+    if (remoteNew && (!dirty || (!m.sha && blank))) take(remote);
+    else if (remoteNew && dirty) {
+      // 양쪽 다 바뀜: 항목별로 합쳐서 올림 (처음 연결이면 기준 없이 둘 다 살림)
+      store.state = mergeStates(m.sha ? getBase() : null, store.state, parseBackup(remote.text));
+      save(store.state);
+      await push(remote.sha);
+      if (manual) toast('양쪽 기록을 합쳤어');
     } else if (dirty || !remote) await push(remote?.sha);
     await syncPhotos();
     Object.assign(status, { msg: '', at: new Date() });
@@ -113,12 +123,12 @@ export async function connect(repoName, tk) {
   if (!r.private) throw new Error('공개 레포야. 기록이 다 보이니까 비공개 레포로 해줘');
   localStorage.setItem(TOKEN, tk);
   store.state.settings.syncRepo = repoName;
-  localStorage.removeItem(META);
+  localStorage.removeItem(META); localStorage.removeItem(BASE);
   save(store.state);
   await sync(true);
 }
 export function disconnect() {
-  localStorage.removeItem(TOKEN); localStorage.removeItem(META);
+  localStorage.removeItem(TOKEN); localStorage.removeItem(META); localStorage.removeItem(BASE);
   store.state.settings.syncRepo = '';
   save(store.state);
 }
