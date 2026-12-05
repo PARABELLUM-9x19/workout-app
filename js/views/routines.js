@@ -1,6 +1,6 @@
 // 루틴 탭: 목록, 편집, 복사, 기본 템플릿
 import { store, commit, esc, exName, exById, go, fmtTarget, bar } from '../store.js';
-import { PARTS, volumeZone } from '../config.js';
+import { MUSCLES, volumeZone } from '../config.js';
 import { planVolume, routineLoad } from '../stats.js';
 import { uid } from '../db.js';
 import { openPicker } from './picker.js';
@@ -14,9 +14,9 @@ export function routinesView() {
   const days = s.settings.days;
   const vol = planVolume(s, s.routines, days);
   return `<h1 class="hello">루틴</h1>
-    ${s.routines.length ? `<section class="card"><h3>주 ${days}회 돌리면 부위별 주간 세트</h3>
-      <p class="muted small">루틴 ${s.routines.length}개를 번갈아 할 때 예상치. 보조로 쓰이는 부위는 반 세트로 셈 (벤치프레스 → 팔·어깨 0.5). 주 8~15세트 권장, 19세트부터 효율 뚝</p>
-      ${PARTS.map((p) => { const z = volumeZone(vol[p]); return `<div class="kv"><span>${p}</span>${bar((vol[p] / 20) * 100, z.cls)}<span class="small">${vol[p]} ${z.label}</span></div>`; }).join('')}
+    ${s.routines.length ? `<section class="card"><h3>주 ${days}회 돌리면 근육별 주간 세트</h3>
+      <p class="muted small">루틴 ${s.routines.length}개를 번갈아 할 때 예상치. 보조로 쓰이는 근육은 반 세트로 셈 (벤치프레스 → 삼두·전면어깨 0.5). 주 8~15세트 권장, 19세트부터 효율 뚝</p>
+      ${MUSCLES.filter((m) => vol[m]).map((m) => { const z = volumeZone(vol[m]); return `<div class="kv"><span>${m}</span>${bar((vol[m] / 20) * 100, z.cls)}<span class="small">${vol[m]} ${z.label}</span></div>`; }).join('')}
     </section>` : ''}
     ${s.routines.map((r) => { const l = routineLoad(s, r, s.settings.rest); return `<section class="card">
       <div class="row"><h3>${esc(r.name)} <span class="muted small">${l.sets}세트 · 약 ${l.minutes}분</span></h3><span>

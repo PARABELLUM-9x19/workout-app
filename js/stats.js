@@ -1,6 +1,6 @@
 // 통계 계산(순수 함수). 웜업 세트는 볼륨·기록·PR 계산에서 뺌.
 // 종목 기록 방식(kind): w 무게×횟수 → 추정 1RM, r 횟수 / t 시간 → 최고 횟수(초)
-import { PARTS, RECOVERY_HOURS, SECONDARY } from './config.js';
+import { PARTS, RECOVERY_HOURS, SECONDARY, MUSCLES, muscleLoad } from './config.js';
 import { dumbbellOptions, stepWeight } from './dumbbell.js';
 
 const HOUR = 36e5;
@@ -183,13 +183,27 @@ export function routineLoad(state, r, rest = 120) {
   return { sets, minutes: Math.round((sets * (40 + Math.max(120, rest))) / 60) };
 }
 
-// 루틴들을 주 days일 로테이션으로 돌릴 때 부위별 주간 세트 예상
+const addMuscles = (out, ex, n) => { for (const [m, f] of Object.entries(muscleLoad(ex))) out[m] += n * f; };
+
+// 루틴들을 주 days일 로테이션으로 돌릴 때 세부 근육별 주간 세트 예상
 export function planVolume(state, routines, days) {
   const ex = exMap(state);
-  const out = Object.fromEntries(PARTS.map((p) => [p, 0]));
+  const out = Object.fromEntries(MUSCLES.map((m) => [m, 0]));
   if (!routines.length) return out;
-  for (const r of routines) for (const i of r.items) addSets(out, ex[i.exerciseId], i.sets);
-  for (const p of PARTS) out[p] = Math.round((out[p] * days) / routines.length * 2) / 2;
+  for (const r of routines) for (const i of r.items) addMuscles(out, ex[i.exerciseId], i.sets);
+  for (const m of MUSCLES) out[m] = Math.round((out[m] * days) / routines.length * 2) / 2;
+  return out;
+}
+
+// 최근 days일 세부 근육별 세트 (보조 0.5)
+export function muscleSets(state, days = 7, now = new Date()) {
+  const ex = exMap(state);
+  const since = now - days * 24 * HOUR;
+  const out = Object.fromEntries(MUSCLES.map((m) => [m, 0]));
+  for (const wo of state.workouts) {
+    if (!wo.finished || new Date(wo.date) < since) continue;
+    for (const e of wo.entries) addMuscles(out, ex[e.exerciseId], working(e.sets).length);
+  }
   return out;
 }
 
