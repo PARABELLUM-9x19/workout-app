@@ -8,13 +8,14 @@ import { exercisesView, exerciseView, exerciseActions } from './views/exercises.
 import { statsView, statsActions } from './views/stats.js';
 import { meView, meActions } from './views/me.js';
 import { setupActions } from './views/setup.js';
+import { coachView, coachActions } from './views/coach.js';
 
-const actions = { ...pickerActions, ...workoutActions, ...historyActions, ...routineActions, ...exerciseActions, ...statsActions, ...meActions, ...setupActions };
+const actions = { ...pickerActions, ...workoutActions, ...historyActions, ...routineActions, ...exerciseActions, ...statsActions, ...meActions, ...setupActions, ...coachActions };
 const $main = document.getElementById('main');
 
 const routes = {
   today: todayView, history: historyView, routines: routinesView, routine: routineEditView,
-  stats: statsView, me: meView, exercises: exercisesView, exercise: exerciseView,
+  stats: statsView, coach: coachView, me: meView, exercises: exercisesView, exercise: exerciseView,
 };
 const tabOf = { routine: 'routines', exercises: 'me', exercise: 'me' };
 
