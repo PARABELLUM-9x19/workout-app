@@ -1,52 +1,176 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { e1rm, workoutVolume, lastSets, exerciseHistory, weeklySummary } from '../js/stats.js';
+import { e1rm, workoutVolume, lastSets, exerciseHistory, weeklySummary, checkPR, progression, plates, weekStreak, partSets, recovery } from '../js/stats.js';
 import { parseBackup, toCSV, toJSON } from '../js/backup.js';
+import { migrate } from '../js/db.js';
+import { recommendToday } from '../js/recommend.js';
 
-const state = {
-  version: 1,
-  exercises: [{ id: 'b', name: '벤치프레스' }, { id: 's', name: '스쿼트' }],
+const mk = () => ({
+  version: 3,
+  exercises: [{ id: 'b', name: '벤치프레스', part: '가슴', needs: ['헬스장'], kind: 'w' }, { id: 's', name: '스쿼트', part: '하체', needs: ['헬스장'], kind: 'w' },
+    { id: 'r', name: '원암 덤벨로우', part: '등', needs: ['덤벨'], kind: 'w' }, { id: 'p', name: '푸시업', part: '가슴', needs: [], kind: 'r', harder: '디클라인 푸시업' }],
   routines: [],
+  body: [],
+  settings: { unit: 'kg', step: 2.5, rest: 90, bar: 20, wakeLock: true, equipment: ['덤벨', '헬스장'], db: { handle: 5.5, plates: [{ w: 2, n: 14 }, { w: 1, n: 2 }] } },
   workouts: [
-    { id: '1', date: '2026-12-01T10:00:00Z', finished: true, entries: [{ exerciseId: 'b', sets: [{ w: 60, r: 8 }, { w: 60, r: 7 }] }] },
-    { id: '2', date: '2026-12-03T10:00:00Z', finished: true, entries: [{ exerciseId: 'b', sets: [{ w: 62.5, r: 8 }] }, { exerciseId: 's', sets: [{ w: 80, r: 5 }] }] },
-    { id: '3', date: '2026-12-05T10:00:00Z', finished: false, entries: [{ exerciseId: 'b', sets: [{ w: 100, r: 1 }] }] },
+    { id: '1', date: '2026-12-01T10:00:00Z', end: '2026-12-01T11:00:00Z', finished: true, entries: [{ exerciseId: 'b', sets: [{ w: 40, r: 10, type: 'w' }, { w: 60, r: 8, type: 'n' }, { w: 60, r: 7, type: 'n' }] }] },
+    { id: '2', date: '2026-12-03T10:00:00Z', end: '2026-12-03T11:00:00Z', finished: true, entries: [{ exerciseId: 'b', sets: [{ w: 62.5, r: 8, type: 'n' }] }, { exerciseId: 's', sets: [{ w: 80, r: 5, type: 'n' }] }] },
+    { id: '3', date: '2026-12-05T10:00:00Z', finished: false, entries: [{ exerciseId: 'b', sets: [] }] },
   ],
-};
+});
+const state = mk();
 
 test('e1rm: 1회는 무게 그대로, 그 외 Epley', () => {
   assert.equal(e1rm(100, 1), 100);
   assert.equal(e1rm(60, 10), 80);
 });
 
-test('볼륨', () => assert.equal(workoutVolume(state.workouts[0]), 60 * 8 + 60 * 7));
+test('볼륨은 웜업 제외', () => assert.equal(workoutVolume(state.workouts[0]), 60 * 8 + 60 * 7));
 
 test('lastSets: 진행 중 운동은 빼고 가장 최근 완료 세션', () => {
-  assert.deepEqual(lastSets(state, 'b'), [{ w: 62.5, r: 8 }]);
+  assert.deepEqual(lastSets(state, 'b'), [{ w: 62.5, r: 8, type: 'n' }]);
+  assert.deepEqual(lastSets(state, 'b', '2')[0], { w: 40, r: 10, type: 'w' });
   assert.equal(lastSets(state, 'x'), null);
 });
 
-test('exerciseHistory: 오래된 순, 탑세트와 추정 1RM', () => {
+test('exerciseHistory: 오래된 순, 웜업 제외 탑세트와 추정 1RM', () => {
   const h = exerciseHistory(state, 'b');
   assert.equal(h.length, 2);
-  assert.equal(h[0].date, '2026-12-01T10:00:00Z');
-  assert.deepEqual(h[1].top, { w: 62.5, r: 8 });
-  assert.equal(h[1].e1rm, 79.2);
+  assert.deepEqual(h[0].top, { w: 60, r: 8, type: 'n' });
+  assert.equal(h[1].best, 79.2);
 });
 
-test('weeklySummary: 이번 주 완료 운동만', () => {
-  const [thisWeek] = weeklySummary(state, 1, new Date('2026-12-05T12:00:00Z'));
-  assert.equal(thisWeek.count, 2);
-  assert.equal(thisWeek.volume, 900 + 500 + 400);
+test('checkPR: 무게 갱신, 1RM 갱신, 웜업·처음 종목은 제외', () => {
+  const wo = state.workouts[2];
+  assert.match(checkPR(state, 'b', wo, { w: 65, r: 5, type: 'n' }), /최고 무게/);
+  assert.match(checkPR(state, 'b', wo, { w: 62.5, r: 10, type: 'n' }), /1RM/);
+  assert.equal(checkPR(state, 'b', wo, { w: 60, r: 5, type: 'n' }), null);
+  assert.equal(checkPR(state, 'b', wo, { w: 100, r: 5, type: 'w' }), null);
+  assert.equal(checkPR(state, 'r', wo, { w: 50, r: 5, type: 'n' }), null);
+});
+
+test('progression: 목표 다 채웠을 때만 제안, 덤벨은 실제 무게, 맨몸은 횟수+변형', () => {
+  const ex = (id) => state.exercises.find((e) => e.id === id);
+  assert.equal(progression(state, ex('b'), 8, state.settings).w, 65);
+  assert.equal(progression(state, ex('b'), 10, state.settings), null);
+  assert.equal(progression(state, ex('b'), undefined, state.settings), null);
+  const s = mk();
+  s.workouts.push({ id: '9', date: '2026-12-04T10:00:00Z', finished: true, entries: [
+    { exerciseId: 'r', sets: [{ w: 11.5, r: 10, type: 'n' }] }, { exerciseId: 'p', sets: [{ w: 0, r: 15, type: 'n' }, { w: 0, r: 15, type: 'n' }] }] });
+  assert.equal(progression(s, ex('r'), 10, s.settings).w, 13.5); // 덤벨 다음 단계: 1kg 원판 양쪽
+  const pu = progression(s, ex('p'), 15, s.settings);
+  assert.equal(pu.r, 17);
+  assert.equal(pu.harder, '디클라인 푸시업');
+  s.workouts.push({ id: '10', date: '2026-12-04T12:00:00Z', finished: true, entries: [{ exerciseId: 'r', sets: [{ w: 35.5, r: 10, type: 'n' }] }] });
+  assert.equal(progression(s, ex('r'), 10, s.settings).r, 12); // 최대 무게면 횟수
+});
+
+test('plates: 한쪽 원판 계산', () => {
+  assert.deepEqual(plates(100, 20), [25, 15]);
+  assert.deepEqual(plates(62.5, 20), [20, 1.25]);
+  assert.deepEqual(plates(20, 20), []);
+  assert.equal(plates(21, 20), null);
+});
+
+test('weeklySummary / weekStreak', () => {
+  const now = new Date('2026-12-05T12:00:00Z');
+  const [w] = weeklySummary(state, 1, now);
+  assert.equal(w.count, 2);
+  assert.equal(w.volume, 900 + 500 + 400);
+  assert.equal(weekStreak(state, now), 1);
+  assert.equal(weekStreak(state, new Date('2026-12-09T12:00:00Z')), 1); // 이번 주 비어도 지난주부터
+  assert.equal(weekStreak(state, new Date('2026-12-20T12:00:00Z')), 0);
+});
+
+test('partSets / recovery', () => {
+  const now = new Date('2026-12-04T11:00:00Z');
+  const p = partSets(state, 7, now);
+  assert.equal(p['가슴'], 3);
+  assert.equal(p['하체'], 1);
+  const r = Object.fromEntries(recovery(state, now).map((x) => [x.part, x.pct]));
+  assert.equal(r['가슴'], 50); // 24h / 48h
+  assert.equal(r['하체'], 33); // 24h / 72h
+  assert.equal(r['등'], 100);
+});
+
+test('recommendToday: 루틴 중 회복되고 덜 한 쪽, 근거 포함', () => {
+  const s = mk();
+  s.routines = [{ id: 'A', name: '가슴날', items: [{ exerciseId: 'b', sets: 3, reps: 8 }] }, { id: 'B', name: '등날', items: [{ exerciseId: 'r', sets: 3, reps: 8 }] }];
+  const rec = recommendToday(s, new Date('2026-12-04T11:00:00Z'));
+  assert.equal(rec.routine.id, 'B');
+  assert.match(rec.reason, /등 회복 완료/);
+  s.routines = [];
+  const rec2 = recommendToday(s, new Date('2026-12-04T11:00:00Z'));
+  assert.ok(rec2.parts.includes('등'));
+  assert.ok(rec2.exerciseIds.includes('r'));
+});
+
+test('migrate: v1 데이터 변환', () => {
+  const v1 = { version: 1, exercises: [{ id: 'b', name: '벤치프레스', cat: '가슴' }, { id: 'z', name: '내 운동', cat: '' }], routines: [{ id: 'A', name: 'x', exerciseIds: ['b'] }],
+    workouts: [{ id: '1', date: '2026-12-01T10:00:00Z', finished: true, entries: [{ exerciseId: 'b', sets: [{ w: 60, r: 8 }] }] }] };
+  const s = migrate(v1);
+  assert.equal(s.version, 3);
+  assert.equal(s.exercises[0].id, 'b');
+  assert.deepEqual(s.exercises[0].needs, ['헬스장']);
+  assert.equal(s.exercises[1].kind, 'w');
+  assert.ok(s.exercises.some((x) => x.name === '푸시업'));
+  assert.deepEqual(s.routines[0].items, [{ exerciseId: 'b', sets: 3, reps: 10 }]);
+  assert.equal(s.workouts[0].entries[0].sets[0].type, 'n');
+  assert.equal(s.settings.onboarded, true);
 });
 
 test('백업: 왕복 + 잘못된 파일 거부', () => {
-  assert.deepEqual(parseBackup(toJSON(state)), state);
+  assert.deepEqual(parseBackup(toJSON(state)), migrate(mk()));
   assert.throws(() => parseBackup('{"foo":1}'));
 });
 
-test('CSV: 완료 운동 세트만, 헤더 포함', () => {
+test('CSV: 완료 운동 세트만, 타입 포함', () => {
   const lines = toCSV(state).split('\n');
-  assert.equal(lines.length, 1 + 4);
-  assert.equal(lines[1], '"2026-12-01","벤치프레스","1","60","8"');
+  assert.equal(lines.length, 1 + 5);
+  assert.equal(lines[1], '"2026-12-01","벤치프레스","1","40","10","w",""');
+});
+
+import { dumbbellOptions, nearest, stepWeight, sideText, changeText } from '../js/dumbbell.js';
+import { generateRoutines } from '../js/generator.js';
+import { emptyState, canDo } from '../js/db.js';
+
+test('퀵블럭 38kg 세트 + 0.5kg: 5.5~36.5kg, 0.5kg 단위', () => {
+  const o = dumbbellOptions({ handle: 5.5, plates: [{ w: 2, n: 14 }, { w: 1, n: 2 }, { w: 0.5, n: 2 }] });
+  assert.equal(o[0].w, 5.5);
+  assert.equal(o.at(-1).w, 36.5);
+  assert.equal(o.length, 32);
+  assert.equal(sideText(nearest(o, 12.5)), '2kg 1장 + 1kg 1장 + 0.5kg 1장');
+  assert.equal(stepWeight(o, 12.5, 1), 13.5);
+  assert.equal(changeText(nearest(o, 11.5), nearest(o, 15.5)), '2kg 1장 추가');
+  assert.equal(changeText(nearest(o, 15.5), nearest(o, 9.5)), '2kg 1장 빼기, 1kg 1장 빼기');
+});
+
+test('루틴 생성: 매트+덤벨이면 헬스장·의자 종목 없이 주 3회 전신 A/B', () => {
+  const s = emptyState();
+  const eq = ['매트', '덤벨'];
+  const g = generateRoutines(s.exercises, { equipment: eq, goal: '근비대', days: 3, minutes: 30 });
+  assert.equal(g.routines.length, 2);
+  for (const r of g.routines) {
+    assert.equal(r.items.length, 5);
+    for (const i of r.items) assert.ok(canDo(s.exercises.find((x) => x.id === i.exerciseId), eq));
+  }
+  const first = new Set(g.routines[0].items.map((i) => i.exerciseId));
+  assert.ok(g.routines[1].items.some((i) => !first.has(i.exerciseId)));
+  const g4 = generateRoutines(s.exercises, { equipment: [], goal: '체력', days: 4, minutes: 20 });
+  assert.deepEqual(g4.routines.map((r) => r.name), ['상체', '하체']);
+  for (const r of g4.routines) for (const i of r.items) assert.equal(s.exercises.find((x) => x.id === i.exerciseId).needs.length, 0);
+});
+
+test('progression: 실패 세트·RPE·연속 미달 반영', () => {
+  const s = mk();
+  const r = s.exercises.find((e) => e.id === 'r');
+  const add = (id, date, sets) => s.workouts.push({ id, date, finished: true, entries: [{ exerciseId: 'r', sets }] });
+  add('a', '2026-12-04T10:00:00Z', [{ w: 11.5, r: 10, type: 'n', rpe: 7 }, { w: 11.5, r: 10, type: 'n', rpe: 6 }]);
+  assert.equal(progression(s, r, 10, s.settings).w, 15.5); // 여유 → 두 단계
+  add('b', '2026-12-05T10:00:00Z', [{ w: 11.5, r: 10, type: 'n' }, { w: 11.5, r: 10, type: 'f' }]);
+  assert.equal(progression(s, r, 10, s.settings).w, 11.5); // 실패 세트 → 유지
+  add('c', '2026-12-06T10:00:00Z', [{ w: 13.5, r: 8, type: 'n' }]);
+  assert.equal(progression(s, r, 10, s.settings), null); // 한 번 미달 → 그대로(제안 없음)
+  add('d', '2026-12-07T10:00:00Z', [{ w: 13.5, r: 7, type: 'n' }]);
+  assert.equal(progression(s, r, 10, s.settings).w, 11.5); // 2번 연속 미달 → 한 단계 낮춤
 });

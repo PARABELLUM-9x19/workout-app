@@ -1,46 +1,212 @@
-// 통계 계산(순수 함수). 나중에 추천 기능은 이 함수들의 결과를 입력으로 쓰면 됨.
+// 통계 계산(순수 함수). 웜업 세트는 볼륨·기록·PR 계산에서 뺌.
+// 종목 기록 방식(kind): w 무게×횟수 → 추정 1RM, r 횟수 / t 시간 → 최고 횟수(초)
+import { PARTS, RECOVERY_HOURS } from './config.js';
+import { dumbbellOptions, stepWeight } from './dumbbell.js';
+
+const HOUR = 36e5;
 
 // Epley 공식 추정 1RM
 export const e1rm = (w, r) => (r <= 1 ? w : w * (1 + r / 30));
+const round1 = (x) => Math.round(x * 10) / 10;
 
-export const setsVolume = (sets) => sets.reduce((s, x) => s + x.w * x.r, 0);
-
+export const working = (sets) => sets.filter((s) => s.type !== 'w');
+export const setsVolume = (sets) => working(sets).reduce((s, x) => s + x.w * x.r, 0);
 export const workoutVolume = (wo) => wo.entries.reduce((s, e) => s + setsVolume(e.sets), 0);
+export const workoutSets = (wo) => wo.entries.reduce((n, e) => n + working(e.sets).length, 0);
 
-const finishedDesc = (state) =>
+const kindOf = (state, id) => state.exercises.find((e) => e.id === id)?.kind ?? 'w';
+const score = (kind, s) => (kind === 'w' ? e1rm(s.w, s.r) : s.r);
+
+export const finishedDesc = (state) =>
   state.workouts.filter((w) => w.finished).sort((a, b) => b.date.localeCompare(a.date));
 
-// 해당 종목의 가장 최근 완료 세션 세트 (입력 기본값/힌트용)
-export function lastSets(state, exerciseId) {
+// 해당 종목의 가장 최근 완료 세션 세트 (입력 기본값/지난번 값 표시용)
+export function lastSets(state, exerciseId, skipId) {
   for (const wo of finishedDesc(state)) {
+    if (wo.id === skipId) continue;
     const e = wo.entries.find((x) => x.exerciseId === exerciseId && x.sets.length);
     if (e) return e.sets;
   }
   return null;
 }
 
-// 종목별 세션 기록, 오래된 순
+// 종목별 세션 기록, 오래된 순. best = 추정 1RM(무게형) 또는 최고 횟수/초
 export function exerciseHistory(state, exerciseId) {
+  const kind = kindOf(state, exerciseId);
   return finishedDesc(state).reverse().flatMap((wo) => {
-    const sets = wo.entries.filter((e) => e.exerciseId === exerciseId).flatMap((e) => e.sets);
+    const sets = working(wo.entries.filter((e) => e.exerciseId === exerciseId).flatMap((e) => e.sets));
     if (!sets.length) return [];
-    const best = Math.max(...sets.map((s) => e1rm(s.w, s.r)));
-    const top = sets.reduce((a, b) => (b.w > a.w || (b.w === a.w && b.r > a.r) ? b : a));
-    return [{ date: wo.date, e1rm: Math.round(best * 10) / 10, top, volume: setsVolume(sets) }];
+    const top = sets.reduce((a, b) => (score(kind, b) > score(kind, a) ? b : a));
+    return [{ date: wo.date, best: round1(score(kind, top)), top, volume: setsVolume(sets), reps: sets.reduce((n, s) => n + s.r, 0) }];
   });
 }
 
+// 지금까지 최고 기록 (skip 워크아웃 제외, extra 세트 포함)
+export function bestOf(state, exerciseId, skipId, extra = []) {
+  const sets = working([
+    ...state.workouts.filter((w) => w.id !== skipId).flatMap((w) => w.entries.filter((e) => e.exerciseId === exerciseId).flatMap((e) => e.sets)),
+    ...extra,
+  ]);
+  return {
+    e1rm: Math.max(0, ...sets.map((s) => e1rm(s.w, s.r))),
+    w: Math.max(0, ...sets.map((s) => s.w)),
+    r: Math.max(0, ...sets.map((s) => s.r)),
+    any: sets.length > 0,
+  };
+}
+
+// 새 세트가 기록 갱신인지. 처음 하는 종목은 PR로 치지 않음.
+export function checkPR(state, exerciseId, workout, set) {
+  if (set.type === 'w') return null;
+  const earlier = workout.entries.filter((e) => e.exerciseId === exerciseId).flatMap((e) => e.sets);
+  const best = bestOf(state, exerciseId, workout.id, earlier);
+  if (!best.any) return null;
+  const kind = kindOf(state, exerciseId);
+  if (kind === 'r') return set.r > best.r ? `최고 ${set.r}회` : null;
+  if (kind === 't') return set.r > best.r ? `최고 ${set.r}초` : null;
+  if (set.w > best.w) return `최고 무게 ${set.w}kg`;
+  const est = e1rm(set.w, set.r);
+  if (est > best.e1rm + 0.01) return `추정 1RM ${round1(est)}kg`;
+  return null;
+}
+
+// 최근 n번 세션의 일반 세트 (최근 순)
+function recentSessions(state, exerciseId, n) {
+  const out = [];
+  for (const wo of finishedDesc(state)) {
+    const sets = working(wo.entries.filter((e) => e.exerciseId === exerciseId).flatMap((e) => e.sets));
+    if (sets.length) out.push(sets);
+    if (out.length >= n) break;
+  }
+  return out;
+}
+
+// 다음 무게/횟수 제안 (더블 프로그레션 + 실패 세트·RPE·연속 미달 반영)
+// - 목표 다 채움: 올리기 (RPE 7 이하로 여유 있었으면 두 단계)
+// - 다 채웠지만 실패 세트나 RPE 9.5 이상: 유지
+// - 같은 무게에서 2번 연속 미달: 한 단계 낮추기 (무게형만)
+// 덤벨이면 실제로 맞출 수 있는 무게, 최대 무게면 횟수 늘리기. 맨몸은 횟수(초)와 어려운 변형.
+export function progression(state, ex, targetReps, settings) {
+  if (!targetReps || !ex) return null;
+  const [last, before] = recentSessions(state, ex.id, 2);
+  if (!last) return null;
+  const top = Math.max(...last.map((s) => s.w));
+  const atTop = ex.kind === 'w' ? last.filter((s) => s.w === top) : last;
+  const hit = atTop.every((s) => s.r >= targetReps);
+  const hard = atTop.some((s) => s.type === 'f' || s.rpe >= 9.5);
+  const easy = atTop.every((s) => s.rpe && s.rpe <= 7);
+  const u = ex.kind === 't' ? '초' : '회';
+  if (hit && hard) return { w: ex.kind === 'w' ? top : undefined, reason: `지난번 목표는 채웠지만 한계까지 갔어. 이번엔 그대로 한 번 더` };
+  if (ex.kind === 'w') {
+    const usesDb = ex.needs?.includes('덤벨');
+    const opts = usesDb ? dumbbellOptions(settings.db) : null;
+    const step = (w, dir) => (usesDb ? stepWeight(opts, w, dir) : round1(Math.max(0, w + dir * settings.step)));
+    if (hit) {
+      const next = easy ? step(step(top, 1), 1) : step(top, 1);
+      if (next <= top) return { r: targetReps + 2, reason: `덤벨 최대 무게라 횟수를 ${targetReps + 2}회로 늘려봐` };
+      return { w: next, reason: easy ? `지난번 ${top}kg ${targetReps}회가 여유 있었어(RPE 7 이하)` : `지난번 ${top}kg로 ${targetReps}회 다 채움` };
+    }
+    const missedBefore = before && before.some((s) => s.w === top) && !before.filter((s) => s.w === top).every((s) => s.r >= targetReps);
+    if (missedBefore) {
+      const down = step(top, -1);
+      if (down < top) return { w: down, reason: `${top}kg에서 2번 연속 목표 미달이라 한 단계 낮춰서 다시 쌓자` };
+    }
+    return null;
+  }
+  if (!hit) return null;
+  const inc = ex.kind === 't' ? 10 : 2;
+  return { r: targetReps + inc, harder: ex.harder, reason: `지난번 ${targetReps}${u} 다 채움` };
+}
+
+// 바벨 한쪽에 끼울 원판
+export function plates(weight, bar, sizes = [25, 20, 15, 10, 5, 2.5, 1.25]) {
+  let side = (weight - bar) / 2;
+  if (side <= 0) return [];
+  const out = [];
+  for (const p of sizes) while (side >= p - 1e-9) { out.push(p); side -= p; }
+  return side > 1e-6 ? null : out;
+}
+
+const startOfWeek = (d) => {
+  const m = new Date(d); m.setHours(0, 0, 0, 0); m.setDate(m.getDate() - ((m.getDay() + 6) % 7)); return m;
+};
+
 // 월요일 시작 주 단위 요약 (최근 n주)
 export function weeklySummary(state, weeks = 4, now = new Date()) {
-  const monday = new Date(now);
-  monday.setHours(0, 0, 0, 0);
-  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const monday = startOfWeek(now);
   const out = [];
   for (let i = 0; i < weeks; i++) {
     const start = new Date(monday); start.setDate(start.getDate() - 7 * i);
     const end = new Date(start); end.setDate(end.getDate() + 7);
     const wos = state.workouts.filter((w) => w.finished && new Date(w.date) >= start && new Date(w.date) < end);
-    out.push({ start, count: wos.length, volume: wos.reduce((s, w) => s + workoutVolume(w), 0) });
+    out.push({ start, count: wos.length, sets: wos.reduce((s, w) => s + workoutSets(w), 0), volume: wos.reduce((s, w) => s + workoutVolume(w), 0) });
   }
   return out;
+}
+
+// 1회 이상 운동한 주가 몇 주 연속인지 (이번 주가 비어 있으면 지난주부터 셈)
+export function weekStreak(state, now = new Date()) {
+  const weeks = new Set(state.workouts.filter((w) => w.finished).map((w) => startOfWeek(new Date(w.date)).getTime()));
+  const cur = startOfWeek(now);
+  if (!weeks.has(cur.getTime())) cur.setDate(cur.getDate() - 7);
+  let n = 0;
+  while (weeks.has(cur.getTime())) { n++; cur.setDate(cur.getDate() - 7); }
+  return n;
+}
+
+const partOf = (state) => Object.fromEntries(state.exercises.map((e) => [e.id, e.part]));
+
+// 최근 days일 동안 부위별 일반 세트 수
+export function partSets(state, days = 7, now = new Date()) {
+  const part = partOf(state);
+  const since = now - days * 24 * HOUR;
+  const out = Object.fromEntries(PARTS.map((p) => [p, 0]));
+  for (const wo of state.workouts) {
+    if (!wo.finished || new Date(wo.date) < since) continue;
+    for (const e of wo.entries) { const p = part[e.exerciseId]; if (p in out) out[p] += working(e.sets).length; }
+  }
+  return out;
+}
+
+// 부위별 회복도: 마지막으로 운동한 뒤 지난 시간 / 필요한 회복 시간
+export function recovery(state, now = new Date()) {
+  const part = partOf(state);
+  const last = {};
+  for (const wo of state.workouts) {
+    if (!wo.finished) continue;
+    const t = new Date(wo.end ?? wo.date).getTime();
+    for (const e of wo.entries) {
+      const p = part[e.exerciseId];
+      if (working(e.sets).length && (!last[p] || t > last[p])) last[p] = t;
+    }
+  }
+  return PARTS.map((p) => {
+    if (!last[p]) return { part: p, pct: 100, hours: null };
+    const hours = (now - last[p]) / HOUR;
+    return { part: p, pct: Math.min(100, Math.round((hours / RECOVERY_HOURS[p]) * 100)), hours: Math.round(hours) };
+  });
+}
+
+// 종목별 최고 기록 (추정 1RM/최고 횟수/최고 시간 + 날짜)
+export function prBoard(state) {
+  return state.exercises.map((ex) => {
+    const h = exerciseHistory(state, ex.id);
+    if (!h.length) return null;
+    const top = h.reduce((a, b) => (b.best > a.best ? b : a));
+    return { ex, best: top.best, top: top.top, date: top.date };
+  }).filter(Boolean).sort((a, b) => b.date.localeCompare(a.date));
+}
+
+// 월간 비교: offset 0 = 이번 달, 1 = 지난달
+export function monthSummary(state, offset = 0, now = new Date()) {
+  const start = new Date(now.getFullYear(), now.getMonth() - offset, 1);
+  const end = new Date(now.getFullYear(), now.getMonth() - offset + 1, 1);
+  const wos = state.workouts.filter((w) => w.finished && new Date(w.date) >= start && new Date(w.date) < end);
+  return {
+    month: start.getMonth() + 1,
+    count: wos.length,
+    days: new Set(wos.map((w) => w.date.slice(0, 10))).size,
+    sets: wos.reduce((n, w) => n + workoutSets(w), 0),
+    volume: wos.reduce((n, w) => n + workoutVolume(w), 0),
+  };
 }
