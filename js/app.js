@@ -11,15 +11,16 @@ import { meView, meActions } from './views/me.js';
 import { setupActions } from './views/setup.js';
 import { coachView, coachActions } from './views/coach.js';
 import { intervalView, intervalActions } from './views/interval.js';
+import { dietView, dietAddView, dietActions } from './views/diet.js';
 
-const actions = { ...pickerActions, ...workoutActions, ...historyActions, ...routineActions, ...exerciseActions, ...statsActions, ...meActions, ...setupActions, ...coachActions, ...intervalActions };
+const actions = { ...pickerActions, ...workoutActions, ...historyActions, ...routineActions, ...exerciseActions, ...statsActions, ...meActions, ...setupActions, ...coachActions, ...intervalActions, ...dietActions };
 const $main = document.getElementById('main');
 
 const routes = {
   today: todayView, history: historyView, routines: routinesView, routine: routineEditView,
-  stats: statsView, coach: coachView, me: meView, exercises: exercisesView, exercise: exerciseView, interval: intervalView,
+  stats: statsView, coach: coachView, me: meView, exercises: exercisesView, exercise: exerciseView, interval: intervalView, diet: dietView, dietadd: dietAddView,
 };
-const tabOf = { interval: 'today', routine: 'routines', exercises: 'me', exercise: 'me' };
+const tabOf = { dietadd: 'diet', interval: 'today', routine: 'routines', exercises: 'me', exercise: 'me' };
 
 function render() {
   const [name, arg] = location.hash.slice(1).split('/');
