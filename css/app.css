@@ -370,3 +370,5 @@ summary.lrow::after { color: var(--muted); font-size: 1.1rem; margin-left: 0; }
 .bodymap figcaption { color: var(--muted); font-size: .78rem; font-weight: 600; margin-top: 4px; }
 .rchip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px; background: var(--surface2); font-size: .82rem; font-weight: 600; color: var(--sub); }
 .rchip i { width: 8px; height: 8px; border-radius: 50%; }
+a.big { text-decoration: none; color: var(--fg); }
+.row2 > a.big { margin: 0; }
