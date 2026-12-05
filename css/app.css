@@ -105,6 +105,8 @@ button.link { background: none; border: 0; padding: 0; color: var(--acc); font-w
 .bar { height: 8px; background: rgba(255,255,255,.08); border-radius: 99px; overflow: hidden; }
 .bar i { display: block; height: 100%; background: var(--acc); border-radius: 99px; transition: width .4s; }
 .bar.low i { background: var(--warn); }
+.bar.mid i { opacity: .55; }
+.bar.over i { background: #e05555; }
 
 /* 세트 입력 */
 .input { display: grid; gap: 10px; margin: 12px 0 8px; }

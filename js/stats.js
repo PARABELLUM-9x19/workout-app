@@ -1,6 +1,6 @@
 // 통계 계산(순수 함수). 웜업 세트는 볼륨·기록·PR 계산에서 뺌.
 // 종목 기록 방식(kind): w 무게×횟수 → 추정 1RM, r 횟수 / t 시간 → 최고 횟수(초)
-import { PARTS, RECOVERY_HOURS } from './config.js';
+import { PARTS, RECOVERY_HOURS, SECONDARY } from './config.js';
 import { dumbbellOptions, stepWeight } from './dumbbell.js';
 
 const HOUR = 36e5;
@@ -168,15 +168,39 @@ export function dayStreak(state, now = new Date()) {
 export const doneToday = (state, now = new Date()) => state.workouts.some((w) => w.finished && dayKey(w.date) === dayKey(now));
 
 const partOf = (state) => Object.fromEntries(state.exercises.map((e) => [e.id, e.part]));
+const exMap = (state) => Object.fromEntries(state.exercises.map((e) => [e.id, e]));
 
-// 최근 days일 동안 부위별 일반 세트 수
+// 종목 하나의 세트를 부위별로 나눔: 주동근 1, 보조 부위 0.5
+function addSets(out, ex, n) {
+  if (!ex || !n) return;
+  if (ex.part in out) out[ex.part] += n;
+  for (const [p, f] of Object.entries(SECONDARY[ex.pattern] ?? {})) if (p !== ex.part && p in out) out[p] += n * f;
+}
+
+// 루틴 1회 세트 수와 예상 시간(분): 세트당 40초 + 휴식
+export function routineLoad(state, r, rest = 60) {
+  const sets = r.items.reduce((n, i) => n + i.sets, 0);
+  return { sets, minutes: Math.round((sets * (40 + rest)) / 60) };
+}
+
+// 루틴들을 주 days일 로테이션으로 돌릴 때 부위별 주간 세트 예상
+export function planVolume(state, routines, days) {
+  const ex = exMap(state);
+  const out = Object.fromEntries(PARTS.map((p) => [p, 0]));
+  if (!routines.length) return out;
+  for (const r of routines) for (const i of r.items) addSets(out, ex[i.exerciseId], i.sets);
+  for (const p of PARTS) out[p] = Math.round((out[p] * days) / routines.length * 2) / 2;
+  return out;
+}
+
+// 최근 days일 동안 부위별 일반 세트 수 (보조 부위 0.5)
 export function partSets(state, days = 7, now = new Date()) {
-  const part = partOf(state);
+  const ex = exMap(state);
   const since = now - days * 24 * HOUR;
   const out = Object.fromEntries(PARTS.map((p) => [p, 0]));
   for (const wo of state.workouts) {
     if (!wo.finished || new Date(wo.date) < since) continue;
-    for (const e of wo.entries) { const p = part[e.exerciseId]; if (p in out) out[p] += working(e.sets).length; }
+    for (const e of wo.entries) addSets(out, ex[e.exerciseId], working(e.sets).length);
   }
   return out;
 }

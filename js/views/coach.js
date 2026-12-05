@@ -32,6 +32,7 @@ function snapshot() {
   const lines = [];
   lines.push(`오늘: ${ymd(new Date().toISOString())}`);
   lines.push(`장비: 맨몸${st.equipment.length ? ', ' + st.equipment.join(', ') : ''} / 목표: ${st.goal} / 주 ${st.days}회 / 한 번에 ${st.minutes}분`);
+  if (st.height) lines.push(`키: ${st.height}cm`);
   if (st.equipment.includes('덤벨')) lines.push(`맞출 수 있는 덤벨 무게(1개, kg): ${dumbbellOptions(st.db).map((o) => o.w).join(', ')}`);
   lines.push(`가능한 종목: ${avail.map((x) => `${x.name}(${x.part}, ${x.kind === 'w' ? '무게' : x.kind === 't' ? '초' : '횟수'})`).join(', ')}`);
   lines.push(`저장된 루틴: ${s.routines.map((r) => `${r.name}[${r.items.map((i) => `${exName(i.exerciseId)} ${i.sets}x${i.reps}`).join(', ')}]`).join(' / ') || '없음'}`);
