@@ -1,8 +1,8 @@
 // 오늘 탭: 추천/시작 화면, 운동 중 기록 화면, 휴식·운동 타이머
 import { DEFAULT_SET, SET_TYPES, BARBELL, START_WEIGHT } from '../config.js';
 import { store, commit, render, esc, exById, exName, active, unit, fmtDate, fmtDur, clock, toast, bar, go, fmtSet, fmtTarget } from '../store.js';
-import { uid } from '../db.js';
-import { lastSets, checkPR, progression, plates, weeklySummary, workoutVolume, workoutSets, dayStreak, doneToday } from '../stats.js';
+import { uid, canDo } from '../db.js';
+import { lastSets, checkPR, progression, plates, weeklySummary, workoutVolume, workoutSets, dayStreak, doneToday, plateaus, deloadAdvice } from '../stats.js';
 import { dumbbellOptions, nearest, stepWeight, sideText, changeText, dumbbellSvg, plateLegend } from '../dumbbell.js';
 import { recommendToday } from '../recommend.js';
 import { openPicker } from './picker.js';
@@ -14,17 +14,20 @@ const timer = { end: 0, total: 0, mode: 'rest', label: '', onDone: null };
 let summaryId = null;
 const focus = { on: true, i: 0 }; // 포커스 모드: 한 종목씩
 let wakeLock = null;
+let swapI = -1; // 종목 바꾸기 목록을 펼친 카드
+let stuckIds = new Set(); // 정체 종목 (화면 그릴 때 한 번 계산)
 
 const RPES = ['', 6, 7, 7.5, 8, 8.5, 9, 9.5, 10];
 const usesDb = (ex) => ex?.kind === 'w' && ex.needs?.includes('덤벨');
 const dbOpts = () => dumbbellOptions(store.state.settings.db);
+const deloadOn = () => !!deloadAdvice(store.state)?.active; // 디로드 주간엔 무게 안 올림
 
 // 이번 종목 계획 무게·횟수: 지난 기록 기반 추천(점진적 과부하), 기록이 없으면 시작값
 function plannedSet(woId, entry) {
   const ex = exById(entry.exerciseId);
   const prev = (lastSets(store.state, entry.exerciseId, woId) ?? []).filter((x) => x.type !== 'w');
   const fallback = { w: ex?.kind === 'w' ? START_WEIGHT[ex.pattern] ?? DEFAULT_SET.w : 0, r: entry.target?.reps ?? (ex?.kind === 't' ? 30 : DEFAULT_SET.r) };
-  const prog = prev.length ? progression(store.state, ex, entry.target?.reps, store.state.settings) : null;
+  const prog = prev.length && !deloadOn() ? progression(store.state, ex, entry.target?.reps, store.state.settings) : null;
   const base = (prog ? { w: prog.w ?? prev[0].w, r: prog.r ?? prev[0].r } : prev[0]) || fallback;
   return { w: usesDb(ex) ? nearest(dbOpts(), base.w).w : base.w, r: base.r };
 }
@@ -54,13 +57,15 @@ function draftFor(wo, entry) {
 
 export function startWorkout(routine, exerciseIds = []) {
   const s = store.state;
+  const light = routine?.id !== 'mini' && deloadAdvice(s)?.active; // 디로드 주간: 세트 반만 (5분 미니 제외)
   const entries = routine
-    ? routine.items.map((i) => ({ exerciseId: i.exerciseId, target: { sets: i.sets, reps: i.reps }, sets: [] }))
+    ? routine.items.map((i) => ({ exerciseId: i.exerciseId, target: { sets: light ? Math.max(1, Math.ceil(i.sets / 2)) : i.sets, reps: i.reps }, sets: [] }))
     : exerciseIds.map((exerciseId) => ({ exerciseId, sets: [] }));
   const id = uid();
   s.workouts.push({ id, date: new Date().toISOString(), routineId: routine?.id ?? null, finished: false, note: '', entries: orderForPlates(id, entries) });
   summaryId = null;
   focus.i = 0;
+  swapI = -1;
   go('#today');
   commit();
 }
@@ -84,11 +89,18 @@ function home() {
       ? `<p class="big-title">${rec.parts.join(' + ')}</p><p class="muted small">${rec.exerciseIds.map(exName).map(esc).join(', ')}</p><p class="muted small">${esc(rec.reason)}</p>
        <button class="big primary" data-act="startRec" data-ids="${rec.exerciseIds.join(',')}">이걸로 시작</button>`
       : '<p class="muted">루틴 탭에서 루틴을 만들면 추천해줄게.</p>';
+  const dl = deloadAdvice(s);
+  const deloadCard = dl?.active
+    ? `<section class="card"><div class="row"><div><b>디로드 주간</b> <span class="muted small">${fmtDate(dl.until)}까지</span><p class="muted small">세트는 반만 (자동), 무게는 그대로, 세트마다 3~4개 남기고 멈춰</p></div>
+       <button class="ghost" data-act="deloadEnd">끝내기</button></div></section>`
+    : dl ? `<section class="card"><b>이번 주는 디로드 어때?</b><p class="muted small">${dl.weeks}주 쉬지 않고 했어${dl.stuck.length ? `. ${dl.stuck.slice(0, 3).map((x) => esc(x.ex.name)).join('·')} 3번 연속 제자리` : ''}. 1주만 세트를 반으로 줄이면 피로가 빠지고 다시 오르기 시작해. 출석은 그대로.</p>
+       <div class="row2"><button class="ghost" data-act="deloadLater">다음 주에</button><button data-act="deloadStart">이번 주 디로드</button></div></section>` : '';
   const mini = !today && s.workouts.some((w) => w.finished)
     ? `<section class="card mini"><div class="row"><div><b>${days ? `${days}일 연속 지키기` : '오늘 하나라도 하자'}</b><p class="muted small">시간 없으면 맨몸 5분만 해도 출석 인정</p></div>
        <button data-act="startMini">5분 미니</button></div></section>` : '';
   return `<p class="eyebrow">${fmtDate(new Date().toISOString())}</p><div class="row"><h1 class="hello">${today ? '오늘 완료' : '오늘도 조지자'}</h1>${days ? `<span class="pill streak">${days}일 연속</span>` : ''}</div>
     ${sum ? summaryCard(sum) : ''}
+    ${deloadCard}
     ${mini}
     <section class="card glow"><p class="eyebrow">오늘 할 운동</p>${recCard}</section>
     <section class="card">
@@ -139,12 +151,23 @@ function warmups(ex, planned) {
   return out;
 }
 
+// 같은 동작 패턴(없으면 같은 부위)의 다른 종목. 내 장비로 되는 것만, 이번 운동에 이미 있는 건 빼고
+function swapList(wo, e, i) {
+  const ex = exById(e.exerciseId);
+  const have = new Set(wo.entries.map((x) => x.exerciseId));
+  const eq = store.state.settings.equipment;
+  const alts = store.state.exercises.filter((x) => !have.has(x.id) && canDo(x, eq) && (ex?.pattern ? x.pattern === ex.pattern : x.part === ex?.part))
+    .sort((a, b) => (a.kind === 'w' ? 0 : 1) - (b.kind === 'w' ? 0 : 1)).slice(0, 8);
+  return `<div class="tip">바꿀 종목${e.sets.some((x) => x.type !== 'w') ? ' <span class="muted small">(이미 한 세트는 원래 종목으로 남고 새 종목은 아래에 추가돼)</span>' : ''}<div class="chips wrap" style="margin:8px 0 0">${alts.map((x) => `<button class="chip" data-act="swapTo" data-i="${i}" data-id="${x.id}">${esc(x.name)}</button>`).join('')}<button class="chip" data-act="swapPick" data-i="${i}">다른 종목…</button></div></div>`;
+}
+
 function entryCard(wo, e, i) {
   const s = store.state;
+  const stuck = stuckIds;
   const ex = exById(e.exerciseId) ?? { name: '(삭제된 종목)', kind: 'w', needs: [] };
   const d = draftFor(wo, e);
   const prev = lastSets(s, e.exerciseId, wo.id);
-  const prog = !e.sets.length && progression(s, ex, e.target?.reps, s.settings);
+  const prog = !e.sets.length && !deloadOn() && progression(s, ex, e.target?.reps, s.settings);
   const k = `data-ex="${e.exerciseId}"`;
   const done = e.sets.filter((x) => x.type !== 'w').length;
   const isDone = e.target && done >= e.target.sets;
@@ -170,9 +193,12 @@ function entryCard(wo, e, i) {
       ${i < wo.entries.length - 1 ? `<button class="icon ${e.group && e.group === wo.entries[i + 1].group ? 'on' : ''}" data-act="toggleSuperset" data-i="${i}" aria-label="다음 종목과 슈퍼세트"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg></button>` : ''}
       ${i > 0 ? `<button class="icon" data-act="moveEntry" data-i="${i}" data-d="-1" aria-label="위로">↑</button>` : ''}
       ${i < wo.entries.length - 1 ? `<button class="icon" data-act="moveEntry" data-i="${i}" data-d="1" aria-label="아래로">↓</button>` : ''}
+      <button class="icon ${swapI === i ? 'on' : ''}" data-act="swapOpen" data-i="${i}" aria-label="종목 바꾸기"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg></button>
       <button class="icon" data-act="rmEntry" data-i="${i}" aria-label="종목 빼기">✕</button></span></div>
+    ${swapI === i ? swapList(wo, e, i) : ''}
     <p class="muted small">${e.target ? `목표 ${fmtTarget(ex, e.target)} · <b>${done}/${e.target.sets}</b>` : ''}${prev ? `${e.target ? ' · ' : ''}지난번 ${prev.map((x) => `${x.type === 'w' ? 'W' : ''}${fmtSet(ex, x, true)}`).join(', ')}` : ''}</p>
     ${ex.note ? `<p class="note">${esc(ex.note)}</p>` : ''}
+    ${!e.sets.length && stuck.has(e.exerciseId) ? `<div class="tip">최근 3번 기록이 제자리야. 오늘은 자세·가동범위에 집중하거나 <button class="link" data-act="swapOpen" data-i="${i}">비슷한 종목으로 바꿔봐</button></div>` : ''}
     ${guide ? `<details class="guide"><summary>자세 팁</summary><ul>${guide.map((g) => `<li>${esc(g)}</li>`).join('')}</ul><a href="${videoLink(ex.name)}" target="_blank" rel="noopener">▶ 영상으로 보기</a></details>` : ''}
     ${e.sets.length ? `<ol class="sets">${e.sets.map((x, j) => `<li><span>${x.type !== 'n' ? `<b class="tag t-${x.type}">${SET_TYPES[x.type]}</b> ` : ''}${fmtSet(ex, x)}${x.rpe ? ` <span class="muted">@${x.rpe}</span>` : ''}${x.pr ? ' <b class="tag t-pr">PR</b>' : ''}</span>
       <button class="icon" data-act="rmSet" data-i="${i}" data-j="${j}" aria-label="세트 삭제">✕</button></li>`).join('')}</ol>` : ''}
@@ -195,6 +221,7 @@ function entryCard(wo, e, i) {
 
 function workoutView(wo) {
   const n = wo.entries.length;
+  stuckIds = new Set(plateaus(store.state).map((x) => x.ex.id));
   focus.i = Math.min(focus.i, Math.max(0, n - 1));
   const cards = focus.on && n
     ? `<div class="focusnav"><button data-act="focusGo" data-d="-1" ${focus.i === 0 ? 'disabled' : ''} aria-label="이전 종목"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
@@ -316,6 +343,26 @@ function logSet(i, override = {}) {
   if (nextI >= 0 && !focus.on) document.getElementById(`entry-${nextI}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
+// 종목 바꾸기: 본세트 기록 전이면 그 자리에서 교체, 이미 했으면 원래 종목은 남기고 바로 뒤에 새 종목 (남은 세트 수만큼)
+function swapEntry(i, id) {
+  const wo = active(), e = wo.entries[i];
+  const doneN = e.sets.filter((x) => x.type !== 'w').length;
+  swapI = -1;
+  // 기록 방식이 바뀌면(횟수 ↔ 초) 목표도 맞춰줌
+  const reps = (r) => { const a = exById(e.exerciseId)?.kind === 't', b = exById(id)?.kind === 't'; return a === b ? r : b ? 30 : 10; };
+  if (!doneN) {
+    delete draft[e.exerciseId];
+    Object.assign(e, { exerciseId: id, sets: [], ...(e.target ? { target: { ...e.target, reps: reps(e.target.reps) } } : {}) });
+  } else {
+    const left = e.target ? Math.max(1, e.target.sets - doneN) : null;
+    if (e.target) e.target.sets = doneN;
+    wo.entries.splice(i + 1, 0, { exerciseId: id, sets: [], ...(left ? { target: { sets: left, reps: reps(e.target.reps) } } : {}) });
+    if (focus.on) focus.i = i + 1;
+  }
+  toast(`${exName(id)}로 바꿈`);
+  commit();
+}
+
 export const workoutActions = {
   startEmpty() { startWorkout(null); },
   goInterval() { go('#interval'); },
@@ -357,6 +404,16 @@ export const workoutActions = {
     commit();
   },
   addSet({ i }) { logSet(Number(i)); },
+  swapOpen({ i }) { swapI = swapI === Number(i) ? -1 : Number(i); render(); },
+  swapTo({ i, id }) { swapEntry(Number(i), id); },
+  swapPick({ i }) { const wo = active(); openPicker((id) => swapEntry(Number(i), id), wo.entries.map((x) => x.exerciseId)); },
+  deloadStart() {
+    const st = store.state.settings, now = new Date();
+    st.deloadAt = now.toISOString(); st.deloadUntil = new Date(+now + 7 * 864e5).toISOString();
+    toast('이번 주는 세트 반만. 다음 주에 다시 올리자'); commit();
+  },
+  deloadLater() { store.state.settings.deloadSnooze = new Date(Date.now() + 7 * 864e5).toISOString(); commit(); },
+  deloadEnd() { store.state.settings.deloadUntil = new Date().toISOString(); commit(); },
   fillWarmup({ ex, w, r }) { Object.assign(draft[ex], { w: Number(w), r: Number(r), type: 'w' }); render(); },
   toggleSuperset({ i }) {
     const es = active().entries, a = es[Number(i)], b = es[Number(i) + 1];

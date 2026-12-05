@@ -294,3 +294,34 @@ export const trendText = (t, goal) => {
       : (t.verdict === 'slow' ? '덜 늘어남. 하루 200~300kcal 더 먹어' : '너무 빨리 늘어. 지방 붙는 속도라 조금 줄여');
   return `${head} → ${tail}`;
 };
+
+// 정체 종목: 최근 3번 세션 최고 기록이 그 전 최고를 못 넘음 (최근 6주 안에 4번 이상 한 종목만)
+export function plateaus(state, now = new Date()) {
+  const since = now - 42 * 24 * HOUR;
+  return state.exercises.flatMap((ex) => {
+    const h = exerciseHistory(state, ex.id).filter((x) => new Date(x.date) >= since);
+    if (h.length < 4) return [];
+    const before = Math.max(...h.slice(0, -3).map((x) => x.best));
+    const recent = Math.max(...h.slice(-3).map((x) => x.best));
+    return recent <= before ? [{ ex, best: before }] : [];
+  });
+}
+
+// 디로드(가볍게 하는 주) 제안: 마지막 디로드(없으면 첫 운동) 뒤로 꾸준히(주 3회 이상) 5주 넘게 했고
+// 정체 종목이 2개 이상이거나 7주를 넘으면. 미루기(snooze)한 동안은 안 띄움
+export function deloadAdvice(state, now = new Date()) {
+  const st = state.settings ?? {};
+  if (st.deloadUntil && new Date(st.deloadUntil) > now) return { active: true, until: st.deloadUntil };
+  if (st.deloadSnooze && new Date(st.deloadSnooze) > now) return null;
+  const done = state.workouts.filter((w) => w.finished && w.entries.length);
+  if (!done.length) return null;
+  const first = Math.min(...done.map((w) => new Date(w.date).getTime()));
+  const from = Math.max(first, st.deloadAt ? new Date(st.deloadAt).getTime() : 0);
+  const weeks = Math.floor((now - from) / (7 * 24 * HOUR));
+  if (weeks < 5) return null;
+  const steady = weeklySummary(state, 5, now).slice(1).every((w) => w.count >= 3); // 이번 주 빼고 지난 4주
+  if (!steady) return null;
+  const stuck = plateaus(state, now);
+  if (stuck.length < 2 && weeks < 7) return null;
+  return { weeks, stuck };
+}
