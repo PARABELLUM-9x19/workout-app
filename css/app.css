@@ -142,9 +142,12 @@ details[open] summary::after { transform: rotate(90deg); }
 /* 달력·표·차트 */
 .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; text-align: center; margin: 14px 0; font-size: .92rem; }
 .cal b { color: var(--muted); font-weight: 500; font-size: .78rem; }
-.cal span { aspect-ratio: 1; display: grid; place-items: center; border-radius: 50%; font-variant-numeric: tabular-nums; }
-.cal span.on { background: var(--acc); color: #fff; font-weight: 600; }
-.cal span.now { box-shadow: 0 0 0 1.5px var(--fg) inset; }
+.cal span, .cal button { aspect-ratio: 1; display: grid; place-items: center; border-radius: 50%; font-variant-numeric: tabular-nums; }
+.cal button { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
+.cal button.on { background: var(--acc); color: #fff; font-weight: 600; }
+.cal button.now { box-shadow: 0 0 0 1.5px var(--fg) inset; }
+.cal button.sel { box-shadow: 0 0 0 2px var(--acc), 0 0 0 4px var(--bg) inset; }
+.cal button.sel:not(.on) { color: var(--acc); font-weight: 600; }
 table { width: 100%; border-collapse: collapse; font-size: .9rem; font-variant-numeric: tabular-nums; }
 th { text-align: left; color: var(--muted); font-weight: 500; font-size: .8rem; padding: 8px 4px; }
 td { padding: 10px 4px; border-top: 1px solid var(--line); }
