@@ -228,7 +228,14 @@ function beep() {
   } catch { /* 소리 못 내도 진동으로 충분 */ }
 }
 
+// 화면이 꺼졌거나 다른 앱에 있을 때 타이머가 끝나면 알림으로 알려줌 (처음 한 번 권한 요청)
+function notify(text) {
+  if (document.visibilityState !== 'hidden' || window.Notification?.permission !== 'granted') return;
+  navigator.serviceWorker?.ready.then((r) => r.showNotification('득근', { body: text, tag: 'timer', renotify: true, vibrate: [300, 150, 300], icon: 'icon-180.png' })).catch(() => {});
+}
+
 function startTimer(secs, mode, label, onDone) {
+  if (window.Notification?.permission === 'default') Notification.requestPermission().catch(() => {});
   Object.assign(timer, { end: Date.now() + secs * 1000, total: secs, mode, label, onDone });
   tick();
 }
@@ -244,6 +251,7 @@ function tick() {
     timer.end = 0;
     navigator.vibrate?.([300, 150, 300]);
     beep();
+    notify(done ? `${timer.label} 끝` : '휴식 끝, 다음 세트 ㄱㄱ');
     if (done) done(); else toast('휴식 끝, 다음 세트 ㄱㄱ');
   }
   box.hidden = !timer.end;

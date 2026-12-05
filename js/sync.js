@@ -3,6 +3,7 @@
 import { store, render, toast } from './store.js';
 import { save } from './db.js';
 import { toJSON, parseBackup } from './backup.js';
+import { allPhotos, putPhoto, delPhoto } from './photos.js';
 
 const TOKEN = 'workout-app/ghtoken';
 const META = 'workout-app/sync'; // { lastSync, sha }
@@ -68,6 +69,7 @@ export async function sync(manual = false) {
       if (confirm('다른 기기와 이 폰 기록이 둘 다 바뀌었어. 저장소 기록으로 바꿀까? (취소하면 이 폰 기록으로 덮어씀)')) take(remote);
       else await push(remote.sha);
     } else if (dirty || !remote) await push(remote?.sha);
+    await syncPhotos();
     Object.assign(status, { msg: '', at: new Date() });
     if (manual) toast('동기화 완료');
   } catch (e) {
@@ -75,6 +77,30 @@ export async function sync(manual = false) {
     if (manual) toast(`동기화 실패: ${e.message}`);
   } finally { status.busy = false; }
   render();
+}
+
+// 눈바디 사진: 레포 photos/<날짜>_<id>.jpg 로 한 장씩. 지운 사진은 기록(photoDeleted)에 남겨서 다른 기기에서도 지움
+const blobB64 = async (blob) => { const b = new Uint8Array(await blob.arrayBuffer()); let out = ''; for (let i = 0; i < b.length; i += 0x8000) out += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(out); };
+const b64Blob = (b64) => new Blob([Uint8Array.from(atob(b64.replace(/\s/g, '')), (c) => c.charCodeAt(0))], { type: 'image/jpeg' });
+async function syncPhotos() {
+  const gone = new Set(store.state.photoDeleted ?? []);
+  const remote = ((await gh(`repos/${repo()}/contents/photos`)) ?? []).filter((f) => /^\d{4}-\d\d-\d\d_[\w-]+\.jpg$/.test(f.name))
+    .map((f) => ({ ...f, date: f.name.slice(0, 10), id: f.name.slice(11, -4) }));
+  const local = await allPhotos();
+  const remoteIds = new Set(remote.map((f) => f.id)), localIds = new Set(local.map((p) => p.id));
+  let changed = false;
+  for (const p of local) {
+    if (gone.has(p.id)) { await delPhoto(p.id); changed = true; continue; }
+    if (!remoteIds.has(p.id)) await gh(`repos/${repo()}/contents/photos/${p.date}_${p.id}.jpg`, { method: 'PUT', body: JSON.stringify({ message: `눈바디 ${p.date}`, content: await blobB64(p.blob) }) });
+  }
+  for (const f of remote) {
+    if (gone.has(f.id)) { await gh(`repos/${repo()}/contents/photos/${f.name}`, { method: 'DELETE', body: JSON.stringify({ message: '눈바디 삭제', sha: f.sha }) }); continue; }
+    if (!localIds.has(f.id)) {
+      const x = await gh(`repos/${repo()}/contents/photos/${f.name}`);
+      if (x?.content) { await putPhoto({ id: f.id, date: f.date, blob: b64Blob(x.content) }); changed = true; }
+    }
+  }
+  if (changed) window.dispatchEvent(new Event('photos-changed'));
 }
 
 let timer = 0;
