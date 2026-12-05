@@ -11,7 +11,7 @@ export const makeExercise = ([name, part, needs, kind, pattern, harder]) => ({
 
 export function emptyState() {
   return {
-    version: 4,
+    version: 5,
     exercises: DEFAULT_EXERCISES.map(makeExercise),
     routines: [], // { id, name, items: [{ exerciseId, sets, reps }] }  (시간형은 reps가 초)
     workouts: [], // { id, date, end, routineId, finished, note, entries: [{ exerciseId, target, sets: [{ w, r, type, rpe, pr }] }] }
@@ -51,6 +51,11 @@ export function migrate(s) {
     const db = s.settings?.db;
     if (db) { db.plates = db.plates.filter((p) => p.w !== 0.5); db.lock ??= 2.5; }
     s.version = 4;
+  }
+  if (s.version === 4) {
+    // 기본 휴식 60초 → 120초 (루틴 원칙 2~3분). 직접 바꾼 값은 그대로
+    if (s.settings?.rest === 60) s.settings.rest = 120;
+    s.version = 5;
   }
   s.settings = { ...DEFAULT_SETTINGS, ...s.settings };
   return s;

@@ -20,7 +20,7 @@ export function historyView() {
   const inMonth = s.workouts.filter((w) => { const d = new Date(w.date); return w.finished && d.getFullYear() === view.y && d.getMonth() === view.m; })
     .sort((a, b) => b.date.localeCompare(a.date));
   const days = new Set(inMonth.map((w) => new Date(w.date).getDate()));
-  const routineName = (id) => (id === 'mini' ? '5분 미니' : s.routines.find((r) => r.id === id)?.name);
+  const routineName = (id) => (id === 'mini' ? '5분 미니' : id === 'interval' ? '인터벌' : s.routines.find((r) => r.id === id)?.name);
   const streak = weekStreak(s);
   return `<h1 class="hello">기록</h1>
     <section class="card">
@@ -32,10 +32,10 @@ export function historyView() {
     </section>
     ${inMonth.map((wo) => `<section class="card">
       <div class="row"><h3>${fmtDate(wo.date)}${routineName(wo.routineId) ? ` <span class="muted small">${esc(routineName(wo.routineId))}</span>` : ''}</h3>
-        <span><button class="icon" data-act="editWorkout" data-id="${wo.id}" aria-label="수정"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg></button>
+        <span>${wo.entries.length ? `<button class="icon" data-act="editWorkout" data-id="${wo.id}" aria-label="수정"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg></button>` : ''}
         <button class="icon" data-act="rmWorkout" data-id="${wo.id}" aria-label="삭제">✕</button></span></div>
       ${wo.entries.map((e) => `<p>${esc(exName(e.exerciseId))} <span class="muted small">${e.sets.map((x) => `${x.type === 'w' ? 'W' : ''}${fmtSet(exById(e.exerciseId), x, true)}${x.pr ? ' PR' : ''}`).join(', ')}</span></p>`).join('')}
-      <p class="muted small">${wo.end ? `${fmtDur(new Date(wo.end) - new Date(wo.date))} · ` : ''}${wo.entries.reduce((n, e) => n + working(e.sets).length, 0)}세트${workoutVolume(wo) ? ` · 볼륨 ${workoutVolume(wo).toLocaleString()}${unit()}` : ''}</p>
+      <p class="muted small">${wo.end ? `${fmtDur(new Date(wo.end) - new Date(wo.date))}${wo.entries.length ? ' · ' : ''}` : ''}${wo.entries.length ? `${wo.entries.reduce((n, e) => n + working(e.sets).length, 0)}세트` : ''}${workoutVolume(wo) ? ` · 볼륨 ${workoutVolume(wo).toLocaleString()}${unit()}` : ''}</p>
       ${wo.note ? `<p class="note">${esc(wo.note)}</p>` : ''}
     </section>`).join('') || '<p class="muted">이 달엔 기록이 없어.</p>'}`;
 }
@@ -48,7 +48,9 @@ export const historyActions = {
   },
   editWorkout({ id }) {
     if (active()) return toast('진행 중인 운동을 먼저 끝내줘');
-    store.state.workouts.find((w) => w.id === id).finished = false;
+    const wo = store.state.workouts.find((w) => w.id === id);
+    wo.orig = structuredClone({ entries: wo.entries, note: wo.note }); // 수정 취소하면 되돌릴 원본
+    wo.finished = false;
     go('#today');
     commit();
   },
