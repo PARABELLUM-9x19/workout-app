@@ -17,6 +17,7 @@ export function emptyState() {
     workouts: [], // { id, date, end, routineId, finished, note, entries: [{ exerciseId, target, sets: [{ w, r, type, rpe, pr }] }] }
     body: [], // { id, date, weight, fat }
     meals: [], // { id, date: 'YYYY-MM-DD', slot, name, serving, kcal, p, c, f, qty }
+    water: [], // { id, date: 'YYYY-MM-DD', ml, at }
     foods: [], // 내가 등록한 메뉴 { id, name, serving, kcal, p, c, f }
     aiReqs: [], // AI 요청 { id, type: photo|recipe, createdAt, status: sent|done|error, ..., result }
     recipes: [], // 레시피북
@@ -67,6 +68,7 @@ export function migrate(s) {
     s.aiReqs ??= []; s.recipes ??= [];
     s.version = 6;
   }
+  s.water ??= []; // 물 기록 (버전 안 올림: 예전 앱도 백업을 읽을 수 있게)
   s.settings = { ...DEFAULT_SETTINGS, ...s.settings };
   return s;
 }

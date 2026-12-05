@@ -1,7 +1,7 @@
 // 동기화 합치기 (3방향): 마지막으로 맞춘 상태(base)와 비교해서 이 기기·저장소 각각 바뀐 것만 반영.
 // 항목(운동·체중·루틴·종목)은 id별로, 설정은 키별로. 양쪽이 같은 걸 다르게 바꿨으면 더 최근에 저장한 쪽.
 // 한쪽에서 지운 건 다른 쪽이 안 건드렸으면 지워진 채로, 다른 쪽이 고쳤으면 살려둠(기록이 날아가지 않게).
-const LISTS = ['workouts', 'body', 'routines', 'exercises', 'meals', 'foods', 'aiReqs', 'recipes', 'pantry', 'shop'];
+const LISTS = ['workouts', 'body', 'routines', 'exercises', 'meals', 'foods', 'aiReqs', 'recipes', 'pantry', 'shop', 'water'];
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 function pick(b, l, r, localNewer) {

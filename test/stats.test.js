@@ -345,3 +345,12 @@ test('주간 리포트', async () => {
   assert.ok(r.lacking.includes('등'));
   assert.equal(weeklyReport(state, 1, now).sets, 4);
 });
+
+import { waterTarget, waterOn } from '../js/nutrition.js';
+test('물 목표: 체중×33ml, 운동한 날 +500, 기록 합계', () => {
+  const st = { body: [{ date: '2026-12-01', weight: 63 }], workouts: [{ finished: true, date: new Date(2026, 11, 5, 19).toISOString() }], water: [{ date: '2026-12-05', ml: 250 }, { date: '2026-12-05', ml: 500 }, { date: '2026-12-04', ml: 150 }] };
+  assert.equal(waterTarget(st, '2026-12-04'), 2100);
+  assert.equal(waterTarget(st, '2026-12-05'), 2600);
+  assert.equal(waterTarget({ body: [], workouts: [] }, '2026-12-05'), 2000);
+  assert.equal(waterOn(st, '2026-12-05'), 750);
+});
