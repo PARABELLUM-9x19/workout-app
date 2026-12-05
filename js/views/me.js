@@ -1,9 +1,10 @@
 // 나 탭: 신체 기록, 설정, 백업, 종목 관리
 import { store, commit, render, esc, today, download, toast, go } from '../store.js';
-import { syncOn, status as syncStatus, sync, connect, disconnect } from '../sync.js';
+import { syncOn, status as syncStatus, sync, connect, disconnect, scheduleSync } from '../sync.js';
 import { allPhotos, putPhoto, delPhoto, resize } from '../photos.js';
 
 const ph = { list: null, urls: {}, sel: [] };
+window.addEventListener('photos-changed', () => { if (ph.list) loadPhotos(); });
 async function loadPhotos() {
   try { ph.list = await allPhotos(); } catch { ph.list = []; }
   ph.list.forEach((p) => { ph.urls[p.id] ??= URL.createObjectURL(p.blob); });
@@ -100,7 +101,7 @@ function photoCard() {
   const cmp = ph.sel.map((id) => ph.list.find((p) => p.id === id)).filter(Boolean).sort((a, b) => a.date.localeCompare(b.date));
   return `<section class="card"><h3>눈바디</h3>
     <label class="big filebtn">사진 추가<input type="file" accept="image/*" data-change="addPhoto" hidden></label>
-    ${ph.list.length ? `<p class="muted small">두 장 눌러서 비교 · 사진은 이 폰에만 저장되고 백업 파일엔 안 들어가</p>
+    ${ph.list.length ? `<p class="muted small">두 장 눌러서 비교 · ${syncOn() ? '사진도 비공개 레포에 같이 동기화돼' : '사진은 이 폰에만 있어 (자동 동기화 켜면 같이 저장돼)'}</p>
     <div class="photos">${ph.list.map((p) => `<figure class="${ph.sel.includes(p.id) ? 'sel' : ''}"><button class="icon" data-act="pickPhoto" data-id="${p.id}" style="padding:0;width:100%"><img src="${ph.urls[p.id]}" alt="${p.date}"></button><figcaption>${p.date}</figcaption></figure>`).join('')}</div>
     ${cmp.length === 2 ? `<div class="cmp">${cmp.map((p) => `<figure><img src="${ph.urls[p.id]}" alt=""><figcaption>${p.date}</figcaption></figure>`).join('')}</div>
       <button class="big danger" data-act="rmPhoto">선택한 사진 삭제</button>` : ph.sel.length === 1 ? '<button class="big danger" data-act="rmPhoto">선택한 사진 삭제</button>' : ''}` : '<p class="muted small">같은 자리·같은 조명에서 찍으면 비교하기 좋아.</p>'}
@@ -123,6 +124,7 @@ export const meActions = {
       const blob = await resize(file);
       await putPhoto({ id: uid(), date: today(), blob });
       toast('사진 저장됨');
+      scheduleSync();
     } catch (e) { toast(`사진 저장 실패: ${e.message}`); }
     el.value = '';
     loadPhotos();
@@ -134,7 +136,9 @@ export const meActions = {
   async rmPhoto() {
     if (!confirm(`사진 ${ph.sel.length}장 지울까?`)) return;
     for (const id of ph.sel) { await delPhoto(id); URL.revokeObjectURL(ph.urls[id]); delete ph.urls[id]; }
+    if (syncOn()) store.state.photoDeleted = [...(store.state.photoDeleted ?? []), ...ph.sel]; // 다른 기기·저장소에서도 지우게
     ph.sel = [];
+    commit();
     loadPhotos();
   },
   goExercisesList() { go('#exercises'); },

@@ -1,5 +1,5 @@
 // 오프라인용 앱 셸 캐시. 파일 목록이 바뀌면 VERSION을 올리면 됨.
-const VERSION = 'v23';
+const VERSION = 'v24';
 const FILES = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/config.js', 'js/db.js', 'js/stats.js', 'js/backup.js', 'js/recommend.js', 'js/store.js', 'js/dumbbell.js', 'js/generator.js', 'js/views/setup.js', 'js/views/coach.js', 'js/views/interval.js', 'js/photos.js', 'js/guides.js', 'js/sync.js', 'js/vendor/anthropic.js',
   'js/views/picker.js', 'js/views/workout.js', 'js/views/history.js', 'js/views/routines.js', 'js/views/exercises.js', 'js/views/stats.js', 'js/views/me.js', 'manifest.webmanifest', 'icon.svg', 'icon-180.png', 'icon-512.png'];
 
@@ -16,4 +16,9 @@ self.addEventListener('fetch', (e) => {
     const res = await Promise.race([net.catch(() => null), late]);
     return res || (await c.match(e.request, { ignoreSearch: true })) || net;
   }));
+});
+// 타이머 알림 누르면 앱으로 돌아감
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((cs) => (cs[0] ? cs[0].focus() : self.clients.openWindow('./'))));
 });
