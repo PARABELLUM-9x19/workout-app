@@ -190,3 +190,11 @@ nav a.on { color: #fff; background: rgba(255,255,255,.12); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+/* 덤벨 그림 */
+.setup { text-align: center; }
+.setup svg.db { display: block; margin: 6px auto 2px; max-width: 100%; }
+.dbrow { padding: 10px 0; border-top: 1px solid var(--line); }
+.dbrow svg.db { display: block; margin: 6px auto 0; max-width: 100%; }
+.accent { color: var(--acc); font-weight: 600; }
+.legend { display: flex; gap: 12px; flex-wrap: wrap; margin: 8px 0 4px; font-size: .8rem; color: var(--muted); }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }

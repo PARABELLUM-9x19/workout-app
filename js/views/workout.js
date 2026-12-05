@@ -3,7 +3,7 @@ import { DEFAULT_SET, SET_TYPES, BARBELL, START_WEIGHT } from '../config.js';
 import { store, commit, render, esc, exById, exName, active, unit, fmtDate, fmtDur, clock, toast, bar, go, fmtSet, fmtTarget } from '../store.js';
 import { uid } from '../db.js';
 import { lastSets, checkPR, progression, plates, weeklySummary, weekStreak, workoutVolume, workoutSets } from '../stats.js';
-import { dumbbellOptions, nearest, stepWeight, sideText, changeText } from '../dumbbell.js';
+import { dumbbellOptions, nearest, stepWeight, sideText, changeText, dumbbellSvg, plateLegend } from '../dumbbell.js';
 import { recommendToday } from '../recommend.js';
 import { openPicker } from './picker.js';
 import { setupForm } from './setup.js';
@@ -94,11 +94,11 @@ function setupGuide(wo) {
     const ex = exById(e.exerciseId);
     if (!usesDb(ex)) continue;
     const opt = nearest(opts, draftFor(wo, e).w);
-    rows.push(`<div class="row small"><span>${esc(ex.name)} <b>${opt.w}kg</b></span><span class="muted">${prev ? changeText(prev, opt) : sideText(opt)}</span></div>`);
+    rows.push(`<div class="dbrow"><div class="row small"><span>${esc(ex.name)} <b>${opt.w}kg</b></span><span class="${prev && prev.w !== opt.w ? 'accent' : 'muted'}">${prev ? changeText(prev, opt) : sideText(opt)}</span></div>${dumbbellSvg(opt, 48)}</div>`);
     prev = opt;
   }
   if (!rows.length) return '';
-  return `<details class="card" ${wo.entries.some((e) => e.sets.length) ? '' : 'open'}><summary><b>🔧 덤벨 세팅 순서</b> <span class="muted small">한쪽 기준</span></summary>${rows.join('')}</details>`;
+  return `<details class="card" ${wo.entries.some((e) => e.sets.length) ? '' : 'open'}><summary><b>🔧 덤벨 세팅 순서</b> <span class="muted small">한쪽 기준</span></summary>${plateLegend(store.state.settings.db)}${rows.join('')}</details>`;
 }
 
 function entryCard(wo, e, i) {
@@ -113,7 +113,7 @@ function entryCard(wo, e, i) {
   let setup = '';
   if (usesDb(ex)) {
     const opt = nearest(dbOpts(), Number(d.w));
-    setup = `<p class="setup">🔧 한쪽에 ${sideText(opt)}${opt.w !== Number(d.w) ? ` <span class="warn">(${opt.w}kg로 맞춰짐)</span>` : ''}</p>`;
+    setup = `<div class="setup">${dumbbellSvg(opt)}<p>🔧 한쪽에 ${sideText(opt)}${opt.w !== Number(d.w) ? ` <span class="warn">(${opt.w}kg로 맞춰짐)</span>` : ''}</p></div>`;
   } else if (BARBELL.has(ex.name)) {
     const pl = plates(Number(d.w), s.settings.bar);
     if (pl) setup = `<p class="setup">원판 한쪽: ${pl.length ? pl.join(' + ') : '빈 봉'}</p>`;

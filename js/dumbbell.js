@@ -36,3 +36,31 @@ export function changeText(from, to) {
   const parts = sizes.map((w) => [w, n(to, w) - n(from, w)]).filter(([, d]) => d);
   return parts.map(([w, d]) => `${w}kg ${Math.abs(d)}장 ${d > 0 ? '추가' : '빼기'}`).join(', ');
 }
+
+// 원판 끼운 모양 그림 (SVG). 안쪽부터 무거운 원판, 무게별 색·크기 다름.
+const PLATE_STYLE = { 2: ['#3182F6', 9, 54], 1: ['#22C55E', 7, 44], 0.5: ['#F59E0B', 5, 36] };
+const plateStyle = (w) => PLATE_STYLE[w] ?? ['#A78BFA', 6, 40];
+
+export function dumbbellSvg(opt, h = 64) {
+  const plates = opt.side.flatMap((p) => Array(p.n).fill(p.w)).sort((a, b) => b - a);
+  const gap = 1.5, grip = 56, lock = 6;
+  const sideW = plates.reduce((s, w) => s + plateStyle(w)[1] + gap, 0) + lock + 6;
+  const W = grip + sideW * 2, cy = h / 2;
+  const rects = [];
+  for (const dir of [-1, 1]) {
+    let x = W / 2 + dir * (grip / 2);
+    for (const w of plates) {
+      const [c, t, ph] = plateStyle(w);
+      const px = dir > 0 ? x : x - t;
+      rects.push(`<rect x="${px}" y="${cy - ph / 2}" width="${t}" height="${ph}" rx="2" fill="${c}"/>`);
+      x += dir * (t + gap);
+    }
+    rects.push(`<rect x="${dir > 0 ? x : x - lock}" y="${cy - 9}" width="${lock}" height="18" rx="2" fill="#6B7280"/>`);
+  }
+  return `<svg class="db" viewBox="0 0 ${W} ${h}" height="${h}" role="img" aria-label="한쪽 ${sideText(opt)}">
+    <rect x="${W / 2 - grip / 2 - 4}" y="${cy - 4}" width="${grip + 8}" height="8" rx="4" fill="#9CA3AF"/>
+    <rect x="${W / 2 - grip / 2 + 8}" y="${cy - 6}" width="${grip - 16}" height="12" rx="6" fill="#4B5563"/>
+    ${rects.join('')}</svg>`;
+}
+
+export const plateLegend = (db) => `<div class="legend">${db.plates.filter((p) => p.n).map((p) => `<span><i style="background:${plateStyle(p.w)[0]}"></i>${p.w}kg</span>`).join('')}<span><i style="background:#6B7280"></i>잠금</span></div>`;
