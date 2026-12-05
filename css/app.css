@@ -298,3 +298,8 @@ button[disabled], textarea[disabled] { opacity: .5; }
 .food-row .qty { display: flex; flex-shrink: 0; }
 .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; }
 .grid4 input { min-width: 0; padding: 12px 8px; }
+.grid3 { display: grid; grid-template-columns: 1.6fr 1fr 1fr auto; gap: 8px; margin-top: 12px; }
+.grid3 input, .grid3 select { min-width: 0; padding: 10px 8px; }
+.grid3 button { padding: 10px 12px; margin: 0; width: auto; }
+.card a, .label a { color: var(--acc); text-decoration: none; }
+.food-row.done span { color: var(--faint); text-decoration: line-through; }

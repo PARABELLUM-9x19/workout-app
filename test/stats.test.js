@@ -305,3 +305,26 @@ test('식단: 목표·합계·자주 먹은 것', async () => {
   const meals = [['밥', 3], ['닭', 5], ['우유', 1]].flatMap(([name, n]) => Array.from({ length: n }, () => ({ name, date: '2026-12-01', kcal: 1, p: 1, c: 1, f: 1 })));
   assert.deepEqual(frequentFoods({ meals }, 2, now).map((f) => f.name), ['닭', '밥']);
 });
+
+test('냉장고 재고: 더하기·빼기·단위·메모 반영·되돌리기·요리', async () => {
+  const { changeStock, applyNote, undoNote, cookRecipe } = await import('../js/nutrition.js');
+  let n = 0; const id = () => `i${++n}`;
+  const p = [];
+  changeStock(p, '닭가슴살', 2, 'kg', id);
+  changeStock(p, '닭 가슴살', 300, 'g', id); // 띄어쓰기·단위 달라도 합침
+  assert.deepEqual(p.map((x) => [x.name, x.qty, x.unit]), [['닭가슴살', 2.3, 'kg']]);
+  changeStock(p, '계란', 10, '개', id); changeStock(p, '계란', -10, '개', id);
+  assert.equal(p.length, 1); // 다 쓰면 빠짐
+  const st = { pantry: p, meals: [] };
+  const done = applyNote(st, { pantry: [{ name: '계란', qty: 30, unit: '개' }, { name: '계란', qty: -3, unit: '개' }], meals: [{ name: '계란 3개', kcal: 216, p: 19, c: 1, f: 14, slot: '아침', date: '2026-12-05' }] }, id);
+  assert.equal(st.pantry.find((x) => x.name === '계란').qty, 27);
+  assert.equal(st.meals.length, 1);
+  undoNote(st, done, id);
+  assert.equal(st.pantry.find((x) => x.name === '계란'), undefined);
+  assert.equal(st.meals.length, 0);
+  changeStock(st.pantry, '계란', 2, '개', id);
+  const short = cookRecipe(st, { uses: [{ name: '닭가슴살', qty: 200, unit: 'g' }, { name: '계란', qty: 3, unit: '개' }, { name: '양파', qty: 1, unit: '개' }] }, id);
+  assert.equal(st.pantry.find((x) => x.name === '닭가슴살').qty, 2.1);
+  assert.equal(st.pantry.find((x) => x.name === '계란'), undefined);
+  assert.deepEqual(short, ['계란', '양파']);
+});

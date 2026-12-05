@@ -2,7 +2,9 @@
 import { store, commit, render, esc, toast, go, today, fmtDate } from '../store.js';
 import { uid } from '../db.js';
 import { FOODS, foodFromRow } from '../foods.js';
-import { nutritionTargets, mealsOn, dayTotals, frequentFoods } from '../nutrition.js';
+import { nutritionTargets, mealsOn, dayTotals, frequentFoods, changeStock, undoNote, cookRecipe } from '../nutrition.js';
+import { sendAiRequest, syncOn, sync } from '../sync.js';
+import { resize } from '../photos.js';
 
 const SLOTS = ['아침', '점심', '저녁', '간식'];
 const ui = { day: null, q: '' };
@@ -40,8 +42,99 @@ export function dietView() {
       ${ms.map((m) => `<div class="food-row"><div><span>${esc(m.name)}</span><span class="small muted">${esc(m.serving ?? '')}${m.qty !== 1 ? ` × ${m.qty}` : ''} · ${Math.round(m.kcal * m.qty)}kcal · 단 ${n1(m.p * m.qty)}g</span></div>
         <span class="qty"><button class="icon" data-act="dietQty" data-id="${m.id}" data-d="-0.5" aria-label="줄이기">−</button><button class="icon" data-act="dietQty" data-id="${m.id}" data-d="0.5" aria-label="늘리기">+</button><button class="icon" data-act="dietRm" data-id="${m.id}" aria-label="삭제">✕</button></span></div>`).join('')}
     </section>`; }).join('')}
+    ${photoResults()}
+    ${noteResults()}
+    ${talkCard()}
     <p class="muted small">기본 음식표는 평균 근사값이야. 포장 제품은 라벨 값을 직접 넣으면 정확해.</p>`;
 }
+
+// ---------- AI: 사진 분석 결과 ----------
+const reqs = (type) => (store.state.aiReqs ?? []).filter((r) => r.type === type);
+function photoResults() {
+  const list = reqs('photo').filter((r) => !r.applied);
+  if (!list.length) return '';
+  return list.map((r) => {
+    if (r.status === 'sent') return `<section class="card"><div class="row"><b>사진 분석 대기 중</b><span class="status warn"><i></i>${r.slot}</span></div><p class="small muted">예약된 분석이 돌면 결과가 와 (보통 1시간 안). 앱을 열 때마다 확인해.</p><div class="row2"><button class="ghost" data-act="aiRefresh">지금 확인</button><button class="ghost" data-act="aiDismiss" data-id="${r.id}">취소</button></div></section>`;
+    if (r.status === 'error' || !r.result?.items?.length) return `<section class="card"><b>사진 분석 실패</b><p class="small muted">${esc(r.result?.note || '결과를 못 읽었어. 다시 찍거나 직접 입력해줘.')}</p><button class="ghost" data-act="aiDismiss" data-id="${r.id}">닫기</button></section>`;
+    const items = r.result.items;
+    const t = dayTotals(items.map((x) => ({ ...x, qty: 1 })));
+    return `<section class="card"><div class="row"><b>사진 분석 결과 · ${r.slot}</b><span class="small muted">${t.kcal}kcal · 단 ${Math.round(t.p)}g</span></div>
+      <p class="small muted">사진만 보고 추정한 값이라 양·조리법에 따라 20~30% 틀릴 수 있어. 고칠 건 추가한 뒤 수량으로 맞춰.</p>
+      ${items.map((x) => `<div class="food-row"><div><span>${esc(x.name)}</span><span class="small muted">${esc(x.serving ?? '')} · ${Math.round(x.kcal)}kcal · 단 ${x.p}g${x.confidence ? ` · 확신 ${({ high: '높음', mid: '보통', low: '낮음' })[x.confidence] ?? x.confidence}` : ''}</span></div></div>`).join('')}
+      ${r.result.note ? `<p class="small muted">${esc(r.result.note)}</p>` : ''}
+      <div class="row2"><button class="ghost" data-act="aiDismiss" data-id="${r.id}">버리기</button><button class="primary" data-act="aiApply" data-id="${r.id}">${r.slot}에 다 추가</button></div></section>`;
+  }).join('');
+}
+
+// ---------- 말로 적기: 장보기·먹은 것·남은 것 → AI가 재고·식단에 반영 ----------
+const UNITS = ['개', 'g', 'kg', '팩', '봉', 'ml', 'L', '장', '줌'];
+const fmtQ = (x) => `${Math.round(x.qty * 100) / 100}${x.unit}`;
+function noteResults() {
+  return reqs('note').filter((r) => !r.seen).map((r) => {
+    if (r.status === 'sent') return `<section class="card"><div class="row"><b>알아듣는 중</b><span class="status warn"><i></i>대기</span></div><p class="small muted">“${esc(r.text)}” · 예약된 분석이 돌면 반영돼 (보통 1시간 안)</p><div class="row2"><button class="ghost" data-act="aiRefresh">지금 확인</button><button class="ghost" data-act="aiSeen" data-id="${r.id}">취소</button></div></section>`;
+    const d = r.done ?? { pantry: [], meals: [] };
+    return `<section class="card"><div class="row"><b>반영했어</b><span class="small muted">“${esc(r.text.slice(0, 24))}${r.text.length > 24 ? '…' : ''}”</span></div>
+      ${r.result?.reply ? `<p class="small">${esc(r.result.reply)}</p>` : ''}
+      ${d.pantry.length ? `<p class="small muted">재고: ${d.pantry.map((x) => `${esc(x.name)} ${x.qty > 0 ? '+' : ''}${fmtQ(x)}`).join(', ')}</p>` : ''}
+      ${d.meals.length ? `<p class="small muted">식단: ${(r.result.meals ?? []).map((m) => `${esc(m.name)} ${Math.round(m.kcal)}kcal`).join(', ')}</p>` : ''}
+      <div class="row2"><button class="ghost" data-act="aiUndo" data-id="${r.id}">되돌리기</button><button data-act="aiSeen" data-id="${r.id}">확인</button></div></section>`;
+  }).join('');
+}
+
+function talkCard() {
+  const s = store.state;
+  const pantry = s.pantry ?? [], shop = (s.shop ?? []).filter((x) => !x.done);
+  return `<form class="card" data-submit="aiNote"><div class="row"><h3>말로 적기</h3><span class="small"><a href="#pantry">냉장고 ${pantry.length} · 장보기 ${shop.length} ›</a></span></div>
+    <textarea name="text" placeholder="예: 닭가슴살 2kg 샀어 / 점심에 제육덮밥 먹음 / 계란 이제 5개 남음" required></textarea>
+    <div class="row2"><button>보내기</button><button type="button" class="ghost" data-act="aiRecipe">재고로 레시피 추천</button></div>
+    <p class="small muted">장보기·먹은 것·남은 양을 아무렇게나 적으면 재고랑 식단에 알아서 반영해.</p></form>`;
+}
+
+// ---------- 레시피 ----------
+function recipeCard(r, i, src) {
+  const saved = (store.state.recipes ?? []).some((x) => x.title === r.title);
+  const missing = r.missing ?? [];
+  return `<section class="card"><div class="row"><h3>${esc(r.title)}</h3><span class="small muted">${r.minutes ? `${r.minutes}분` : ''}</span></div>
+    <p class="small muted">1인분 ${Math.round(r.kcal)}kcal · 단 ${r.p}g · 탄 ${r.c}g · 지 ${r.f}g</p>
+    ${(r.uses ?? []).length ? `<p class="small">쓰는 재료: ${r.uses.map((u) => `${esc(u.name)} ${fmtQ(u)}`).join(', ')}</p>` : ''}
+    ${missing.length ? `<p class="small warn">없는 재료: ${missing.map((u) => esc(typeof u === 'string' ? u : `${u.name} ${fmtQ(u)}`)).join(', ')} <button class="link" data-act="shopFrom" data-src="${src}" data-i="${i}">장보기에 추가</button></p>` : ''}
+    <details><summary class="small">만드는 법</summary><ol class="small">${(r.steps ?? []).map((x) => `<li>${esc(x)}</li>`).join('')}</ol></details>
+    <div class="row2">${src === 'book' ? `<button class="ghost" data-act="recipeRm" data-i="${i}">레시피북에서 빼기</button>` : `<button class="ghost" data-act="recipeSave" data-src="${src}" data-i="${i}" ${saved ? 'disabled' : ''}>${saved ? '저장됨' : '레시피북에 저장'}</button>`}
+      <button data-act="recipeCook" data-src="${src}" data-i="${i}">만들었어</button></div></section>`;
+}
+
+export function recipesView() {
+  const s = store.state;
+  const all = reqs('recipe');
+  const latest = all.filter((r) => r.status === 'done').at(-1);
+  const waiting = all.some((r) => r.status === 'sent');
+  const book = s.recipes ?? [];
+  return `<div class="row"><h1 class="hello">레시피</h1><button class="icon" data-act="dietBack" aria-label="닫기">✕</button></div>
+    ${waiting ? '<p class="small muted">재고로 추천 요청 중이야. 예약된 분석이 돌면 여기 떠.</p>' : ''}
+    ${latest ? `<p class="label">최근 추천</p>${(latest.result?.recipes ?? []).map((r, i) => recipeCard(r, i, latest.id)).join('')}` : ''}
+    <p class="label">레시피북 ${book.length}개</p>
+    ${book.map((r, i) => recipeCard(r, i, 'book')).join('') || '<p class="muted small">마음에 드는 추천을 저장하면 여기 모여.</p>'}`;
+}
+
+// ---------- 냉장고·장보기 ----------
+const stepOf = (u) => ({ g: 100, ml: 100, kg: 0.5, L: 0.5 })[u] ?? 1;
+export function pantryView() {
+  const s = store.state;
+  const pantry = (s.pantry ?? []).slice().sort((a, b) => a.name.localeCompare(b.name));
+  const shop = s.shop ?? [];
+  const unitSel = `<select name="unit">${UNITS.map((u) => `<option>${u}</option>`).join('')}</select>`;
+  return `<div class="row"><h1 class="hello">냉장고</h1><button class="icon" data-act="dietBack" aria-label="닫기">✕</button></div>
+    <section class="card"><div class="row"><h3>재고 ${pantry.length}</h3><a class="small" href="#recipes">레시피북 ›</a></div>
+      ${pantry.map((x) => `<div class="food-row"><div><span>${esc(x.name)}</span><span class="small muted">${fmtQ(x)}</span></div>
+        <span class="qty"><button class="icon" data-act="stock" data-id="${x.id}" data-d="-${stepOf(x.unit)}" aria-label="줄이기">−</button><button class="icon" data-act="stock" data-id="${x.id}" data-d="${stepOf(x.unit)}" aria-label="늘리기">+</button></span></div>`).join('') || '<p class="muted small">비어 있어. 아래에서 넣거나 식단 탭 ‘말로 적기’에 장본 걸 적어줘.</p>'}
+      <form data-submit="stockAdd" class="grid3"><input name="name" placeholder="재료" required><input name="qty" inputmode="decimal" placeholder="양" required>${unitSel}<button class="primary">넣기</button></form></section>
+    <section class="card"><h3>장보기 ${shop.filter((x) => !x.done).length}</h3>
+      ${shop.map((x) => `<div class="food-row ${x.done ? 'done' : ''}"><div><span>${esc(x.name)}</span><span class="small muted">${x.qty ? fmtQ(x) : ''}</span></div>
+        <span class="qty">${x.done ? '' : `<button class="chip" data-act="shopBought" data-id="${x.id}">샀어</button>`}<button class="icon" data-act="shopRm" data-id="${x.id}" aria-label="삭제">✕</button></span></div>`).join('') || '<p class="muted small">레시피에 없는 재료가 있으면 여기로 넘어와.</p>'}
+      <form data-submit="shopAdd" class="grid3"><input name="name" placeholder="살 것" required><input name="qty" inputmode="decimal" placeholder="양">${unitSel}<button>추가</button></form></section>`;
+}
+
+const recipeOf = (src, i) => (src === 'book' ? store.state.recipes[i] : store.state.aiReqs.find((r) => r.id === src)?.result?.recipes?.[i]);
 
 // ---------- 음식 추가 화면 ----------
 const enc = (f) => esc(JSON.stringify({ name: f.name, serving: f.serving ?? '', kcal: f.kcal, p: f.p, c: f.c, f: f.f }));
@@ -69,6 +162,7 @@ export function dietAddView(slot) {
   ui.slot = slot;
   return `<div class="row"><h2>${slot}에 추가</h2><button class="icon" data-act="dietBack" aria-label="닫기">✕</button></div>
     <input type="search" placeholder="음식 검색" data-input="dietQ" value="${esc(ui.q)}" autocomplete="off">
+    <label class="big filebtn">사진 찍어서 찾기 <span class="small muted">(AI가 음식·양 추정)</span><input type="file" accept="image/*" capture="environment" data-change="dietPhoto" hidden></label>
     <div id="dietList">${results()}</div>
     <form class="card" data-submit="dietManual"><h3>직접 입력</h3>
       <div class="row2"><input name="name" placeholder="이름" required><input name="serving" placeholder="분량 (예: 1팩)"></div>
@@ -107,4 +201,80 @@ export const dietActions = {
     commit();
   },
   dietRm({ id }) { store.state.meals = store.state.meals.filter((x) => x.id !== id); commit(); },
+  async dietPhoto(_, el) {
+    const file = el.files[0];
+    el.value = '';
+    if (!file) return;
+    if (!syncOn()) return toast('나 탭에서 자동 동기화를 먼저 연결해줘 (사진은 내 비공개 레포로 보내져)');
+    const req = { id: uid(), type: 'photo', slot: ui.slot, date: day(), createdAt: new Date().toISOString() };
+    toast('사진 보내는 중…');
+    try {
+      await sendAiRequest(req, await resize(file, 1024));
+      (store.state.aiReqs ??= []).push({ ...req, status: 'sent' });
+      toast('보냈어. 분석되면 식단 탭에 떠');
+      go('#diet'); commit();
+    } catch (e) { toast(`보내기 실패: ${e.message}`); }
+  },
+  async aiNote(_, f) {
+    const text = String(f.get('text')).trim();
+    if (!text) return;
+    const req = { id: uid(), type: 'note', text, date: day(), createdAt: new Date().toISOString(), pantry: store.state.pantry ?? [] };
+    try {
+      await sendAiRequest(req);
+      (store.state.aiReqs ??= []).push({ ...req, pantry: undefined, status: 'sent' });
+      toast('보냈어. 알아듣고 반영되면 여기 떠');
+      commit();
+    } catch (e) { toast(`보내기 실패: ${e.message}`); }
+  },
+  async aiRecipe() {
+    const tg = nutritionTargets(store.state);
+    const tot = dayTotals(mealsOn(store.state, day()));
+    if (!(store.state.pantry ?? []).length) return toast('냉장고 재고가 비어 있어. 장본 걸 먼저 적어줘');
+    const req = { id: uid(), type: 'recipe', createdAt: new Date().toISOString(), goal: store.state.settings.goal, pantry: store.state.pantry,
+      left: tg ? { kcal: Math.max(0, tg.kcal - tot.kcal), p: Math.max(0, Math.round(tg.p - tot.p)) } : null };
+    try {
+      await sendAiRequest(req);
+      (store.state.aiReqs ??= []).push({ ...req, pantry: undefined, status: 'sent' });
+      toast('재고로 레시피 요청했어');
+      go('#recipes'); commit();
+    } catch (e) { toast(`요청 실패: ${e.message}`); }
+  },
+  aiSeen({ id }) { store.state.aiReqs.find((x) => x.id === id).seen = true; commit(); },
+  aiUndo({ id }) { const r = store.state.aiReqs.find((x) => x.id === id); if (r.done) undoNote(store.state, r.done, uid); r.seen = true; toast('되돌렸어'); commit(); },
+  stock({ id, d }) { const x = store.state.pantry.find((y) => y.id === id); changeStock(store.state.pantry, x.name, Number(d), x.unit, uid); commit(); },
+  stockAdd(_, f) { changeStock((store.state.pantry ??= []), String(f.get('name')).trim(), Number(f.get('qty')) || 1, f.get('unit'), uid); commit(); },
+  shopAdd(_, f) { (store.state.shop ??= []).push({ id: uid(), name: String(f.get('name')).trim(), qty: Number(f.get('qty')) || 0, unit: f.get('unit') }); commit(); },
+  shopRm({ id }) { store.state.shop = store.state.shop.filter((x) => x.id !== id); commit(); },
+  shopBought({ id }) {
+    const x = store.state.shop.find((y) => y.id === id);
+    x.done = true;
+    if (x.qty) changeStock((store.state.pantry ??= []), x.name, x.qty, x.unit, uid);
+    toast(x.qty ? `냉장고에 ${x.name} 넣음` : '체크함 (양을 적어두면 냉장고에도 들어가)');
+    commit();
+  },
+  shopFrom({ src, i }) {
+    const r = recipeOf(src, Number(i));
+    const shop = (store.state.shop ??= []);
+    for (const m of r.missing ?? []) { const it = typeof m === 'string' ? { name: m, qty: 0, unit: '개' } : m; if (!shop.some((x) => !x.done && x.name === it.name)) shop.push({ id: uid(), name: it.name, qty: Number(it.qty) || 0, unit: it.unit || '개' }); }
+    toast('장보기 목록에 추가'); commit();
+  },
+  aiRefresh() { sync(true); },
+  aiDismiss({ id }) { const r = store.state.aiReqs.find((x) => x.id === id); r.applied = true; commit(); },
+  aiApply({ id }) {
+    const r = store.state.aiReqs.find((x) => x.id === id);
+    for (const x of r.result.items) store.state.meals.push({ id: uid(), date: r.date, slot: r.slot, qty: 1, name: x.name, serving: x.serving ?? '', kcal: +x.kcal || 0, p: +x.p || 0, c: +x.c || 0, f: +x.f || 0, ai: true });
+    r.applied = true;
+    toast(`${r.slot}에 ${r.result.items.length}개 추가`);
+    commit();
+  },
+  recipeSave({ src, i }) { const r = recipeOf(src, Number(i)); (store.state.recipes ??= []).push({ ...r, id: uid() }); toast('레시피북에 저장'); commit(); },
+  recipeRm({ i }) { store.state.recipes.splice(Number(i), 1); commit(); },
+  recipeCook({ src, i }) {
+    const r = recipeOf(src, Number(i));
+    const short = cookRecipe(store.state, r, uid);
+    ui.slot = SLOTS[[10, 15, 21].findIndex((h) => new Date().getHours() < h)] ?? '간식';
+    if (short.length) setTimeout(() => toast(`재고에 없던 것: ${short.join(', ')} (재고 0으로 처리)`), 2700);
+    addMeal({ name: r.title, serving: '1인분', kcal: +r.kcal || 0, p: +r.p || 0, c: +r.c || 0, f: +r.f || 0 });
+  },
+
 };

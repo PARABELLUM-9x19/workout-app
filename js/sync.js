@@ -4,6 +4,8 @@ import { store, render, toast } from './store.js';
 import { save } from './db.js';
 import { toJSON, parseBackup } from './backup.js';
 import { mergeStates } from './merge.js';
+import { applyNote } from './nutrition.js';
+import { uid } from './db.js';
 import { allPhotos, putPhoto, delPhoto } from './photos.js';
 
 const TOKEN = 'workout-app/ghtoken';
@@ -80,6 +82,7 @@ export async function sync(manual = false) {
       if (manual) toast('양쪽 기록을 합쳤어');
     } else if (dirty || !remote) await push(remote?.sha);
     await syncPhotos();
+    await syncAi();
     Object.assign(status, { msg: '', at: new Date() });
     if (manual) toast('동기화 완료');
   } catch (e) {
@@ -111,6 +114,28 @@ async function syncPhotos() {
     }
   }
   if (changed) window.dispatchEvent(new Event('photos-changed'));
+}
+
+// AI 요청(사진 분석·레시피): 앱은 requests/<id>.json(+사진 .jpg)을 올리고, 예약된 Claude 세션이 responses/<id>.json을 올림
+// 형식: docs/ai-requests.md
+export async function sendAiRequest(req, photo) {
+  if (!syncOn()) throw new Error('나 탭에서 자동 동기화를 먼저 연결해줘');
+  if (photo) await gh(`repos/${repo()}/contents/requests/${req.id}.jpg`, { method: 'PUT', body: JSON.stringify({ message: `요청 사진 ${req.id}`, content: await blobB64(photo) }) });
+  const { status, result, ...body } = req;
+  await gh(`repos/${repo()}/contents/requests/${req.id}.json`, { method: 'PUT', body: JSON.stringify({ message: `요청 ${req.type} ${req.id}`, content: enc(JSON.stringify(body, null, 2)) }) });
+}
+async function syncAi() {
+  const waiting = (store.state.aiReqs ?? []).filter((r) => r.status === 'sent');
+  if (!waiting.length) return;
+  const files = new Set(((await gh(`repos/${repo()}/contents/responses`)) ?? []).map((f) => f.name));
+  let got = 0;
+  for (const r of waiting) {
+    if (!files.has(`${r.id}.json`)) continue;
+    const f = await gh(`repos/${repo()}/contents/responses/${r.id}.json`);
+    try { r.result = JSON.parse(dec(f.content)); r.status = 'done'; got++; } catch { r.status = 'error'; continue; }
+    if (r.type === 'note') r.done = applyNote(store.state, r.result, uid); // 말로 적은 건 바로 반영 (화면에서 되돌리기 가능)
+  }
+  if (got) { save(store.state); toast(`AI 결과 ${got}개 도착`); }
 }
 
 let timer = 0;

@@ -43,3 +43,63 @@ export function frequentFoods(state, n = 8, now = new Date()) {
   }
   return [...count.values()].sort((a, b) => b.n - a.n).slice(0, n).map(({ food: { name, serving, kcal, p, c, f } }) => ({ name, serving, kcal, p, c, f }));
 }
+
+// ---------- 냉장고 재고 ----------
+// 같은 이름이면 합침. g↔kg, ml↔L는 기존 단위로 바꿔서 더함. 0 이하가 되면 뺌
+const CONV = { g: ['kg', 1000], kg: ['g', 0.001], ml: ['L', 1000], L: ['ml', 0.001] };
+const norm = (s) => String(s ?? '').replace(/\s/g, '').toLowerCase();
+export function toUnit(qty, from, to) {
+  if (from === to || !from || !to) return qty;
+  if (CONV[from]?.[0] === to) return qty / CONV[from][1];
+  if (CONV[to]?.[0] === from) return qty * CONV[to][1];
+  return null; // 바꿀 수 없음 (개 ↔ g 등)
+}
+export function changeStock(pantry, name, delta, unit, newId = () => Math.random().toString(36).slice(2)) {
+  const r = (x) => Math.round(x * 1000) / 1000;
+  const item = pantry.find((x) => norm(x.name) === norm(name) && toUnit(delta, unit, x.unit) != null);
+  if (item) {
+    item.qty = r(item.qty + toUnit(delta, unit, item.unit));
+    if (item.qty <= 0) pantry.splice(pantry.indexOf(item), 1);
+    return pantry;
+  }
+  if (delta > 0) pantry.push({ id: newId(), name: String(name).trim(), qty: r(delta), unit: unit || '개' });
+  return pantry;
+}
+export const stockOf = (pantry, name) => pantry.find((x) => norm(x.name) === norm(name));
+
+// 말로 적은 메모의 AI 결과 반영: { pantry: [{ name, qty(+/-), unit }], meals: [{ name, serving, kcal, p, c, f, slot, date }] }
+// 되돌릴 수 있게 무엇을 했는지 돌려줌
+export function applyNote(state, res, newId) {
+  state.pantry ??= []; state.meals ??= [];
+  const done = { pantry: [], meals: [] };
+  for (const x of res.pantry ?? []) {
+    const q = Number(x.qty);
+    if (!x.name || !q) continue;
+    changeStock(state.pantry, x.name, q, x.unit, newId);
+    done.pantry.push({ name: x.name, qty: q, unit: x.unit });
+  }
+  for (const m of res.meals ?? []) {
+    const id = newId();
+    state.meals.push({ id, date: m.date, slot: m.slot || '간식', qty: 1, name: m.name, serving: m.serving ?? '', kcal: +m.kcal || 0, p: +m.p || 0, c: +m.c || 0, f: +m.f || 0, ai: true });
+    done.meals.push(id);
+  }
+  return done;
+}
+export function undoNote(state, done, newId) {
+  for (const x of [...done.pantry].reverse()) changeStock(state.pantry, x.name, -x.qty, x.unit, newId);
+  state.meals = state.meals.filter((m) => !done.meals.includes(m.id));
+}
+
+// 레시피 "만들었어": 쓴 재료만큼 재고에서 빼고, 모자랐던 건 알려줌
+export function cookRecipe(state, recipe, newId) {
+  state.pantry ??= [];
+  const short = [];
+  for (const u of recipe.uses ?? []) {
+    const have = stockOf(state.pantry, u.name);
+    const need = Number(u.qty) || 0;
+    const haveQ = have ? toUnit(have.qty, have.unit, u.unit) : 0;
+    if (haveQ == null || haveQ < need) short.push(u.name);
+    if (have && haveQ != null) changeStock(state.pantry, u.name, -Math.min(need, haveQ), u.unit, newId);
+  }
+  return short;
+}
