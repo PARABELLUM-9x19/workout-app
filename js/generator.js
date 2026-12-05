@@ -28,6 +28,8 @@ function dose(goal, ex, pattern) {
   return { sets: 3, reps: ISO.has(pattern) ? 12 : 10 };
 }
 
+const GOAL_NAME = { 근비대: '벌크업', 근력: '스트렝스', 체력: '커팅' };
+
 export function generateRoutines(exercises, { equipment, goal, days, minutes }) {
   const avail = exercises.filter((e) => e.pattern && canDo(e, equipment));
   const split = SPLITS[Math.min(6, Math.max(2, days))];
@@ -52,6 +54,6 @@ export function generateRoutines(exercises, { equipment, goal, days, minutes }) 
     return { name, items };
   });
   const eq = equipment.length ? equipment.join('·') : '맨몸';
-  const reason = `${eq}로 할 수 있는 운동만 골랐어. 주 ${days}회라 ${split.name}, ${goal} 목표라 ${goal === '근력' ? '무겁게 적은 횟수' : goal === '체력' ? '가볍게 많은 횟수' : '중간 무게로 10~12회'}.`;
+  const reason = `${eq}로 할 수 있는 운동만 골랐어. 주 ${days}회라 ${split.name}, ${GOAL_NAME[goal] ?? goal} 목표라 ${goal === '근력' ? '무겁게 적은 횟수' : goal === '체력' ? '가볍게 많은 횟수' : '중간 무게로 10~12회'}.`;
   return { routines, reason, avail: avail.length };
 }
