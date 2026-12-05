@@ -3,6 +3,7 @@ import { store, commit, render, esc, today, download, toast, go } from '../store
 import { syncOn, status as syncStatus, sync, connect, disconnect, scheduleSync } from '../sync.js';
 import { allPhotos, putPhoto, delPhoto, resize } from '../photos.js';
 import { weightTrend, trendText } from '../stats.js';
+import { enableRemind, disableRemind } from '../remind.js';
 
 const ph = { list: null, urls: {}, sel: [] };
 window.addEventListener('photos-changed', () => { if (ph.list) loadPhotos(); });
@@ -28,6 +29,11 @@ function bodyGuide(st, b) {
   return `<p class="small">${bmi ? `BMI ${bmi.toFixed(1)}${ffmi ? ` · FFMI ${ffmi.toFixed(1)}` : ''} · ` : ''}단백질 하루 ${Math.round(w * 1.6)}~${Math.round(w * 2.2)}g
     ${zone ? `<br>${zone}` : ''}<br><span class="muted">${pace}. 체중은 근육으로 채우고 체지방은 10~15% 유지</span></p>`;
 }
+
+const remindNote = {
+  ok: '폰이 깨울 때 확인해서 알려줘서 몇 시간 늦을 수 있어. 홈 화면에 설치한 앱에서만 돼.',
+  nobg: '이 브라우저는 앱이 꺼져 있을 때 알림을 못 띄워. 홈 화면에 설치한 크롬 앱에서 다시 켜줘.',
+};
 
 export function meView() {
   const s = store.state;
@@ -69,6 +75,8 @@ export function meView() {
       <label>기본 휴식 시간(초, 0이면 끔) <input type="number" inputmode="numeric" data-change="setting" data-k="rest" value="${st.rest}"></label>
       ${st.equipment.includes('헬스장') ? `<label>바벨 봉 무게 <input type="number" inputmode="decimal" data-change="setting" data-k="bar" value="${st.bar}"></label>` : ''}
       <label class="check"><input type="checkbox" data-change="setting" data-k="wakeLock" ${st.wakeLock ? 'checked' : ''}> 운동 중 화면 꺼짐 방지</label>
+      <label>매일 운동 알림 (그 시간까지 안 했으면) <select data-change="remindHour">${[null, 18, 19, 20, 21, 22].map((h) => `<option value="${h ?? ''}" ${h === (st.remindHour ?? null) ? 'selected' : ''}>${h == null ? '끔' : `${h}시 이후`}</option>`).join('')}</select></label>
+      ${st.remindHour != null ? `<p class="muted small">${remindNote[st.remindNote] ?? remindNote.ok}</p>` : ''}
       <p class="muted small">단위를 바꿔도 이미 적은 숫자는 변환되지 않아.</p>
     </section>
     ${syncCard()}
@@ -169,6 +177,14 @@ export const meActions = {
     commit();
   },
   rmBody({ id }) { store.state.body = store.state.body.filter((b) => b.id !== id); commit(); },
+  async remindHour(_, el) {
+    const st = store.state.settings;
+    st.remindHour = el.value === '' ? null : Number(el.value);
+    st.remindNote = st.remindHour == null ? (await disableRemind(), undefined) : await enableRemind();
+    if (st.remindNote === 'denied' || st.remindNote === 'unsupported') st.remindHour = null;
+    if (st.remindNote === 'denied') toast('알림 권한이 꺼져 있어. 폰 설정에서 켜줘');
+    commit();
+  },
   setting({ k }, el) {
     const st = store.state.settings;
     st[k] = el.type === 'checkbox' ? el.checked : el.tagName === 'SELECT' ? el.value : Math.max(0, Number(el.value) || 0);

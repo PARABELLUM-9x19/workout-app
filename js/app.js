@@ -1,6 +1,7 @@
 // 진입점: 화면 전환과 이벤트 연결
 import { store, setRender, setAfterCommit, toast } from './store.js';
 import { sync, scheduleSync } from './sync.js';
+import { writeRemindMeta } from './remind.js';
 import { pickerOpen, pickerView, pickerActions } from './views/picker.js';
 import { todayView, workoutActions, afterRender } from './views/workout.js';
 import { historyView, historyActions } from './views/history.js';
@@ -68,7 +69,8 @@ window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); }
 render();
 
 // 기록 동기화: 열 때, 다시 볼 때, 바뀐 뒤 4초
-setAfterCommit(scheduleSync);
+setAfterCommit(() => { scheduleSync(); writeRemindMeta(store.state).catch(() => {}); });
+writeRemindMeta(store.state).catch(() => {});
 sync();
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync(); });
 window.addEventListener('online', () => sync());
