@@ -1,18 +1,22 @@
 {
   "extraKnownMarketplaces": {
     "heydamir": {
-      "source": { "source": "github", "repo": "heydamir/unslop", "ref": "8091f22aaf303843caf45528541f746b4767e3de" }
-    },
-    "ponytail": {
-      "source": { "source": "github", "repo": "DietrichGebert/ponytail", "ref": "7801d061243d7b753bad0e0b3c057cd250b11755" }
+      "source": {
+        "source": "github",
+        "repo": "heydamir/unslop",
+        "ref": "8091f22aaf303843caf45528541f746b4767e3de"
+      }
     },
     "egm": {
-      "source": { "source": "github", "repo": "google/elephant-goldfish-model", "ref": "76a453e766cc4c1db443304fce8d93254bb95dbd" }
+      "source": {
+        "source": "github",
+        "repo": "google/elephant-goldfish-model",
+        "ref": "76a453e766cc4c1db443304fce8d93254bb95dbd"
+      }
     }
   },
   "enabledPlugins": {
     "unslop@heydamir": true,
-    "ponytail@ponytail": true,
     "egm@egm": true,
     "claude-code-setup@claude-plugins-official": true
   },
@@ -34,7 +38,11 @@
     "Stop": [
       {
         "hooks": [
-          { "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/test-gate.mjs\"", "timeout": 120 }
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/test-gate.mjs\"",
+            "timeout": 120
+          }
         ]
       }
     ]
