@@ -1,0 +1,57 @@
+// 루틴 자동 생성 (규칙 기반). 내 장비로 가능한 종목만 쓰고, 주 횟수로 분할을 정하고, 목표로 세트·횟수를 정함.
+import { canDo } from './db.js';
+
+// 하루 구성: 동작 패턴 순서 (앞쪽이 중요). '|'는 대체 패턴
+const DAYS = {
+  'A': ['squat', 'push_h', 'pull_h', 'hinge', 'push_v', 'core', 'side', 'bi'],
+  'B': ['lunge', 'push_h', 'pull_v|pull_h', 'glute', 'rear|side', 'core', 'tri', 'calf'],
+  '상체': ['push_h', 'pull_h', 'push_v', 'pull_v|pull_h', 'side', 'bi', 'tri', 'rear'],
+  '하체': ['squat', 'hinge', 'lunge', 'glute', 'calf', 'core', 'core'],
+  '밀기': ['push_h', 'push_v', 'push_h', 'side', 'tri', 'tri'],
+  '당기기': ['pull_h', 'pull_v|pull_h', 'hinge', 'rear', 'bi', 'bi'],
+};
+const SPLITS = {
+  2: { name: '전신 2일', days: [['전신 A', 'A'], ['전신 B', 'B']] },
+  3: { name: '전신 A/B 번갈아', days: [['전신 A', 'A'], ['전신 B', 'B']] },
+  4: { name: '상하체 2분할', days: [['상체', '상체'], ['하체', '하체']] },
+  5: { name: '밀기·당기기·하체 3분할', days: [['밀기', '밀기'], ['당기기', '당기기'], ['하체', '하체']] },
+  6: { name: '밀기·당기기·하체 3분할', days: [['밀기', '밀기'], ['당기기', '당기기'], ['하체', '하체']] },
+};
+const COUNT = { 20: 4, 30: 5, 45: 6, 60: 7 }; // 시간당 종목 수
+const ISO = new Set(['side', 'rear', 'bi', 'tri', 'calf', 'core']);
+
+// 목표별 세트·횟수 (시간형은 초)
+function dose(goal, ex, pattern) {
+  if (ex.kind === 't') return { sets: 3, reps: goal === '체력' ? 45 : 30 };
+  if (goal === '근력') return ISO.has(pattern) ? { sets: 3, reps: 10 } : { sets: 4, reps: ex.kind === 'r' ? 8 : 6 };
+  if (goal === '체력') return { sets: 3, reps: 15 };
+  return { sets: 3, reps: ISO.has(pattern) ? 12 : 10 };
+}
+
+export function generateRoutines(exercises, { equipment, goal, days, minutes }) {
+  const avail = exercises.filter((e) => e.pattern && canDo(e, equipment));
+  const split = SPLITS[Math.min(6, Math.max(2, days))];
+  const used = new Set();
+  // 무게를 올릴 수 있는 덤벨 종목을 먼저, 체력 목표면 맨몸 먼저. 이미 다른 날 쓴 종목은 뒤로.
+  const rank = (e) => (used.has(e.id) ? 10 : 0) + (goal === '체력' ? (e.kind === 'w' ? 1 : 0) : (e.kind === 'w' ? 0 : 1));
+  const routines = split.days.map(([name, key]) => {
+    const n = COUNT[minutes] ?? 5;
+    const items = [];
+    const today = new Set();
+    for (const slot of DAYS[key]) {
+      if (items.length >= n) break;
+      for (const pattern of slot.split('|')) {
+        const pick = avail.filter((e) => e.pattern === pattern && !today.has(e.id)).sort((a, b) => rank(a) - rank(b))[0];
+        if (pick) { today.add(pick.id); used.add(pick.id); items.push({ exerciseId: pick.id, ...dose(goal, pick, pattern) }); break; }
+      }
+    }
+    if (goal === '체력') {
+      const c = avail.find((e) => e.pattern === 'cardio' && !today.has(e.id));
+      if (c) items.push({ exerciseId: c.id, ...dose(goal, c, 'cardio') });
+    }
+    return { name, items };
+  });
+  const eq = equipment.length ? equipment.join('·') : '맨몸';
+  const reason = `${eq}로 할 수 있는 운동만 골랐어. 주 ${days}회라 ${split.name}, ${goal} 목표라 ${goal === '근력' ? '무겁게 적은 횟수' : goal === '체력' ? '가볍게 많은 횟수' : '중간 무게로 10~12회'}.`;
+  return { routines, reason, avail: avail.length };
+}

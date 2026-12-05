@@ -1,0 +1,98 @@
+// 나 탭: 신체 기록, 설정, 백업, 종목 관리
+import { store, commit, esc, today, download, toast, go } from '../store.js';
+import { DB_PRESETS } from '../config.js';
+import { dumbbellOptions } from '../dumbbell.js';
+import { uid } from '../db.js';
+import { toJSON, parseBackup, toCSV } from '../backup.js';
+
+export function meView() {
+  const s = store.state;
+  const st = s.settings;
+  const body = s.body.slice().sort((a, b) => b.date.localeCompare(a.date));
+  const days = s.lastBackup ? Math.floor((Date.now() - new Date(s.lastBackup)) / 864e5) : null;
+  const db = st.db;
+  const opts = dumbbellOptions(db);
+  const half = db.plates.find((p) => p.w === 0.5);
+  const preset = Object.entries(DB_PRESETS).find(([, ps]) => ps.every((x) => db.plates.some((p) => p.w === x.w && p.n === x.n)))?.[0] ?? '';
+  return `<h1 class="hello">나</h1>
+    <form class="card" data-submit="addBody"><h3>신체 기록</h3>
+      <div class="row3"><input type="date" name="date" value="${today()}" aria-label="날짜">
+        <input name="weight" inputmode="decimal" placeholder="체중 kg">
+        <input name="fat" inputmode="decimal" placeholder="체지방 %"></div>
+      <button class="primary">저장</button>
+      ${body.slice(0, 5).map((b) => `<div class="row small"><span>${b.date}</span><span>${b.weight ?? '-'}kg${b.fat ? ` · ${b.fat}%` : ''}</span>
+        <button class="icon" data-act="rmBody" data-id="${b.id}" aria-label="삭제">✕</button></div>`).join('')}
+    </form>
+    <button class="big" data-act="goExercisesList">종목 관리 (메모, 부위, 휴식 시간)</button>
+    <section class="card"><h3>내 덤벨</h3>
+      <label>구성 <select data-change="dbPreset">${Object.keys(DB_PRESETS).map((k) => `<option ${k === preset ? 'selected' : ''}>${k}</option>`).join('')}${preset ? '' : '<option selected>직접 입력</option>'}</select></label>
+      <label class="check"><input type="checkbox" data-change="dbHalf" ${half?.n ? 'checked' : ''}> 0.5kg 원판 있음 (한쪽 1장씩)</label>
+      <label>손잡이 무게 kg <input type="number" inputmode="decimal" step="0.5" data-change="dbHandle" value="${db.handle}"></label>
+      <p class="muted small">덤벨 1개 ${opts[0].w}~${opts.at(-1).w}kg, ${opts.length}단계 · 원판 ${db.plates.map((p) => `${p.w}kg ${p.n}장`).join(', ')} (덤벨 1개 기준)</p>
+    </section>
+    ${'<button class="big ghost" data-act="goRoutines">장비·목표 바꾸고 루틴 다시 추천받기</button>'}
+    <section class="card"><h3>설정</h3>
+      <label>단위 <select data-change="setting" data-k="unit">${['kg', 'lb'].map((u) => `<option ${u === st.unit ? 'selected' : ''}>${u}</option>`).join('')}</select></label>
+      <label>덤벨 외 무게 +/- 단위 <input type="number" inputmode="decimal" step="0.25" data-change="setting" data-k="step" value="${st.step}"></label>
+      <label>기본 휴식 시간(초, 0이면 끔) <input type="number" inputmode="numeric" data-change="setting" data-k="rest" value="${st.rest}"></label>
+      ${st.equipment.includes('헬스장') ? `<label>바벨 봉 무게 <input type="number" inputmode="decimal" data-change="setting" data-k="bar" value="${st.bar}"></label>` : ''}
+      <label class="check"><input type="checkbox" data-change="setting" data-k="wakeLock" ${st.wakeLock ? 'checked' : ''}> 운동 중 화면 꺼짐 방지</label>
+      <p class="muted small">단위를 바꿔도 이미 적은 숫자는 변환되지 않아.</p>
+    </section>
+    <section class="card"><h3>백업</h3>
+      <p class="small">데이터는 이 폰 안에만 저장돼. 폰 바꾸거나 브라우저 데이터 지우기 전에 백업해 둬.</p>
+      <p class="${days === null || days > 7 ? 'warn' : 'muted'} small">마지막 백업: ${days === null ? '없음' : `${days}일 전`}</p>
+      <button class="big primary" data-act="exportJSON">백업 파일 받기 (JSON)</button>
+      <button class="big" data-act="exportCSV">엑셀용 내보내기 (CSV)</button>
+      <label class="big filebtn">백업 파일 불러오기<input type="file" accept="application/json,.json" data-change="importFile" hidden></label>
+    </section>`;
+}
+
+export const meActions = {
+  goExercisesList() { go('#exercises'); },
+  goRoutines() { go('#routines'); },
+  dbPreset(_, el) {
+    const db = store.state.settings.db;
+    if (!DB_PRESETS[el.value]) return;
+    const half = db.plates.find((p) => p.w === 0.5);
+    db.plates = [...DB_PRESETS[el.value].map((p) => ({ ...p })), ...(half ? [half] : [])];
+    commit();
+  },
+  dbHalf(_, el) {
+    const db = store.state.settings.db;
+    db.plates = db.plates.filter((p) => p.w !== 0.5);
+    if (el.checked) db.plates.push({ w: 0.5, n: 2 });
+    commit();
+  },
+  dbHandle(_, el) { store.state.settings.db.handle = Math.max(0, Number(el.value) || 0); commit(); },
+  addBody(_, f) {
+    const num = (k) => (f.get(k) ? Number(f.get(k)) : undefined);
+    if (!num('weight') && !num('fat')) return toast('체중이나 체지방을 넣어줘');
+    store.state.body = store.state.body.filter((b) => b.date !== f.get('date'));
+    store.state.body.push({ id: uid(), date: f.get('date'), weight: num('weight'), fat: num('fat') });
+    toast('저장됨');
+    commit();
+  },
+  rmBody({ id }) { store.state.body = store.state.body.filter((b) => b.id !== id); commit(); },
+  setting({ k }, el) {
+    const st = store.state.settings;
+    st[k] = el.type === 'checkbox' ? el.checked : el.tagName === 'SELECT' ? el.value : Math.max(0, Number(el.value) || 0);
+    commit();
+  },
+  exportJSON() {
+    const s = store.state;
+    s.lastBackup = new Date().toISOString();
+    download(`workout-backup-${today()}.json`, toJSON(s), 'application/json');
+    commit();
+  },
+  exportCSV() { download(`workout-sets-${today()}.csv`, '﻿' + toCSV(store.state), 'text/csv'); },
+  async importFile(_, el) {
+    const file = el.files[0];
+    if (!file) return;
+    try {
+      const data = parseBackup(await file.text());
+      if (confirm(`운동 ${data.workouts.length}개짜리 백업이야. 지금 데이터를 이걸로 바꿀까?`)) { store.state = data; commit(); toast('불러옴'); }
+    } catch (e) { toast(`불러오기 실패: ${e.message}`); }
+    el.value = '';
+  },
+};
