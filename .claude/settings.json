@@ -1,0 +1,42 @@
+{
+  "extraKnownMarketplaces": {
+    "heydamir": {
+      "source": { "source": "github", "repo": "heydamir/unslop", "ref": "8091f22aaf303843caf45528541f746b4767e3de" }
+    },
+    "ponytail": {
+      "source": { "source": "github", "repo": "DietrichGebert/ponytail", "ref": "7801d061243d7b753bad0e0b3c057cd250b11755" }
+    },
+    "egm": {
+      "source": { "source": "github", "repo": "google/elephant-goldfish-model", "ref": "76a453e766cc4c1db443304fce8d93254bb95dbd" }
+    }
+  },
+  "enabledPlugins": {
+    "unslop@heydamir": true,
+    "ponytail@ponytail": true,
+    "egm@egm": true,
+    "claude-code-setup@claude-plugins-official": true
+  },
+  "permissions": {
+    "deny": [
+      "Bash(rm -rf *)",
+      "Bash(rm -r *)",
+      "Bash(rm -fr *)",
+      "Bash(git push --force *)",
+      "Bash(git push -f *)",
+      "Bash(git reset --hard *)",
+      "Bash(git clean *)",
+      "Bash(git branch -D *)",
+      "Bash(gh api -X DELETE *)",
+      "Bash(gh api --method DELETE *)"
+    ]
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          { "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/test-gate.mjs\"", "timeout": 120 }
+        ]
+      }
+    ]
+  }
+}
