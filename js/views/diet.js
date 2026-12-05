@@ -5,6 +5,7 @@ import { FOODS, foodFromRow } from '../foods.js';
 import { nutritionTargets, mealsOn, dayTotals, frequentFoods, changeStock, undoNote, cookRecipe } from '../nutrition.js';
 import { sendAiRequest, syncOn, sync } from '../sync.js';
 import { resize } from '../photos.js';
+import { extractUrls, newUrls, importRequests } from '../share.js';
 
 const SLOTS = ['아침', '점심', '저녁', '간식'];
 const ui = { day: null, q: '' };
@@ -98,6 +99,7 @@ function recipeCard(r, i, src) {
     <p class="small muted">1인분 ${Math.round(r.kcal)}kcal · 단 ${r.p}g · 탄 ${r.c}g · 지 ${r.f}g</p>
     ${(r.uses ?? []).length ? `<p class="small">쓰는 재료: ${r.uses.map((u) => `${esc(u.name)} ${fmtQ(u)}`).join(', ')}</p>` : ''}
     ${missing.length ? `<p class="small warn">없는 재료: ${missing.map((u) => esc(typeof u === 'string' ? u : `${u.name} ${fmtQ(u)}`)).join(', ')} <button class="link" data-act="shopFrom" data-src="${src}" data-i="${i}">장보기에 추가</button></p>` : ''}
+    ${r.source ? `<p class="small"><a href="${esc(r.source)}" target="_blank" rel="noopener">원본 보기</a></p>` : ''}
     <details><summary class="small">만드는 법</summary><ol class="small">${(r.steps ?? []).map((x) => `<li>${esc(x)}</li>`).join('')}</ol></details>
     <div class="row2">${src === 'book' ? `<button class="ghost" data-act="recipeRm" data-i="${i}">레시피북에서 빼기</button>` : `<button class="ghost" data-act="recipeSave" data-src="${src}" data-i="${i}" ${saved ? 'disabled' : ''}>${saved ? '저장됨' : '레시피북에 저장'}</button>`}
       <button data-act="recipeCook" data-src="${src}" data-i="${i}">만들었어</button></div></section>`;
@@ -112,8 +114,34 @@ export function recipesView() {
   return `<div class="row"><h1 class="hello">레시피</h1><button class="icon" data-act="dietBack" aria-label="닫기">✕</button></div>
     ${waiting ? '<p class="small muted">재고로 추천 요청 중이야. 예약된 분석이 돌면 여기 떠.</p>' : ''}
     ${latest ? `<p class="label">최근 추천</p>${(latest.result?.recipes ?? []).map((r, i) => recipeCard(r, i, latest.id)).join('')}` : ''}
+    ${importCard()}
     <p class="label">레시피북 ${book.length}개</p>
     ${book.map((r, i) => recipeCard(r, i, 'book')).join('') || '<p class="muted small">마음에 드는 추천을 저장하면 여기 모여.</p>'}`;
+}
+
+// 인스타 등에서 공유한 링크 → 레시피북
+function importCard() {
+  const imp = reqs('import');
+  const pending = imp.filter((r) => r.status === 'queued' || r.status === 'sent').reduce((n, r) => n + r.urls.length, 0);
+  const failed = imp.filter((r) => r.status === 'done').flatMap((r) => r.result?.failed ?? []);
+  return `<section class="card"><h3>레시피 가져오기</h3>
+    <p class="small muted">인스타에서 게시물 공유 → 득근을 고르면 여기로 들어와. 예약된 분석이 돌 때 레시피북에 정리돼.</p>
+    ${pending ? `<p class="small">가져오는 중 ${pending}개${syncOn() ? '' : ' · 나 탭에서 동기화를 연결해야 보내져'}</p>` : ''}
+    ${failed.length ? `<details><summary class="small warn">못 가져온 링크 ${failed.length}개</summary><ul class="small">${failed.slice(-10).map((f) => `<li><a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.url.replace(/^https:\/\/(www\.)?/, ''))}</a> ${esc(f.reason ?? '')}</li>`).join('')}</ul></details>` : ''}
+    <form data-submit="importLink" class="row-in"><input name="url" inputmode="url" placeholder="링크 (캡션 같이 붙여도 돼)" required><button>가져오기</button></form>
+    <label class="small">인스타 저장 목록 한 번에 (내보내기 파일 saved_posts.json) <input type="file" accept=".json,.html,application/json,text/html" data-change="importSaved"></label>
+  </section>`;
+}
+
+// 링크들을 요청 큐에 넣음 (이미 있는 링크는 무시). 넣은 개수 반환
+export function queueImport(text, onlyInsta = false) {
+  const urls = newUrls(store.state, extractUrls(text, onlyInsta));
+  if (urls.length) {
+    (store.state.aiReqs ??= []).push(...importRequests(urls, uid, new Date(), urls.length === 1 ? String(text) : ''));
+    commit();
+    sync();
+  }
+  return urls.length;
 }
 
 // ---------- 냉장고·장보기 ----------
@@ -266,6 +294,18 @@ export const dietActions = {
     r.applied = true;
     toast(`${r.slot}에 ${r.result.items.length}개 추가`);
     commit();
+  },
+  importLink(_, f) {
+    const n = queueImport(f.get('url'));
+    toast(n ? '가져오기 요청에 넣었어' : '링크가 없거나 이미 넣은 링크야');
+  },
+  async importSaved(_, el) {
+    const file = el.files[0];
+    el.value = '';
+    if (!file) return;
+    const all = extractUrls(await file.text(), true).length;
+    const n = queueImport(await file.text(), true);
+    toast(all ? `저장 게시물 ${all}개 중 새로 ${n}개 넣었어` : '인스타 게시물 링크를 못 찾았어');
   },
   recipeSave({ src, i }) { const r = recipeOf(src, Number(i)); (store.state.recipes ??= []).push({ ...r, id: uid() }); toast('레시피북에 저장'); commit(); },
   recipeRm({ i }) { store.state.recipes.splice(Number(i), 1); commit(); },

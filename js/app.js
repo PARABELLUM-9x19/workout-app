@@ -12,7 +12,7 @@ import { meView, meActions } from './views/me.js';
 import { setupActions } from './views/setup.js';
 import { coachView, coachActions } from './views/coach.js';
 import { intervalView, intervalActions } from './views/interval.js';
-import { dietView, dietAddView, recipesView, pantryView, dietActions } from './views/diet.js';
+import { dietView, dietAddView, recipesView, pantryView, dietActions, queueImport } from './views/diet.js';
 
 const actions = { ...pickerActions, ...workoutActions, ...historyActions, ...routineActions, ...exerciseActions, ...statsActions, ...meActions, ...setupActions, ...coachActions, ...intervalActions, ...dietActions };
 const $main = document.getElementById('main');
@@ -64,6 +64,16 @@ function scrub(ev) {
 }
 document.addEventListener('pointerdown', scrub);
 document.addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerType === 'mouse') scrub(ev); });
+
+// 다른 앱 공유 메뉴로 들어온 링크 (manifest share_target) → 레시피 가져오기
+{
+  const q = new URLSearchParams(location.search);
+  if (q.has('url') || q.has('text')) {
+    history.replaceState(null, '', `${location.pathname}#recipes`);
+    const n = queueImport([q.get('url'), q.get('text'), q.get('title')].filter(Boolean).join(' '));
+    setTimeout(() => toast(n ? '레시피 가져오기에 넣었어' : '링크가 없거나 이미 넣은 링크야'), 300);
+  }
+}
 
 window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
 render();
