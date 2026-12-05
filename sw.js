@@ -1,7 +1,7 @@
 // 오프라인용 앱 셸 캐시. 파일 목록이 바뀌면 VERSION을 올리면 됨.
-const VERSION = 'v2';
+const VERSION = 'v3';
 const FILES = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/config.js', 'js/db.js', 'js/stats.js', 'js/backup.js', 'js/recommend.js', 'js/store.js', 'js/dumbbell.js', 'js/generator.js', 'js/views/setup.js',
-  'js/views/picker.js', 'js/views/workout.js', 'js/views/history.js', 'js/views/routines.js', 'js/views/exercises.js', 'js/views/stats.js', 'js/views/me.js', 'manifest.webmanifest', 'icon.svg'];
+  'js/views/picker.js', 'js/views/workout.js', 'js/views/history.js', 'js/views/routines.js', 'js/views/exercises.js', 'js/views/stats.js', 'js/views/me.js', 'manifest.webmanifest', 'icon.svg', 'icon-180.png', 'icon-512.png'];
 
 self.addEventListener('install', (e) => e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(

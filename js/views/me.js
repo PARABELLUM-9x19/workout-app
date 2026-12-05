@@ -16,10 +16,10 @@ export function meView() {
   const preset = Object.entries(DB_PRESETS).find(([, ps]) => ps.every((x) => db.plates.some((p) => p.w === x.w && p.n === x.n)))?.[0] ?? '';
   return `<h1 class="hello">나</h1>
     <form class="card" data-submit="addBody"><h3>신체 기록</h3>
-      <div class="row3"><input type="date" name="date" value="${today()}" aria-label="날짜">
-        <input name="weight" inputmode="decimal" placeholder="체중 kg">
+      <input type="date" name="date" value="${today()}" aria-label="날짜">
+      <div class="row2"><input name="weight" inputmode="decimal" placeholder="체중 kg">
         <input name="fat" inputmode="decimal" placeholder="체지방 %"></div>
-      <button class="primary">저장</button>
+      <button class="primary big">저장</button>
       ${body.slice(0, 5).map((b) => `<div class="row small"><span>${b.date}</span><span>${b.weight ?? '-'}kg${b.fat ? ` · ${b.fat}%` : ''}</span>
         <button class="icon" data-act="rmBody" data-id="${b.id}" aria-label="삭제">✕</button></div>`).join('')}
     </form>
