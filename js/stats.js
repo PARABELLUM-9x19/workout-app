@@ -177,10 +177,10 @@ function addSets(out, ex, n) {
   for (const [p, f] of Object.entries(SECONDARY[ex.pattern] ?? {})) if (p !== ex.part && p in out) out[p] += n * f;
 }
 
-// 루틴 1회 세트 수와 예상 시간(분): 세트당 40초 + 휴식
-export function routineLoad(state, r, rest = 60) {
+// 루틴 1회 세트 수와 예상 시간(분): 세트당 40초 + 휴식 (최소 2분: 질 높은 세트 기준)
+export function routineLoad(state, r, rest = 120) {
   const sets = r.items.reduce((n, i) => n + i.sets, 0);
-  return { sets, minutes: Math.round((sets * (40 + rest)) / 60) };
+  return { sets, minutes: Math.round((sets * (40 + Math.max(120, rest))) / 60) };
 }
 
 // 루틴들을 주 days일 로테이션으로 돌릴 때 부위별 주간 세트 예상
