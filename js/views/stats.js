@@ -1,7 +1,7 @@
 // 통계 탭: 부위 균형, 주간 추이, 종목별 추이, 체중
-import { PARTS, WEEKLY_SET_TARGET, volumeZone } from '../config.js';
+import { PARTS, WEEKLY_SET_TARGET, MUSCLES, volumeZone } from '../config.js';
 import { store, render, esc, unit, fmtDate, lineChart, bar, exById, fmtSet } from '../store.js';
-import { exerciseHistory, weeklySummary, partSets, workoutVolume, prBoard, monthSummary } from '../stats.js';
+import { exerciseHistory, weeklySummary, partSets, muscleSets, workoutVolume, prBoard, monthSummary } from '../stats.js';
 
 let statsEx = null;
 
@@ -10,6 +10,7 @@ export function statsView() {
   const weeks = weeklySummary(s, 8);
   const maxSets = Math.max(1, ...weeks.map((w) => w.sets));
   const parts = partSets(s, 7);
+  const mus = muscleSets(s, 7);
   const lacking = PARTS.filter((p) => p !== '코어' && parts[p] < WEEKLY_SET_TARGET / 2);
   const withData = s.exercises.filter((x) => exerciseHistory(s, x.id).length);
   if (!withData.some((x) => x.id === statsEx)) statsEx = withData[0]?.id ?? null;
@@ -29,8 +30,8 @@ export function statsView() {
       <div class="row"><span>볼륨</span><span><b>${m0.volume.toLocaleString()}${unit()}</b> ${delta(m0.volume, m1.volume)}</span></div>
       ${m0.days > m1.days ? '<p class="small">지난달보다 더 자주 했어 👍</p>' : ''}</section>` : ''}
     ${prs.length ? `<section class="card"><h3>🏆 최고 기록</h3><ul class="prlist">${prs.map((x) => `<li><span>${esc(x.ex.name)}<br><span class="muted small">${fmtDate(x.date)}</span></span><b class="small">${prLabel(x)}</b></li>`).join('')}</ul></section>` : ''}
-    <section class="card"><h3>최근 7일 부위 균형</h3><p class="muted small">주 8~15세트 권장, 19세트부터 효율 뚝. 보조 부위는 반 세트로 셈</p>
-      ${PARTS.map((p) => { const z = volumeZone(parts[p]); return `<div class="kv"><span>${p}</span>${bar((parts[p] / 20) * 100, z.cls)}<span class="small">${parts[p]} ${z.label}</span></div>`; }).join('')}
+    <section class="card"><h3>최근 7일 부위 균형</h3><p class="muted small">주 8~15세트 권장, 19세트부터 효율 뚝. 보조 근육은 반 세트로 셈</p>
+      ${MUSCLES.map((m) => { const z = volumeZone(mus[m]); return `<div class="kv"><span>${m}</span>${bar((mus[m] / 20) * 100, z.cls)}<span class="small">${mus[m]} ${z.label}</span></div>`; }).join('')}
       ${done.length && lacking.length ? `<p class="warn small">부족: ${lacking.join(', ')}</p>` : ''}</section>
     <section class="card"><h3>주간 세트</h3>
       ${weeks.slice().reverse().map((w, i) => `<div class="kv"><span class="small">${i === weeks.length - 1 ? '이번 주' : w.start.toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' })}</span>${bar((w.sets / maxSets) * 100)}<span class="small">${w.count}회 ${w.sets}세트</span></div>`).join('')}

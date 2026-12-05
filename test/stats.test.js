@@ -216,12 +216,14 @@ test('v3 → v4: 0.5kg 원판 빼고 잠금 무게 추가', () => {
 });
 
 import { planVolume } from '../js/stats.js';
-test('매일 전신 7일: 부위별 주간 세트가 목표 구간 안 (보조 0.5)', () => {
+test('매일 전신 7일: 근육별 주간 세트가 목표 구간 안, 60분이면 하루 15세트 이상', () => {
   const s = emptyState();
   for (const goal of ['근비대', '근력']) for (const minutes of [30, 45, 60]) {
     const { routines } = generateRoutines(s.exercises, { equipment: ['매트', '덤벨', '벤치', '복근롤러'], goal, days: 7, minutes, split: 'full' });
     const v = planVolume(s, routines, 7);
-    for (const p of ['가슴', '등', '하체']) assert.ok(v[p] >= 6 && v[p] <= 18, `${goal} ${minutes} ${p} ${v[p]}`);
+    for (const p of ['가슴', '등', '대퇴사두']) assert.ok(v[p] >= 6 && v[p] <= 18, `${goal} ${minutes} ${p} ${v[p]}`);
     assert.ok(routines.every((r) => r.items.length >= 4));
+    if (goal === '근비대' && minutes === 60) assert.ok(routines.every((r) => r.items.reduce((n, i) => n + i.sets, 0) >= 15));
+    for (const m of Object.keys(v)) assert.ok(v[m] <= 18, `${m} ${v[m]}`);
   }
 });

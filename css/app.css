@@ -100,7 +100,7 @@ button.link { background: none; border: 0; padding: 0; color: var(--acc); font-w
 .stats3 > div + div { border-left: 1px solid var(--line); }
 .stats3 b { display: block; font-size: 1.6rem; font-weight: 800; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
 .stats3 span { font-size: .8rem; color: var(--muted); }
-.kv { display: grid; grid-template-columns: 48px 1fr 72px; gap: 10px; align-items: center; margin: 9px 0; font-size: .92rem; }
+.kv { display: grid; grid-template-columns: 64px 1fr 72px; gap: 10px; align-items: center; margin: 9px 0; font-size: .92rem; }
 .kv > span:last-child { text-align: right; }
 .bar { height: 8px; background: rgba(255,255,255,.08); border-radius: 99px; overflow: hidden; }
 .bar i { display: block; height: 100%; background: var(--acc); border-radius: 99px; transition: width .4s; }

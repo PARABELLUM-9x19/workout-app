@@ -28,6 +28,22 @@ export const WEEKLY_SET_TARGET = 10;
 export const SECONDARY = {
   push_h: { 팔: 0.5, 어깨: 0.5 }, push_v: { 팔: 0.5 }, pull_h: { 팔: 0.5, 어깨: 0.5 }, pull_v: { 팔: 0.5 }, hinge: { 하체: 0.5, 등: 0.5 },
 };
+// 세부 근육: 루틴 볼륨 계산용. 패턴별로 주동근 1세트, 보조근 0.5세트
+export const MUSCLES = ['가슴', '등', '대퇴사두', '둔근', '햄스트링', '전면어깨', '측면어깨', '후면어깨', '이두', '삼두', '종아리', '코어'];
+const MUSCLE_MAP = {
+  push_h: { 가슴: 1, 삼두: 0.5, 전면어깨: 0.5 }, push_v: { 전면어깨: 1, 측면어깨: 0.5, 삼두: 0.5 },
+  pull_h: { 등: 1, 이두: 0.5, 후면어깨: 0.5 }, pull_v: { 등: 1, 이두: 0.5 },
+  squat: { 대퇴사두: 1, 둔근: 0.5 }, lunge: { 대퇴사두: 1, 둔근: 0.5 }, hinge: { 햄스트링: 1, 둔근: 0.5 }, glute: { 둔근: 1, 햄스트링: 0.5 },
+  side: { 측면어깨: 1 }, rear: { 후면어깨: 1 }, bi: { 이두: 1 }, tri: { 삼두: 1 }, calf: { 종아리: 1 }, core: { 코어: 1 }, cardio: {},
+};
+const PART_MUSCLE = { 가슴: '가슴', 등: '등', 하체: '대퇴사두', 어깨: '측면어깨', 팔: '이두', 코어: '코어' };
+export function muscleLoad(ex) {
+  if (!ex) return {};
+  if (ex.pattern === 'hinge' && ex.part === '등') return { 등: 1, 햄스트링: 0.5, 둔근: 0.5 };
+  if (ex.pattern === 'rear' && ex.part === '등') return { 등: 1 }; // 슈러그
+  return MUSCLE_MAP[ex.pattern] ?? (PART_MUSCLE[ex.part] ? { [PART_MUSCLE[ex.part]]: 1 } : {});
+}
+
 // 주간 세트 구간 (부위당). 4세트부터 성장 감지, 5~10 세트당 효율 최고, 19+ 효율 급감
 export function volumeZone(n) {
   if (n < 4) return { cls: 'low', label: '부족' };
