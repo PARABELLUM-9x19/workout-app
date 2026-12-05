@@ -1,5 +1,6 @@
 // 나 탭: 신체 기록, 설정, 백업, 종목 관리
 import { store, commit, render, esc, today, download, toast, go } from '../store.js';
+import { syncOn, status as syncStatus, sync, connect, disconnect } from '../sync.js';
 import { allPhotos, putPhoto, delPhoto, resize } from '../photos.js';
 
 const ph = { list: null, urls: {}, sel: [] };
@@ -50,6 +51,7 @@ export function meView() {
       <label class="check"><input type="checkbox" data-change="setting" data-k="wakeLock" ${st.wakeLock ? 'checked' : ''}> 운동 중 화면 꺼짐 방지</label>
       <p class="muted small">단위를 바꿔도 이미 적은 숫자는 변환되지 않아.</p>
     </section>
+    ${syncCard()}
     <section class="card"><h3>백업</h3>
       <p class="small">데이터는 이 폰 안에만 저장돼. 폰 바꾸거나 브라우저 데이터 지우기 전에 백업해 둬.</p>
       <p class="${days === null || days > 7 ? 'warn' : 'muted'} small">마지막 백업: ${days === null ? '없음' : `${days}일 전`}</p>
@@ -57,6 +59,22 @@ export function meView() {
       <button class="big" data-act="exportCSV">엑셀용 내보내기 (CSV)</button>
       <label class="big filebtn">백업 파일 불러오기<input type="file" accept="application/json,.json" data-change="importFile" hidden></label>
     </section>`;
+}
+
+function syncCard() {
+  if (!syncOn()) {
+    return `<form class="card" data-submit="syncConnect"><h3>자동 동기화</h3>
+      <p class="small">기록을 내 <b>비공개</b> GitHub 레포에 자동 저장해. 폰 바꿔도, 다른 기기에서도 그대로 이어져.</p>
+      <input name="repo" value="PARABELLUM-9x19/workout-data" aria-label="레포 이름" autocomplete="off">
+      <input name="token" type="password" placeholder="GitHub 토큰 (github_pat_...)" autocomplete="off" required aria-label="토큰">
+      <p class="muted small">토큰은 이 폰에만 저장되고 백업 파일엔 안 들어가.</p>
+      <button class="primary big">연결</button></form>`;
+  }
+  const at = syncStatus.at ? `${Math.max(0, Math.round((Date.now() - syncStatus.at) / 60000))}분 전` : '아직';
+  return `<section class="card"><h3>자동 동기화</h3>
+    <p class="small">${esc(store.state.settings.syncRepo)} · 마지막 동기화 ${at}</p>
+    ${syncStatus.msg ? `<p class="warn small">${esc(syncStatus.msg)}</p>` : ''}
+    <div class="row2"><button data-act="syncNow">${syncStatus.busy ? '동기화 중…' : '지금 동기화'}</button><button class="ghost" data-act="syncOff">연결 해제</button></div></section>`;
 }
 
 function photoCard() {
@@ -72,6 +90,14 @@ function photoCard() {
 }
 
 export const meActions = {
+  async syncConnect(_, f) {
+    const repo = String(f.get('repo')).trim().replace(/^https:\/\/github.com\//, '').replace(/\/$/, '');
+    toast('연결 확인 중…');
+    try { await connect(repo, String(f.get('token')).trim()); } catch (e) { toast(`연결 실패: ${e.message}`); }
+    render();
+  },
+  syncNow() { sync(true); },
+  syncOff() { if (confirm('동기화 연결을 끊을까? 이 폰 기록은 그대로 남아.')) { disconnect(); render(); } },
   async addPhoto(_, el) {
     const file = el.files[0];
     if (!file) return;
