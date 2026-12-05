@@ -4,7 +4,7 @@ export const DEFAULT_SETTINGS = {
   equipment: ['매트', '덤벨', '벤치', '복근롤러'], // 내 장비
   // 조절 덤벨 (덤벨 1개 기준): 손잡이 무게, 원판 종류별 장수. 기본은 퀵블럭 38kg 세트 + 0.5kg 옵션.
   db: { handle: 5.5, plates: [{ w: 2, n: 14 }, { w: 1, n: 2 }, { w: 0.5, n: 2 }] },
-  goal: '근비대', days: 3, minutes: 30, onboarded: false,
+  goal: '근비대', days: 3, minutes: 30, onboarded: false, syncRepo: '',
 };
 // 퀵블럭 구성 (에프몬스터 리뷰 영상 설명란 기준, 덤벨 1개 분량)
 export const DB_PRESETS = {

@@ -5,7 +5,9 @@ export const store = { state: load() };
 let renderFn = () => {};
 export const setRender = (fn) => (renderFn = fn);
 export const render = () => renderFn();
-export const commit = () => { save(store.state); renderFn(); };
+let afterCommit = () => {};
+export const setAfterCommit = (fn) => (afterCommit = fn);
+export const commit = () => { save(store.state); renderFn(); afterCommit(); };
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 export const exById = (id) => store.state.exercises.find((e) => e.id === id);

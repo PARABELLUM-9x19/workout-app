@@ -59,6 +59,7 @@ export function load() {
 }
 
 export function save(state) {
+  state.savedAt = new Date().toISOString();
   localStorage.setItem(KEY, JSON.stringify(state));
 }
 

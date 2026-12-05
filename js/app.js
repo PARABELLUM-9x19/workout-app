@@ -1,5 +1,6 @@
 // 진입점: 화면 전환과 이벤트 연결
-import { store, setRender, toast } from './store.js';
+import { store, setRender, setAfterCommit, toast } from './store.js';
+import { sync, scheduleSync } from './sync.js';
 import { pickerOpen, pickerView, pickerActions } from './views/picker.js';
 import { todayView, workoutActions, afterRender } from './views/workout.js';
 import { historyView, historyActions } from './views/history.js';
@@ -46,6 +47,12 @@ document.addEventListener('submit', (ev) => {
 });
 window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
 render();
+
+// 기록 동기화: 열 때, 다시 볼 때, 바뀐 뒤 4초
+setAfterCommit(scheduleSync);
+sync();
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync(); });
+window.addEventListener('online', () => sync());
 
 // 브라우저가 저장 공간을 임의로 비우지 않게 요청
 navigator.storage?.persist?.();
