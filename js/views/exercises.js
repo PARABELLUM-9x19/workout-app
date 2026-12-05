@@ -13,7 +13,7 @@ export function exercisesView() {
   return `<div class="row"><h1 class="hello">종목</h1><button class="icon" data-act="goMe" aria-label="닫기">✕</button></div>
     <div class="chips">${['', ...PARTS].map((v) => `<button class="chip ${f.part === v ? 'on' : ''}" data-act="exFilter" data-v="${v}">${v || '전체'}</button>`).join('')}</div>
     <label class="check"><input type="checkbox" data-change="exMine" ${f.mine ? 'checked' : ''}> 내 장비로 가능한 것만 (${list.length}개)</label>
-    ${list.map((x) => `<button class="pick" data-act="openEx" data-id="${x.id}">${esc(x.name)}<span class="muted small">${esc(x.part)} · ${esc(equipLabel(x))}${x.note ? ' · 📝' : ''}</span></button>`).join('')}
+    ${list.map((x) => `<button class="pick" data-act="openEx" data-id="${x.id}">${esc(x.name)}<span class="muted small">${esc(x.part)} · ${esc(equipLabel(x))}${x.note ? ' · 메모' : ''}</span></button>`).join('')}
     <form class="card" data-submit="addExercise"><h3>새 종목</h3>
       <input name="name" placeholder="종목 이름" required>
       <div class="row2"><select name="part">${PARTS.map((x) => `<option>${x}</option>`).join('')}</select>

@@ -69,7 +69,7 @@ export function startWorkout(routine, exerciseIds = []) {
 function home() {
   const s = store.state;
   if (!s.settings.onboarded && !s.workouts.length) {
-    return `<h1 class="hello">몸 만들 준비 됐지? 💪</h1><p class="muted">장비랑 목표만 찍어. 루틴은 바로 뽑아줄게.</p>
+    return `<h1 class="hello">몸 만들 준비 됐지?</h1><p class="muted">장비랑 목표만 찍어. 루틴은 바로 뽑아줄게.</p>
       ${setupForm('시작하기')}<button class="big ghost" data-act="skipSetup">건너뛰고 직접 할게</button>`;
   }
   const sum = summaryId && s.workouts.find((w) => w.id === summaryId);
@@ -85,28 +85,28 @@ function home() {
        <button class="big primary" data-act="startRec" data-ids="${rec.exerciseIds.join(',')}">이걸로 시작</button>`
       : '<p class="muted">루틴 탭에서 루틴을 만들면 추천해줄게.</p>';
   const mini = !today && s.workouts.some((w) => w.finished)
-    ? `<section class="card mini"><div class="row"><div><b>${days ? `🔥 ${days}일 연속 지키기` : '오늘 하나라도 하자'}</b><p class="muted small">시간 없으면 맨몸 5분만 해도 출석 인정</p></div>
-       <button class="primary" data-act="startMini">5분 미니</button></div></section>` : '';
-  return `<p class="eyebrow">${fmtDate(new Date().toISOString())}</p><div class="row"><h1 class="hello">${today ? '오늘 완료 ✅' : '오늘도 조지자 🔥'}</h1>${days ? `<span class="pill streak">🔥 ${days}일</span>` : ''}</div>
+    ? `<section class="card mini"><div class="row"><div><b>${days ? `${days}일 연속 지키기` : '오늘 하나라도 하자'}</b><p class="muted small">시간 없으면 맨몸 5분만 해도 출석 인정</p></div>
+       <button data-act="startMini">5분 미니</button></div></section>` : '';
+  return `<p class="eyebrow">${fmtDate(new Date().toISOString())}</p><div class="row"><h1 class="hello">${today ? '오늘 완료' : '오늘도 조지자'}</h1>${days ? `<span class="pill streak">${days}일 연속</span>` : ''}</div>
     ${sum ? summaryCard(sum) : ''}
     ${mini}
     <section class="card glow"><p class="eyebrow">오늘 할 운동</p>${recCard}</section>
     <section class="card">
-      <div class="stats3"><div><b>${week.count}</b><span>이번 주 운동</span></div><div><b>${week.sets}</b><span>세트</span></div><div><b>${days}</b><span>일 연속 🔥</span></div></div>
+      <div class="stats3"><div><b>${week.count}</b><span>이번 주 운동</span></div><div><b>${week.sets}</b><span>세트</span></div><div><b>${days}</b><span>일 연속</span></div></div>
       <details><summary class="muted small">부위별 회복도 보기</summary>
       ${rec.recovery.map((r) => `<div class="kv"><span>${r.part}</span>${bar(r.pct, r.pct < 80 ? 'low' : '')}<span class="small muted">${r.pct}%</span></div>`).join('')}
       </details></section>
     ${s.routines.length ? `<p class="eyebrow sub">내 루틴</p>${s.routines.map((r) => `<button class="list-btn" data-act="startRoutine" data-id="${r.id}"><span>${esc(r.name)}</span><span class="muted small">${r.items.length}종목 ›</span></button>`).join('')}` : ''}
     <button class="big ghost" data-act="startEmpty">빈 운동 시작</button>
-    <button class="big ghost" data-act="goInterval">⏱ 인터벌 타이머 (타바타)</button>`;
+    <button class="big ghost" data-act="goInterval">인터벌 타이머 (타바타)</button>`;
 }
 
 function summaryCard(wo) {
   const prs = wo.entries.flatMap((e) => e.sets.filter((x) => x.pr).map(() => exName(e.exerciseId)));
   const vol = workoutVolume(wo);
-  return `<section class="card done"><div class="row"><p class="eyebrow">운동 완료 🎉</p><button class="icon" data-act="closeSummary" aria-label="닫기">✕</button></div>
+  return `<section class="card done"><div class="row"><p class="eyebrow">운동 완료</p><button class="icon" data-act="closeSummary" aria-label="닫기">✕</button></div>
     <div class="stats3"><div><b>${fmtDur(new Date(wo.end) - new Date(wo.date))}</b><span>시간</span></div><div><b>${workoutSets(wo)}</b><span>세트</span></div><div><b>${vol ? vol.toLocaleString() : wo.entries.length}</b><span>${vol ? `볼륨 ${unit()}` : '종목'}</span></div></div>
-    ${prs.length ? `<p>🏆 기록 갱신 ${prs.length}개 · ${[...new Set(prs)].map(esc).join(', ')}</p>` : ''}</section>`;
+    ${prs.length ? `<p>기록 갱신 ${prs.length}개 · ${[...new Set(prs)].map(esc).join(', ')}</p>` : ''}</section>`;
 }
 
 // ---------- 운동 중 화면 ----------
@@ -123,7 +123,7 @@ function setupGuide(wo) {
     prev = opt;
   }
   if (!rows.length) return '';
-  return `<details class="card" ${wo.entries.some((e) => e.sets.length) ? '' : 'open'}><summary><b>🔧 덤벨 세팅 순서</b> <span class="muted small">덤벨 1개 무게, 두 개 똑같이 · 원판은 한쪽 기준</span></summary>${plateLegend(store.state.settings.db)}${rows.join('')}</details>`;
+  return `<details class="card" ${wo.entries.some((e) => e.sets.length) ? '' : 'open'}><summary><b>덤벨 세팅 순서</b> <span class="muted small">덤벨 1개 무게, 두 개 똑같이 · 원판은 한쪽 기준</span></summary>${plateLegend(store.state.settings.db)}${rows.join('')}</details>`;
 }
 
 // 워밍업 추천: 작업 무게의 50%×8, 75%×4 (덤벨이면 실제 맞출 수 있는 무게)
@@ -156,7 +156,7 @@ function entryCard(wo, e, i) {
   let setup = '';
   if (usesDb(ex)) {
     const opt = nearest(dbOpts(), Number(d.w));
-    setup = `<div class="setup">${dumbbellSvg(opt)}<p>🔧 한쪽에 ${sideText(opt)}${opt.w !== Number(d.w) ? ` <span class="warn">(${opt.w}kg로 맞춰짐)</span>` : ''}</p></div>`;
+    setup = `<div class="setup">${dumbbellSvg(opt)}<p>한쪽에 ${sideText(opt)}${opt.w !== Number(d.w) ? ` <span class="warn">(${opt.w}kg로 맞춰짐)</span>` : ''}</p></div>`;
   } else if (BARBELL.has(ex.name)) {
     const pl = plates(Number(d.w), s.settings.bar);
     if (pl) setup = `<p class="setup">원판 한쪽: ${pl.length ? pl.join(' + ') : '빈 봉'}</p>`;
@@ -167,16 +167,16 @@ function entryCard(wo, e, i) {
   return `<section class="card ex ${isDone ? 'complete' : ''} ${e.group ? 'ss' : ''}" id="entry-${i}">
     ${e.group ? `<p class="eyebrow ss-tag">슈퍼세트 ${group.indexOf(e) + 1}/${group.length}</p>` : ''}
     <div class="row"><h3>${esc(ex.name)}</h3><span class="tools">
-      ${i < wo.entries.length - 1 ? `<button class="icon ${e.group && e.group === wo.entries[i + 1].group ? 'on' : ''}" data-act="toggleSuperset" data-i="${i}" aria-label="다음 종목과 슈퍼세트">⛓</button>` : ''}
+      ${i < wo.entries.length - 1 ? `<button class="icon ${e.group && e.group === wo.entries[i + 1].group ? 'on' : ''}" data-act="toggleSuperset" data-i="${i}" aria-label="다음 종목과 슈퍼세트"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg></button>` : ''}
       <button class="icon" data-act="moveEntry" data-i="${i}" data-d="-1" aria-label="위로">↑</button>
       <button class="icon" data-act="rmEntry" data-i="${i}" aria-label="종목 빼기">✕</button></span></div>
     <p class="muted small">${e.target ? `목표 ${fmtTarget(ex, e.target)} · <b>${done}/${e.target.sets}</b>` : ''}${prev ? `${e.target ? ' · ' : ''}지난번 ${prev.map((x) => `${x.type === 'w' ? 'W' : ''}${fmtSet(ex, x, true)}`).join(', ')}` : ''}</p>
-    ${ex.note ? `<p class="note">📝 ${esc(ex.note)}</p>` : ''}
+    ${ex.note ? `<p class="note">${esc(ex.note)}</p>` : ''}
     ${guide ? `<details class="guide"><summary>자세 팁</summary><ul>${guide.map((g) => `<li>${esc(g)}</li>`).join('')}</ul><a href="${videoLink(ex.name)}" target="_blank" rel="noopener">▶ 영상으로 보기</a></details>` : ''}
-    ${e.sets.length ? `<ol class="sets">${e.sets.map((x, j) => `<li><span>${x.type !== 'n' ? `<b class="tag t-${x.type}">${SET_TYPES[x.type]}</b> ` : ''}${fmtSet(ex, x)}${x.rpe ? ` <span class="muted">@${x.rpe}</span>` : ''}${x.pr ? ' 🏆' : ''}</span>
+    ${e.sets.length ? `<ol class="sets">${e.sets.map((x, j) => `<li><span>${x.type !== 'n' ? `<b class="tag t-${x.type}">${SET_TYPES[x.type]}</b> ` : ''}${fmtSet(ex, x)}${x.rpe ? ` <span class="muted">@${x.rpe}</span>` : ''}${x.pr ? ' <b class="tag t-pr">PR</b>' : ''}</span>
       <button class="icon" data-act="rmSet" data-i="${i}" data-j="${j}" aria-label="세트 삭제">✕</button></li>`).join('')}</ol>` : ''}
-    ${prog ? `<div class="tip">💡 ${esc(prog.reason)}${prog.w ? ` → <button class="link" data-act="useProg" ${k} data-k="w" data-v="${prog.w}">${prog.w}kg로</button>` : ''}${prog.r && ex.kind !== 'w' ? ` → <button class="link" data-act="useProg" ${k} data-k="r" data-v="${prog.r}">${prog.r}${ex.kind === 't' ? '초' : '회'}로</button>` : ''}${prog.r && ex.kind === 'w' ? ` → <button class="link" data-act="useProg" ${k} data-k="r" data-v="${prog.r}">${prog.r}회로</button>` : ''}${prog.harder ? `<br>또는 다음 단계 <button class="link" data-act="swapHarder" data-i="${i}">${esc(prog.harder)}</button>` : ''}</div>` : ''}
-    ${wu.length && wuDone < wu.length ? `<div class="tip">🔥 워밍업 <span class="muted small">(본 세트 전에 가볍게 몸 푸는 세트, 목표 세트 수엔 안 들어가)</span><br>${wu.map((x) => `${x.w}×${x.r}`).join(' → ')} <button class="link" data-act="fillWarmup" ${k} data-w="${wu[wuDone].w}" data-r="${wu[wuDone].r}">${wuDone + 1}세트 채우기</button></div>` : ''}
+    ${prog ? `<div class="tip">${esc(prog.reason)}${prog.w ? ` → <button class="link" data-act="useProg" ${k} data-k="w" data-v="${prog.w}">${prog.w}kg로</button>` : ''}${prog.r && ex.kind !== 'w' ? ` → <button class="link" data-act="useProg" ${k} data-k="r" data-v="${prog.r}">${prog.r}${ex.kind === 't' ? '초' : '회'}로</button>` : ''}${prog.r && ex.kind === 'w' ? ` → <button class="link" data-act="useProg" ${k} data-k="r" data-v="${prog.r}">${prog.r}회로</button>` : ''}${prog.harder ? `<br>또는 다음 단계 <button class="link" data-act="swapHarder" data-i="${i}">${esc(prog.harder)}</button>` : ''}</div>` : ''}
+    ${wu.length && wuDone < wu.length ? `<div class="tip">워밍업 <span class="muted small">(본 세트 전에 가볍게 몸 푸는 세트, 목표 세트 수엔 안 들어가)</span><br>${wu.map((x) => `${x.w}×${x.r}`).join(' → ')} <button class="link" data-act="fillWarmup" ${k} data-w="${wu[wuDone].w}" data-r="${wu[wuDone].r}">${wuDone + 1}세트 채우기</button></div>` : ''}
     <div class="input ${ex.kind}">
       ${ex.kind === 'w' ? stepper('w', '무게', unit(), 'w') : ''}
       ${stepper('r', ex.kind === 't' ? '시간' : '횟수', ex.kind === 't' ? '초' : '회', ex.kind)}
@@ -187,7 +187,7 @@ function entryCard(wo, e, i) {
       <select data-change="draftRpe" ${k} aria-label="RPE">${RPES.map((v) => `<option value="${v}" ${String(v) === String(d.rpe) ? 'selected' : ''}>${v ? `RPE ${v}` : '힘든 정도 -'}</option>`).join('')}</select>
     </div>
     ${ex.kind === 't'
-      ? `<div class="row2"><button data-act="addSet" data-i="${i}">✓ 기록만</button><button class="primary" data-act="runTimed" data-i="${i}">▶ ${d.r}초 시작</button></div>`
+      ? `<div class="row2"><button data-act="addSet" data-i="${i}">✓ 기록만</button><button class="primary" data-act="runTimed" data-i="${i}">${d.r}초 시작</button></div>`
       : `<button class="primary add" data-act="addSet" data-i="${i}">✓ 세트 완료</button>`}
   </section>`;
 }
@@ -196,9 +196,9 @@ function workoutView(wo) {
   const n = wo.entries.length;
   focus.i = Math.min(focus.i, Math.max(0, n - 1));
   const cards = focus.on && n
-    ? `<div class="focusnav"><button data-act="focusGo" data-d="-1" ${focus.i === 0 ? 'disabled' : ''}>◀</button>
+    ? `<div class="focusnav"><button data-act="focusGo" data-d="-1" ${focus.i === 0 ? 'disabled' : ''} aria-label="이전 종목"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
         <span>${wo.entries.map((e, i) => `<i class="${i === focus.i ? 'cur' : ''} ${e.target && e.sets.filter((x) => x.type !== 'w').length >= e.target.sets ? 'ok' : ''}"></i>`).join('')}</span>
-        <button data-act="focusGo" data-d="1" ${focus.i >= n - 1 ? 'disabled' : ''}>▶</button></div>${entryCard(wo, wo.entries[focus.i], focus.i)}`
+        <button data-act="focusGo" data-d="1" ${focus.i >= n - 1 ? 'disabled' : ''} aria-label="다음 종목"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button></div>${entryCard(wo, wo.entries[focus.i], focus.i)}`
     : wo.entries.map((e, i) => entryCard(wo, e, i)).join('');
   return `<div class="row"><div><p class="eyebrow">${fmtDate(wo.date)}</p><h1 class="hello">운동 중</h1></div><span class="pill" id="elapsed"></span></div>
     <div class="row2 modebar"><button class="chip ${focus.on ? '' : 'on'}" data-act="setFocus" data-v="0">전체 보기</button><button class="chip ${focus.on ? 'on' : ''}" data-act="setFocus" data-v="1">한 종목씩</button></div>
@@ -235,7 +235,7 @@ function startTimer(secs, mode, label, onDone) {
 function tick() {
   const wo = active();
   const el = document.getElementById('elapsed');
-  if (wo && el) el.textContent = `⏱ ${clock((Date.now() - new Date(wo.date)) / 1000)}`;
+  if (wo && el) el.textContent = `${clock((Date.now() - new Date(wo.date)) / 1000)}`;
   const box = document.getElementById('timer');
   const left = (timer.end - Date.now()) / 1000;
   if (timer.end && left <= 0) {
@@ -243,7 +243,7 @@ function tick() {
     timer.end = 0;
     navigator.vibrate?.([300, 150, 300]);
     beep();
-    if (done) done(); else toast('휴식 끝! 다음 세트 ㄱㄱ');
+    if (done) done(); else toast('휴식 끝, 다음 세트 ㄱㄱ');
   }
   box.hidden = !timer.end;
   document.body.classList.toggle('timer-on', !!timer.end);
@@ -280,7 +280,7 @@ function logSet(i, override = {}) {
   if (usesDb(ex)) set.w = nearest(dbOpts(), set.w).w;
   if (d.rpe) set.rpe = Number(d.rpe);
   const pr = checkPR(store.state, e.exerciseId, wo, set);
-  if (pr) { set.pr = true; toast(`🏆 새 기록! ${exName(e.exerciseId)} ${pr}`); navigator.vibrate?.(80); }
+  if (pr) { set.pr = true; toast(`새 기록 · ${exName(e.exerciseId)} ${pr}`); navigator.vibrate?.(80); }
   e.sets.push(set);
   delete draft[e.exerciseId];
   const secs = ex?.rest || store.state.settings.rest;
@@ -367,7 +367,7 @@ export const workoutActions = {
     const e = active().entries[i];
     const secs = Number(draft[e.exerciseId].r);
     if (!(secs > 0)) return;
-    startTimer(secs, 'work', exName(e.exerciseId), () => { toast('끝! 기록했어'); logSet(Number(i), { r: secs }); });
+    startTimer(secs, 'work', exName(e.exerciseId), () => { toast('끝, 기록했어'); logSet(Number(i), { r: secs }); });
   },
   timerAdd({ d }) { if (timer.end) { timer.end += Number(d) * 1000; timer.total += Number(d); tick(); } },
   timerSkip() {

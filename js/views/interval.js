@@ -46,14 +46,14 @@ function stop() {
 }
 
 export function intervalView() {
-  const label = { ready: '준비', work: '운동', rest: '휴식', done: '끝! 수고했어' }[iv.phase];
+  const label = { ready: '준비', work: '운동', rest: '휴식', done: '끝. 수고했어' }[iv.phase];
   const total = iv.rounds * iv.work + (iv.rounds - 1) * iv.rest;
   const showT = iv.run ? clock(Math.max(0, Math.ceil((iv.end - Date.now()) / 1000))) : clock(iv.work);
   return `<div class="row"><h1 class="hello">인터벌 타이머</h1><button class="icon" data-act="ivBack" aria-label="닫기">✕</button></div>
     <section class="card iv ${iv.phase}"><p class="phase">${label}${iv.round ? ` · ${iv.round}/${iv.rounds}라운드` : ''}</p>
       <div class="big-t" id="ivT">${iv.phase === 'done' ? '✓' : showT}</div>
       <p class="muted small">운동 ${iv.work}초 · 휴식 ${iv.rest}초 · ${iv.rounds}라운드 (총 ${clock(total)})</p>
-      ${iv.run ? '<button class="big danger" data-act="ivStop">정지</button>' : '<button class="big primary" data-act="ivStart">▶ 시작</button>'}</section>
+      ${iv.run ? '<button class="big danger" data-act="ivStop">정지</button>' : '<button class="big primary" data-act="ivStart">시작</button>'}</section>
     ${iv.run ? '' : `<section class="card"><h3>프리셋</h3><div class="chips wrap">${PRESETS.map((p, i) => `<button class="chip ${p.work === iv.work && p.rest === iv.rest && p.rounds === iv.rounds ? 'on' : ''}" data-act="ivPreset" data-i="${i}">${p.name}</button>`).join('')}</div>
       <label>운동(초) <input type="number" inputmode="numeric" data-change="ivSet" data-k="work" value="${iv.work}"></label>
       <label>휴식(초) <input type="number" inputmode="numeric" data-change="ivSet" data-k="rest" value="${iv.rest}"></label>
