@@ -11,11 +11,13 @@ export const makeExercise = ([name, part, needs, kind, pattern, harder]) => ({
 
 export function emptyState() {
   return {
-    version: 5,
+    version: 6,
     exercises: DEFAULT_EXERCISES.map(makeExercise),
     routines: [], // { id, name, items: [{ exerciseId, sets, reps }] }  (시간형은 reps가 초)
     workouts: [], // { id, date, end, routineId, finished, note, entries: [{ exerciseId, target, sets: [{ w, r, type, rpe, pr }] }] }
     body: [], // { id, date, weight, fat }
+    meals: [], // { id, date: 'YYYY-MM-DD', slot, name, serving, kcal, p, c, f, qty }
+    foods: [], // 내가 등록한 메뉴 { id, name, serving, kcal, p, c, f }
     settings: { ...DEFAULT_SETTINGS },
     lastBackup: null,
   };
@@ -56,6 +58,11 @@ export function migrate(s) {
     // 기본 휴식 60초 → 120초 (루틴 원칙 2~3분). 직접 바꾼 값은 그대로
     if (s.settings?.rest === 60) s.settings.rest = 120;
     s.version = 5;
+  }
+  if (s.version === 5) {
+    // 식단 기록 추가
+    s.meals ??= []; s.foods ??= [];
+    s.version = 6;
   }
   s.settings = { ...DEFAULT_SETTINGS, ...s.settings };
   return s;

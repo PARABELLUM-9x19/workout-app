@@ -109,7 +109,7 @@ test('migrate: v1 데이터 변환', () => {
   const v1 = { version: 1, exercises: [{ id: 'b', name: '벤치프레스', cat: '가슴' }, { id: 'z', name: '내 운동', cat: '' }], routines: [{ id: 'A', name: 'x', exerciseIds: ['b'] }],
     workouts: [{ id: '1', date: '2026-12-01T10:00:00Z', finished: true, entries: [{ exerciseId: 'b', sets: [{ w: 60, r: 8 }] }] }] };
   const s = migrate(v1);
-  assert.equal(s.version, 5);
+  assert.equal(s.version, 6);
   assert.equal(s.exercises[0].id, 'b');
   assert.deepEqual(s.exercises[0].needs, ['헬스장']);
   assert.equal(s.exercises[1].kind, 'w');
@@ -210,7 +210,7 @@ test('퀵블럭 38kg 세트, 0.5kg 없음, 잠금 2.5kg: 8~38kg 2kg 단위', () 
 
 test('v3 → v4: 0.5kg 원판 빼고 잠금 무게 추가', () => {
   const s = migrate({ version: 3, exercises: [], routines: [], workouts: [], body: [], settings: { db: { handle: 5.5, plates: [{ w: 2, n: 14 }, { w: 1, n: 2 }, { w: 0.5, n: 2 }] } } });
-  assert.equal(s.version, 5);
+  assert.equal(s.version, 6);
   assert.deepEqual(s.settings.db.plates.map((p) => p.w), [2, 1]);
   assert.equal(s.settings.db.lock, 2.5);
 });
@@ -289,4 +289,19 @@ test('quickPlan: 시간 없는 날 짧은 버전', async () => {
   assert.ok(q20.minutes <= 20);
   // 해당 동작이 없으면 루틴 앞 종목으로 채움
   assert.equal(quickPlan(items.filter((i) => i.exerciseId !== 's'), ex, 10).items.length, 3);
+});
+
+test('식단: 목표·합계·자주 먹은 것', async () => {
+  const { nutritionTargets, dayTotals, frequentFoods } = await import('../js/nutrition.js');
+  const now = new Date('2026-12-05T12:00:00');
+  const body = [0, 7, 14, 21].map((d) => ({ date: new Date(now - (21 - d) * 864e5).toISOString().slice(0, 10), weight: 63 }));
+  const st = (goal) => ({ body, meals: [], settings: { goal } });
+  const t = nutritionTargets(st('근비대'), now);
+  assert.equal(t.kcal, Math.round((63 * 32 + 250 + 150) / 10) * 10); // 체중이 안 늘어서 +150 보정
+  assert.equal(t.p, 126);
+  assert.ok(Math.abs(t.p * 4 + t.c * 4 + t.f * 9 - t.kcal) < 15);
+  assert.equal(nutritionTargets({ body: [], settings: {} }, now), null);
+  assert.deepEqual(dayTotals([{ kcal: 100, p: 10, c: 5, f: 2, qty: 1.5 }, { kcal: 50, p: 1, c: 1, f: 1, qty: 1 }]), { kcal: 200, p: 16, c: 8.5, f: 4 });
+  const meals = [['밥', 3], ['닭', 5], ['우유', 1]].flatMap(([name, n]) => Array.from({ length: n }, () => ({ name, date: '2026-12-01', kcal: 1, p: 1, c: 1, f: 1 })));
+  assert.deepEqual(frequentFoods({ meals }, 2, now).map((f) => f.name), ['닭', '밥']);
 });

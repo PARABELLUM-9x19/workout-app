@@ -282,3 +282,19 @@ button[disabled], textarea[disabled] { opacity: .5; }
 .plan-opts button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; background: var(--surface2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 0; width: auto; min-height: 0; font-weight: 500; }
 .plan-opts button b { font-size: 1.35rem; font-variant-numeric: tabular-nums; font-weight: 600; }
 .plan-opts button.on { border-color: var(--acc); background: var(--acc-soft); }
+
+/* 식단 */
+.daynav { display: inline-flex; align-items: center; gap: 2px; }
+.daynav .icon:disabled { opacity: .3; }
+.macros { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 16px; }
+.macro b { display: block; font-size: 1.05rem; font-weight: 600; font-variant-numeric: tabular-nums; margin: 2px 0 6px; }
+.macro b small { font-size: .75rem; font-weight: 500; color: var(--muted); }
+.macro .bar { height: 6px; }
+.meal .row { align-items: center; }
+.meal .chip { padding: 6px 12px; font-size: .85rem; }
+.food-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px solid var(--line); }
+.food-row:first-of-type { margin-top: 8px; }
+.food-row > div { display: flex; flex-direction: column; min-width: 0; }
+.food-row .qty { display: flex; flex-shrink: 0; }
+.grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; }
+.grid4 input { min-width: 0; padding: 12px 8px; }
