@@ -23,7 +23,7 @@ export function routinesView() {
         <button class="icon" data-act="copyRoutine" data-id="${r.id}" aria-label="복사">⧉</button>
         <button class="icon" data-act="rmRoutine" data-id="${r.id}" aria-label="삭제">✕</button></span></div>
       <p class="muted small">${r.items.map((i) => `${esc(exName(i.exerciseId))} ${i.sets}×${i.reps}${exById(i.exerciseId)?.kind === 't' ? '초' : ''}`).join(' · ') || '종목 없음'}</p>
-      <div class="row2"><button data-act="editRoutine" data-id="${r.id}">편집</button><button class="primary" data-act="startRoutine" data-id="${r.id}">시작</button></div>
+      <div class="row2"><button data-act="editRoutine" data-id="${r.id}">편집</button><button class="tint" data-act="startRoutine" data-id="${r.id}">시작</button></div>
     </section>`; }).join('')}
     <button class="big ghost" data-act="newRoutine">+ 직접 만들기</button>
     ${setupForm('장비·목표로 루틴 추천받기', '가진 장비로 할 수 있는 운동만 골라서 짜줘.')}`;

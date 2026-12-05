@@ -281,7 +281,7 @@ function workoutView(wo) {
     <textarea data-change="woNote" placeholder="메모 (컨디션, 특이사항)">${esc(wo.note)}</textarea>
     ${wo.pending
     ? '<button class="big ghost" data-act="discard">닫기</button>'
-    : `<button class="big primary" data-act="finish">운동 끝내기</button>
+    : `<button class="big tint" data-act="finish">운동 끝내기</button>
     <button class="big danger" data-act="discard">${wo.orig ? '수정 취소' : '이번 운동 버리기'}</button>`}`;
 }
 

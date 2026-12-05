@@ -207,17 +207,19 @@ nav a.on { color: var(--acc); }
 
 /* 타이머 */
 #timer {
-  position: fixed; left: 12px; right: 12px; bottom: calc(72px + env(safe-area-inset-bottom)); max-width: 536px; margin: 0 auto;
-  display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 16px; border-radius: 12px; overflow: hidden; z-index: 6;
-  background: var(--surface2); border: 1px solid rgba(46,230,166,.35);
+  position: fixed; left: 10px; right: 10px; bottom: calc(86px + env(safe-area-inset-bottom)); max-width: 540px; margin: 0 auto;
+  display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 18px; border-radius: 24px; overflow: hidden; z-index: 6;
+  background: rgba(30,32,39,.72); border: 1px solid rgba(255,255,255,.10);
+  -webkit-backdrop-filter: blur(22px) saturate(170%); backdrop-filter: blur(22px) saturate(170%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 10px 30px rgba(0,0,0,.35);
 }
 #timer.work { border-color: rgba(63,174,106,.45); }
 #timer[hidden] { display: none; }
 #timer > i { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--acc); transition: width .5s linear; }
 #timer.work > i { background: var(--ok); }
 #timer span { font-size: .82rem; color: var(--muted); max-width: 30%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#timer b { flex: 1; font-size: 1.6rem; font-weight: 600; font-variant-numeric: tabular-nums; }
-#timer button { padding: 8px 12px; font-size: .82rem; border-radius: 8px; background: rgba(255,255,255,.08); border: 0; }
+#timer b { flex: 1; font-size: 1.6rem; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+#timer button { padding: 9px 12px; font-size: .82rem; border-radius: 14px; background: rgba(255,255,255,.08); border: 0; }
 
 /* 토스트 */
 #toast {
@@ -372,3 +374,8 @@ summary.lrow::after { color: var(--muted); font-size: 1.1rem; margin-left: 0; }
 .rchip i { width: 8px; height: 8px; border-radius: 50%; }
 a.big { text-decoration: none; color: var(--fg); }
 .row2 > a.big { margin: 0; }
+/* 보조 강조 버튼 (화면당 꽉 찬 민트는 하나만) */
+button.tint { background: var(--acc-soft); border-color: transparent; color: var(--acc); }
+.tile { background: var(--surface2); border: 0; border-radius: 16px; padding: 12px 14px; }
+.tile.on { box-shadow: inset 0 0 0 1.5px var(--acc); }
+.tip { border: 0; border-left: 0; background: var(--surface2); border-radius: 16px; }
