@@ -1,10 +1,10 @@
 // 통계 탭: 부위 균형, 주간 추이, 종목별 추이, 체중
 import { PARTS, WEEKLY_SET_TARGET, MUSCLES, volumeZone } from '../config.js';
 import { store, render, esc, unit, fmtDate, lineChart, bar, exById, fmtSet } from '../store.js';
-import { exerciseHistory, weeklySummary, partSets, muscleSets, workoutVolume, prBoard, monthSummary, weightTrend, trendText } from '../stats.js';
+import { exerciseHistory, weeklySummary, partSets, muscleSets, workoutVolume, prBoard, monthSummary } from '../stats.js';
+import { bodyCard, bodyActions } from './bodycard.js';
 
 let statsEx = null;
-const BODY_METRICS = [['weight', '체중', 'kg'], ['fat', '체지방', '%'], ['muscle', '골격근량', 'kg'], ['waist', '허리', 'cm']];
 
 export function statsView() {
   const s = store.state;
@@ -17,13 +17,11 @@ export function statsView() {
   if (!withData.some((x) => x.id === statsEx)) statsEx = withData[0]?.id ?? null;
   const hist = statsEx ? exerciseHistory(s, statsEx) : [];
   const done = s.workouts.filter((w) => w.finished);
-  const body = s.body.slice().sort((a, b) => a.date.localeCompare(b.date));
   const ex = statsEx && exById(statsEx);
   const label = ex?.kind === 'w' ? `추정 1RM ${unit()}` : ex?.kind === 't' ? '최고 시간(초)' : '최고 횟수';
   const m0 = monthSummary(s, 0); const m1 = monthSummary(s, 1);
   const delta = (a, b) => (b ? `<span class="delta ${a >= b ? 'up' : 'down'}">${a >= b ? '▲' : '▼'} ${Math.abs(Math.round(((a - b) / b) * 100))}%</span>` : '');
   const prs = prBoard(s);
-  const trend = weightTrend(s.body, s.settings.goal);
   const prLabel = (x) => (x.ex.kind === 'w' ? `${fmtSet(x.ex, x.top, true)} (1RM ${x.best})` : fmtSet(x.ex, x.top, true));
   return `<h1 class="hello">통계</h1>
     ${done.length ? `<section class="card"><h3>${m0.month}월 리포트</h3><p class="muted small">${m1.month}월 전체와 비교</p>
@@ -40,16 +38,14 @@ export function statsView() {
       <p class="muted small">누적 ${done.length}회 · 총 볼륨 ${done.reduce((n, w) => n + workoutVolume(w), 0).toLocaleString()}${unit()}</p></section>
     ${withData.length ? `<section class="card"><h3>종목별 추이</h3>
       <select data-change="statsEx">${withData.map((x) => `<option value="${x.id}" ${x.id === statsEx ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
-      ${lineChart(hist.map((h) => h.best), label)}
+      ${lineChart(hist.map((h) => ({ t: h.date, v: h.best })), ex?.kind === 'w' ? unit() : ex?.kind === 't' ? '초' : '회')}
       <table><tr><th>날짜</th><th>최고 세트</th><th>${label}</th></tr>
       ${hist.slice(-10).reverse().map((h) => `<tr><td>${fmtDate(h.date)}</td><td>${fmtSet(ex, h.top, true)}</td><td>${h.best}</td></tr>`).join('')}</table>
     </section>` : '<p class="muted">운동을 끝내면 종목별 추이가 여기 나와.</p>'}
-    ${body.length ? `<section class="card"><h3>몸 변화</h3>
-      ${trend ? `<p class="small ${trend.verdict === 'ok' ? '' : 'warn'}">${esc(trendText(trend, s.settings.goal))}</p>` : '<p class="muted small">체중을 1주 넘게 3번 이상 적으면 늘어나는 속도를 알려줘.</p>'}
-      ${BODY_METRICS.map(([k, name, u]) => { const v = body.filter((b) => b[k]).map((b) => b[k]); return v.length ? `<p class="label">${name} <span class="muted small">${v.at(-1)}${u}</span></p>${lineChart(v, u)}` : ''; }).join('')}
-    </section>` : ''}`;
+    ${bodyCard(s)}`;
 }
 
 export const statsActions = {
+  ...bodyActions,
   statsEx(_, el) { statsEx = el.value; render(); },
 };

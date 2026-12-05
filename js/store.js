@@ -42,15 +42,39 @@ export function download(name, text, type) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-export function lineChart(values, label) {
-  if (values.length < 2) return '<p class="muted">기록이 2번 이상 쌓이면 그래프가 나와.</p>';
-  const W = 300, H = 110, P = 8;
+// 시간축 추이 그래프: 2px 선 + 옅은 면, 가로 눈금 3개(왼쪽 값), 처음·끝 날짜, 마지막 점만 표시.
+// 손가락으로 누르거나 끌면 그 날짜 값이 뜸 (app.js의 pointer 처리)
+export function lineChart(points, unitLabel, { h = 150, empty = '기록이 2번 이상 쌓이면 그래프가 나와.' } = {}) {
+  const pts = points.filter((p) => p.v != null && !Number.isNaN(p.v));
+  if (pts.length < 2) return `<p class="muted small">${empty}</p>`;
+  const W = 320, L = 34, R = 8, T = 10, B = 22;
+  const ts = pts.map((p) => +new Date(p.t));
+  let min = Math.min(...pts.map((p) => p.v)), max = Math.max(...pts.map((p) => p.v));
+  const pad = (max - min) * 0.15 || Math.max(Math.abs(max) * 0.02, 0.5);
+  min -= pad; max += pad;
+  const t0 = Math.min(...ts), t1 = Math.max(...ts), tspan = t1 - t0 || 1;
+  const x = (t) => L + ((t - t0) / tspan) * (W - L - R), y = (v) => T + (1 - (v - min) / (max - min)) * (h - T - B);
+  const xy = pts.map((p, i) => [x(ts[i]), y(p.v)].map((n) => Math.round(n * 10) / 10));
+  const nice = (v) => (Math.abs(max - min) < 5 ? Math.round(v * 10) / 10 : Math.round(v));
+  const grid = [0, 0.5, 1].map((f) => { const v = min + (max - min) * f; return `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${nice(v)}</text>`; }).join('');
+  const md = (t) => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()}`; };
+  const [lx, ly] = xy.at(-1);
+  const data = esc(JSON.stringify(pts.map((p, i) => [xy[i][0], xy[i][1], md(ts[i]), p.v])));
+  return `<div class="chartbox"><svg viewBox="0 0 ${W} ${h}" class="chart" role="img" aria-label="${esc(unitLabel)} 추이, ${pts[0].v}에서 ${pts.at(-1).v}" data-pts="${data}" data-unit="${esc(unitLabel)}">
+    <g class="grid">${grid}</g>
+    <path class="area" d="M${xy[0][0]},${h - B} L${xy.map((p) => p.join(',')).join(' L')} L${lx},${h - B} Z"/>
+    <polyline points="${xy.map((p) => p.join(',')).join(' ')}"/>
+    <circle class="last" cx="${lx}" cy="${ly}" r="4"/>
+    <g class="axis"><text x="${L}" y="${h - 6}">${md(t0)}</text><text x="${W - R}" y="${h - 6}" text-anchor="end">${md(t1)}</text></g>
+    <g class="hover" hidden><line y1="${T}" y2="${h - B}"/><circle r="4"/></g></svg><div class="tip-pop" hidden></div></div>`;
+}
+
+// 작은 추이 선 (타일용): 축·눈금 없이 모양만
+export function sparkline(values) {
+  if (values.length < 2) return '<svg class="spark" viewBox="0 0 100 28"></svg>';
   const min = Math.min(...values), max = Math.max(...values), span = max - min || 1;
-  const xy = values.map((v, i) => [P + (i * (W - 2 * P)) / (values.length - 1), H - P - ((v - min) * (H - 2 * P)) / span]);
-  return `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="${esc(label)}">
-    <polyline points="${xy.map((p) => p.join(',')).join(' ')}" />
-    ${xy.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2.5" />`).join('')}</svg>
-    <div class="row muted small"><span>${min}</span><span>${label}</span><span>${max}</span></div>`;
+  const pts = values.map((v, i) => `${(i * 100) / (values.length - 1)},${(24 - ((v - min) / span) * 20).toFixed(1)}`);
+  return `<svg class="spark" viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts.join(' ')}"/></svg>`;
 }
 
 export const bar = (pct, cls = '') => `<div class="bar ${cls}"><i style="width:${Math.max(0, Math.min(100, pct))}%"></i></div>`;
