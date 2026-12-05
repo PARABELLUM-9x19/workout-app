@@ -160,3 +160,17 @@ test('루틴 생성: 매트+덤벨이면 헬스장·의자 종목 없이 주 3�
   assert.deepEqual(g4.routines.map((r) => r.name), ['상체', '하체']);
   for (const r of g4.routines) for (const i of r.items) assert.equal(s.exercises.find((x) => x.id === i.exerciseId).needs.length, 0);
 });
+
+test('progression: 실패 세트·RPE·연속 미달 반영', () => {
+  const s = mk();
+  const r = s.exercises.find((e) => e.id === 'r');
+  const add = (id, date, sets) => s.workouts.push({ id, date, finished: true, entries: [{ exerciseId: 'r', sets }] });
+  add('a', '2026-12-04T10:00:00Z', [{ w: 11.5, r: 10, type: 'n', rpe: 7 }, { w: 11.5, r: 10, type: 'n', rpe: 6 }]);
+  assert.equal(progression(s, r, 10, s.settings).w, 15.5); // 여유 → 두 단계
+  add('b', '2026-12-05T10:00:00Z', [{ w: 11.5, r: 10, type: 'n' }, { w: 11.5, r: 10, type: 'f' }]);
+  assert.equal(progression(s, r, 10, s.settings).w, 11.5); // 실패 세트 → 유지
+  add('c', '2026-12-06T10:00:00Z', [{ w: 13.5, r: 8, type: 'n' }]);
+  assert.equal(progression(s, r, 10, s.settings), null); // 한 번 미달 → 그대로(제안 없음)
+  add('d', '2026-12-07T10:00:00Z', [{ w: 13.5, r: 7, type: 'n' }]);
+  assert.equal(progression(s, r, 10, s.settings).w, 11.5); // 2번 연속 미달 → 한 단계 낮춤
+});

@@ -70,26 +70,52 @@ export function checkPR(state, exerciseId, workout, set) {
   return null;
 }
 
-// 지난번 일반 세트가 목표를 다 채웠으면 다음 단계 제안 (더블 프로그레션)
-// 무게형: 다음 무게 (덤벨이면 실제로 맞출 수 있는 무게, 최대면 횟수 늘리기)
-// 맨몸/시간형: 횟수(초) 늘리기, 어려운 변형이 있으면 같이 알려줌
+// 최근 n번 세션의 일반 세트 (최근 순)
+function recentSessions(state, exerciseId, n) {
+  const out = [];
+  for (const wo of finishedDesc(state)) {
+    const sets = working(wo.entries.filter((e) => e.exerciseId === exerciseId).flatMap((e) => e.sets));
+    if (sets.length) out.push(sets);
+    if (out.length >= n) break;
+  }
+  return out;
+}
+
+// 다음 무게/횟수 제안 (더블 프로그레션 + 실패 세트·RPE·연속 미달 반영)
+// - 목표 다 채움: 올리기 (RPE 7 이하로 여유 있었으면 두 단계)
+// - 다 채웠지만 실패 세트나 RPE 9.5 이상: 유지
+// - 같은 무게에서 2번 연속 미달: 한 단계 낮추기 (무게형만)
+// 덤벨이면 실제로 맞출 수 있는 무게, 최대 무게면 횟수 늘리기. 맨몸은 횟수(초)와 어려운 변형.
 export function progression(state, ex, targetReps, settings) {
   if (!targetReps || !ex) return null;
-  const prev = lastSets(state, ex.id);
-  const sets = prev && working(prev);
-  if (!sets?.length) return null;
+  const [last, before] = recentSessions(state, ex.id, 2);
+  if (!last) return null;
+  const top = Math.max(...last.map((s) => s.w));
+  const atTop = ex.kind === 'w' ? last.filter((s) => s.w === top) : last;
+  const hit = atTop.every((s) => s.r >= targetReps);
+  const hard = atTop.some((s) => s.type === 'f' || s.rpe >= 9.5);
+  const easy = atTop.every((s) => s.rpe && s.rpe <= 7);
+  const u = ex.kind === 't' ? '초' : '회';
+  if (hit && hard) return { w: ex.kind === 'w' ? top : undefined, reason: `지난번 목표는 채웠지만 한계까지 갔어. 이번엔 그대로 한 번 더` };
   if (ex.kind === 'w') {
-    const top = Math.max(...sets.map((s) => s.w));
-    if (!sets.filter((s) => s.w === top).every((s) => s.r >= targetReps)) return null;
     const usesDb = ex.needs?.includes('덤벨');
-    const next = usesDb ? stepWeight(dumbbellOptions(settings.db), top, 1) : round1(top + settings.step);
-    if (next <= top) return { r: targetReps + 2, reason: `덤벨 최대 무게라 횟수를 ${targetReps + 2}회로 늘려봐` };
-    return { w: next, reason: `지난번 ${top}kg로 ${targetReps}회 다 채움` };
+    const opts = usesDb ? dumbbellOptions(settings.db) : null;
+    const step = (w, dir) => (usesDb ? stepWeight(opts, w, dir) : round1(Math.max(0, w + dir * settings.step)));
+    if (hit) {
+      const next = easy ? step(step(top, 1), 1) : step(top, 1);
+      if (next <= top) return { r: targetReps + 2, reason: `덤벨 최대 무게라 횟수를 ${targetReps + 2}회로 늘려봐` };
+      return { w: next, reason: easy ? `지난번 ${top}kg ${targetReps}회가 여유 있었어(RPE 7 이하)` : `지난번 ${top}kg로 ${targetReps}회 다 채움` };
+    }
+    const missedBefore = before && before.some((s) => s.w === top) && !before.filter((s) => s.w === top).every((s) => s.r >= targetReps);
+    if (missedBefore) {
+      const down = step(top, -1);
+      if (down < top) return { w: down, reason: `${top}kg에서 2번 연속 목표 미달이라 한 단계 낮춰서 다시 쌓자` };
+    }
+    return null;
   }
-  if (!sets.every((s) => s.r >= targetReps)) return null;
+  if (!hit) return null;
   const inc = ex.kind === 't' ? 10 : 2;
-  const unitTxt = ex.kind === 't' ? '초' : '회';
-  return { r: targetReps + inc, harder: ex.harder, reason: `지난번 ${targetReps}${unitTxt} 다 채움` };
+  return { r: targetReps + inc, harder: ex.harder, reason: `지난번 ${targetReps}${u} 다 채움` };
 }
 
 // 바벨 한쪽에 끼울 원판
