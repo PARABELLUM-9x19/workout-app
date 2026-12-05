@@ -264,3 +264,33 @@ export function monthSummary(state, offset = 0, now = new Date()) {
     volume: wos.reduce((n, w) => n + workoutVolume(w), 0),
   };
 }
+
+// 체중 변화 속도: 최근 28일 체중을 직선으로 맞춘 기울기(kg/주)를 목표 속도와 비교
+// 벌크업·스트렝스: 주 체중의 +0.25~0.5%, 커팅: -0.5~1%. 3번 이상, 7일 이상 기록해야 판단
+export function weightTrend(body, goal, now = new Date()) {
+  const since = now - 28 * 24 * HOUR;
+  const pts = body.filter((b) => b.weight && new Date(b.date) >= since && new Date(b.date) <= now)
+    .map((b) => [(new Date(b.date) - since) / (7 * 24 * HOUR), b.weight]);
+  if (pts.length < 3) return null;
+  const xs = pts.map((p) => p[0]), span = Math.max(...xs) - Math.min(...xs);
+  if (span < 1) return null;
+  const mx = xs.reduce((a, b) => a + b) / pts.length, my = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+  const rate = pts.reduce((a, [x, y]) => a + (x - mx) * (y - my), 0) / pts.reduce((a, [x]) => a + (x - mx) ** 2, 0);
+  const w = pts.at(-1)[1];
+  const cut = goal === '체력';
+  const [lo, hi] = cut ? [-w * 0.01, -w * 0.005] : [w * 0.0025, w * 0.005];
+  const r2 = (x) => Math.round(x * 100) / 100;
+  const verdict = rate < lo ? (cut ? 'fast' : 'slow') : rate > hi ? (cut ? 'slow' : 'fast') : 'ok';
+  return { rate: r2(rate), lo: r2(lo), hi: r2(hi), verdict, n: pts.length };
+}
+
+export const trendText = (t, goal) => {
+  if (!t) return '';
+  const cut = goal === '체력';
+  const [a, b] = cut ? [-t.hi, -t.lo] : [t.lo, t.hi];
+  const head = `최근 4주 주당 ${Math.abs(t.rate)}kg ${t.rate < 0 ? '감소' : '증가'} (목표 ${a}~${b}kg ${cut ? '감소' : '증가'})`;
+  const tail = t.verdict === 'ok' ? '딱 좋은 속도'
+    : cut ? (t.verdict === 'fast' ? '너무 빨리 빠짐. 근손실 위험이니 조금 더 먹어' : '덜 빠짐. 하루 200~300kcal 줄여봐')
+      : (t.verdict === 'slow' ? '덜 늘어남. 하루 200~300kcal 더 먹어' : '너무 빨리 늘어. 지방 붙는 속도라 조금 줄여');
+  return `${head} → ${tail}`;
+};

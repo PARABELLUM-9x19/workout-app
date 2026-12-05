@@ -242,3 +242,15 @@ test('매일 전신(주 5회 이상)은 하루면 회복', () => {
   assert.equal(leg(st(7)), 96);
   assert.equal(leg(st(3)), 32);
 });
+
+test('weightTrend: 4주 체중 기울기와 목표 속도', async () => {
+  const { weightTrend, trendText } = await import('../js/stats.js');
+  const now = new Date('2026-12-05T12:00:00');
+  const mk = (perWeek) => [0, 7, 14, 21].map((d) => ({ date: new Date(now - (21 - d) * 864e5).toISOString().slice(0, 10), weight: 63 + (d / 7) * perWeek }));
+  assert.equal(weightTrend(mk(0), '근비대', now).verdict, 'slow');
+  assert.equal(weightTrend(mk(0.25), '근비대', now).verdict, 'ok');
+  assert.equal(weightTrend(mk(0.6), '근비대', now).verdict, 'fast');
+  assert.equal(weightTrend(mk(-0.5), '체력', now).verdict, 'ok');
+  assert.equal(weightTrend(mk(0.25).slice(0, 2), '근비대', now), null);
+  assert.match(trendText(weightTrend(mk(0), '근비대', now), '근비대'), /더 먹어/);
+});

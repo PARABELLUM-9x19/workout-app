@@ -2,6 +2,7 @@
 import { store, commit, render, esc, today, download, toast, go } from '../store.js';
 import { syncOn, status as syncStatus, sync, connect, disconnect, scheduleSync } from '../sync.js';
 import { allPhotos, putPhoto, delPhoto, resize } from '../photos.js';
+import { weightTrend, trendText } from '../stats.js';
 
 const ph = { list: null, urls: {}, sel: [] };
 window.addEventListener('photos-changed', () => { if (ph.list) loadPhotos(); });
@@ -47,6 +48,7 @@ export function meView() {
       <button class="primary big">저장</button>
       <label>키 cm <input type="number" inputmode="decimal" data-change="setting" data-k="height" value="${st.height || ''}" placeholder="한 번만 입력"></label>
       ${bodyGuide(st, body.find((b) => b.weight))}
+      ${(() => { const t = weightTrend(s.body, st.goal); return t ? `<p class="small ${t.verdict === 'ok' ? '' : 'warn'}">${esc(trendText(t, st.goal))}</p>` : ''; })()}
       ${body.slice(0, 5).map((b) => `<div class="row small"><span>${b.date}</span><span>${b.weight ?? '-'}kg${b.fat ? ` · ${b.fat}%` : ''}${b.waist ? ` · 허리 ${b.waist}` : ''}${b.muscle ? ` · 근육 ${b.muscle}` : ''}</span>
         <button class="icon" data-act="rmBody" data-id="${b.id}" aria-label="삭제">✕</button></div>`).join('')}
     </form>
