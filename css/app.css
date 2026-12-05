@@ -210,3 +210,38 @@ nav a.on { color: #fff; background: rgba(255,255,255,.12); }
 .steps { padding-left: 20px; } .steps li { margin: 4px 0; } .steps a { color: var(--acc); }
 .center { text-align: center; }
 button[disabled], textarea[disabled] { opacity: .5; }
+/* superset, guide, focus */
+.card.ss { border-left: 3px solid var(--acc); }
+.ss-tag { color: var(--acc); }
+.icon.on { color: var(--acc); background: var(--field); }
+.guide { margin: 8px 0; font-size: .9rem; }
+.guide summary { cursor: pointer; color: var(--acc); font-weight: 600; }
+.guide ul { margin: 6px 0; padding-left: 18px; }
+.guide li { margin: 3px 0; }
+.guide a { color: var(--acc); font-weight: 600; }
+.modebar { margin: 10px 0 14px; }
+.focusnav { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.focusnav button { width: 44px; }
+.focusnav span { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.focusnav i { width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
+.focusnav i.ok { background: #22c55e; }
+.focusnav i.cur { background: var(--acc); transform: scale(1.4); }
+/* interval */
+.iv { text-align: center; padding: 28px 16px; }
+.iv .phase { font-size: 1.1rem; font-weight: 700; color: var(--muted); }
+.iv .big-t { font-size: 5rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.iv.work .phase { color: #ef4444; } .iv.rest .phase { color: #22c55e; }
+/* photos */
+.photos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.photos figure { margin: 0; position: relative; }
+.photos img, .cmp img { width: 100%; aspect-ratio: 3/4; object-fit: cover; border-radius: 12px; }
+.photos figure.sel img { outline: 3px solid var(--acc); }
+.photos figcaption, .cmp figcaption { font-size: .75rem; color: var(--muted); text-align: center; }
+.cmp { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.cmp figure { margin: 0; }
+/* pr board */
+.prlist { list-style: none; margin: 0; padding: 0; }
+.prlist li { display: flex; justify-content: space-between; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.prlist li:last-child { border: 0; }
+.delta.up { color: #22c55e; } .delta.down { color: #ef4444; }
+.filebtn.primary { background: var(--acc); border-color: var(--acc); color: #fff; text-align: center; }

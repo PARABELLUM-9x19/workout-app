@@ -1,7 +1,7 @@
 // 통계 탭: 부위 균형, 주간 추이, 종목별 추이, 체중
 import { PARTS, WEEKLY_SET_TARGET } from '../config.js';
 import { store, render, esc, unit, fmtDate, lineChart, bar, exById, fmtSet } from '../store.js';
-import { exerciseHistory, weeklySummary, partSets, workoutVolume } from '../stats.js';
+import { exerciseHistory, weeklySummary, partSets, workoutVolume, prBoard, monthSummary } from '../stats.js';
 
 let statsEx = null;
 
@@ -18,7 +18,17 @@ export function statsView() {
   const body = s.body.slice().sort((a, b) => a.date.localeCompare(b.date));
   const ex = statsEx && exById(statsEx);
   const label = ex?.kind === 'w' ? `추정 1RM ${unit()}` : ex?.kind === 't' ? '최고 시간(초)' : '최고 횟수';
+  const m0 = monthSummary(s, 0); const m1 = monthSummary(s, 1);
+  const delta = (a, b) => (b ? `<span class="delta ${a >= b ? 'up' : 'down'}">${a >= b ? '▲' : '▼'} ${Math.abs(Math.round(((a - b) / b) * 100))}%</span>` : '');
+  const prs = prBoard(s);
+  const prLabel = (x) => (x.ex.kind === 'w' ? `${fmtSet(x.ex, x.top, true)} (1RM ${x.best})` : fmtSet(x.ex, x.top, true));
   return `<h1 class="hello">통계</h1>
+    ${done.length ? `<section class="card"><h3>${m0.month}월 리포트</h3><p class="muted small">${m1.month}월 전체와 비교</p>
+      <div class="row"><span>운동한 날</span><span><b>${m0.days}일</b> ${delta(m0.days, m1.days)}</span></div>
+      <div class="row"><span>세트</span><span><b>${m0.sets}</b> ${delta(m0.sets, m1.sets)}</span></div>
+      <div class="row"><span>볼륨</span><span><b>${m0.volume.toLocaleString()}${unit()}</b> ${delta(m0.volume, m1.volume)}</span></div>
+      ${m0.days > m1.days ? '<p class="small">지난달보다 더 자주 했어 👍</p>' : ''}</section>` : ''}
+    ${prs.length ? `<section class="card"><h3>🏆 최고 기록</h3><ul class="prlist">${prs.map((x) => `<li><span>${esc(x.ex.name)}<br><span class="muted small">${fmtDate(x.date)}</span></span><b class="small">${prLabel(x)}</b></li>`).join('')}</ul></section>` : ''}
     <section class="card"><h3>최근 7일 부위 균형</h3><p class="muted small">주 ${WEEKLY_SET_TARGET}세트 이상이 근성장 권장치</p>
       ${PARTS.map((p) => `<div class="kv"><span>${p}</span>${bar((parts[p] / WEEKLY_SET_TARGET) * 100, parts[p] < WEEKLY_SET_TARGET / 2 ? 'low' : '')}<span class="small">${parts[p]}세트</span></div>`).join('')}
       ${done.length && lacking.length ? `<p class="warn small">부족: ${lacking.join(', ')}</p>` : ''}</section>

@@ -186,3 +186,27 @@ export function recovery(state, now = new Date()) {
     return { part: p, pct: Math.min(100, Math.round((hours / RECOVERY_HOURS[p]) * 100)), hours: Math.round(hours) };
   });
 }
+
+// 종목별 최고 기록 (추정 1RM/최고 횟수/최고 시간 + 날짜)
+export function prBoard(state) {
+  return state.exercises.map((ex) => {
+    const h = exerciseHistory(state, ex.id);
+    if (!h.length) return null;
+    const top = h.reduce((a, b) => (b.best > a.best ? b : a));
+    return { ex, best: top.best, top: top.top, date: top.date };
+  }).filter(Boolean).sort((a, b) => b.date.localeCompare(a.date));
+}
+
+// 월간 비교: offset 0 = 이번 달, 1 = 지난달
+export function monthSummary(state, offset = 0, now = new Date()) {
+  const start = new Date(now.getFullYear(), now.getMonth() - offset, 1);
+  const end = new Date(now.getFullYear(), now.getMonth() - offset + 1, 1);
+  const wos = state.workouts.filter((w) => w.finished && new Date(w.date) >= start && new Date(w.date) < end);
+  return {
+    month: start.getMonth() + 1,
+    count: wos.length,
+    days: new Set(wos.map((w) => w.date.slice(0, 10))).size,
+    sets: wos.reduce((n, w) => n + workoutSets(w), 0),
+    volume: wos.reduce((n, w) => n + workoutVolume(w), 0),
+  };
+}

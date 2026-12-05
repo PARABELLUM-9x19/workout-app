@@ -1,5 +1,13 @@
 // 나 탭: 신체 기록, 설정, 백업, 종목 관리
-import { store, commit, esc, today, download, toast, go } from '../store.js';
+import { store, commit, render, esc, today, download, toast, go } from '../store.js';
+import { allPhotos, putPhoto, delPhoto, resize } from '../photos.js';
+
+const ph = { list: null, urls: {}, sel: [] };
+async function loadPhotos() {
+  try { ph.list = await allPhotos(); } catch { ph.list = []; }
+  ph.list.forEach((p) => { ph.urls[p.id] ??= URL.createObjectURL(p.blob); });
+  render();
+}
 import { DB_PRESETS } from '../config.js';
 import { dumbbellOptions } from '../dumbbell.js';
 import { uid } from '../db.js';
@@ -19,10 +27,13 @@ export function meView() {
       <input type="date" name="date" value="${today()}" aria-label="날짜">
       <div class="row2"><input name="weight" inputmode="decimal" placeholder="체중 kg">
         <input name="fat" inputmode="decimal" placeholder="체지방 %"></div>
+      <div class="row2"><input name="waist" inputmode="decimal" placeholder="허리 cm">
+        <input name="muscle" inputmode="decimal" placeholder="골격근량 kg"></div>
       <button class="primary big">저장</button>
-      ${body.slice(0, 5).map((b) => `<div class="row small"><span>${b.date}</span><span>${b.weight ?? '-'}kg${b.fat ? ` · ${b.fat}%` : ''}</span>
+      ${body.slice(0, 5).map((b) => `<div class="row small"><span>${b.date}</span><span>${b.weight ?? '-'}kg${b.fat ? ` · ${b.fat}%` : ''}${b.waist ? ` · 허리 ${b.waist}` : ''}${b.muscle ? ` · 근육 ${b.muscle}` : ''}</span>
         <button class="icon" data-act="rmBody" data-id="${b.id}" aria-label="삭제">✕</button></div>`).join('')}
     </form>
+    ${photoCard()}
     <button class="big" data-act="goExercisesList">종목 관리 (메모, 부위, 휴식 시간)</button>
     <section class="card"><h3>내 덤벨</h3>
       <label>구성 <select data-change="dbPreset">${Object.keys(DB_PRESETS).map((k) => `<option ${k === preset ? 'selected' : ''}>${k}</option>`).join('')}${preset ? '' : '<option selected>직접 입력</option>'}</select></label>
@@ -48,7 +59,40 @@ export function meView() {
     </section>`;
 }
 
+function photoCard() {
+  if (!ph.list) { loadPhotos(); return '<section class="card"><h3>눈바디</h3><p class="muted small">불러오는 중…</p></section>'; }
+  const cmp = ph.sel.map((id) => ph.list.find((p) => p.id === id)).filter(Boolean).sort((a, b) => a.date.localeCompare(b.date));
+  return `<section class="card"><h3>눈바디</h3>
+    <label class="big filebtn primary">📷 사진 추가<input type="file" accept="image/*" data-change="addPhoto" hidden></label>
+    ${ph.list.length ? `<p class="muted small">두 장 눌러서 비교 · 사진은 이 폰에만 저장되고 백업 파일엔 안 들어가</p>
+    <div class="photos">${ph.list.map((p) => `<figure class="${ph.sel.includes(p.id) ? 'sel' : ''}"><button class="icon" data-act="pickPhoto" data-id="${p.id}" style="padding:0;width:100%"><img src="${ph.urls[p.id]}" alt="${p.date}"></button><figcaption>${p.date}</figcaption></figure>`).join('')}</div>
+    ${cmp.length === 2 ? `<div class="cmp">${cmp.map((p) => `<figure><img src="${ph.urls[p.id]}" alt=""><figcaption>${p.date}</figcaption></figure>`).join('')}</div>
+      <button class="big danger" data-act="rmPhoto">선택한 사진 삭제</button>` : ph.sel.length === 1 ? '<button class="big danger" data-act="rmPhoto">선택한 사진 삭제</button>' : ''}` : '<p class="muted small">같은 자리·같은 조명에서 찍으면 비교하기 좋아.</p>'}
+  </section>`;
+}
+
 export const meActions = {
+  async addPhoto(_, el) {
+    const file = el.files[0];
+    if (!file) return;
+    try {
+      const blob = await resize(file);
+      await putPhoto({ id: uid(), date: today(), blob });
+      toast('사진 저장됨');
+    } catch (e) { toast(`사진 저장 실패: ${e.message}`); }
+    el.value = '';
+    loadPhotos();
+  },
+  pickPhoto({ id }) {
+    ph.sel = ph.sel.includes(id) ? ph.sel.filter((x) => x !== id) : [...ph.sel, id].slice(-2);
+    render();
+  },
+  async rmPhoto() {
+    if (!confirm(`사진 ${ph.sel.length}장 지울까?`)) return;
+    for (const id of ph.sel) { await delPhoto(id); URL.revokeObjectURL(ph.urls[id]); delete ph.urls[id]; }
+    ph.sel = [];
+    loadPhotos();
+  },
   goExercisesList() { go('#exercises'); },
   goRoutines() { go('#routines'); },
   dbPreset(_, el) {
@@ -67,9 +111,9 @@ export const meActions = {
   dbHandle(_, el) { store.state.settings.db.handle = Math.max(0, Number(el.value) || 0); commit(); },
   addBody(_, f) {
     const num = (k) => (f.get(k) ? Number(f.get(k)) : undefined);
-    if (!num('weight') && !num('fat')) return toast('체중이나 체지방을 넣어줘');
+    if (!['weight', 'fat', 'waist', 'muscle'].some(num)) return toast('하나는 넣어줘');
     store.state.body = store.state.body.filter((b) => b.date !== f.get('date'));
-    store.state.body.push({ id: uid(), date: f.get('date'), weight: num('weight'), fat: num('fat') });
+    store.state.body.push({ id: uid(), date: f.get('date'), weight: num('weight'), fat: num('fat'), waist: num('waist'), muscle: num('muscle') });
     toast('저장됨');
     commit();
   },

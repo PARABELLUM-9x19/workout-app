@@ -6,11 +6,13 @@ import { lastSets, checkPR, progression, plates, weeklySummary, weekStreak, work
 import { dumbbellOptions, nearest, stepWeight, sideText, changeText, dumbbellSvg, plateLegend } from '../dumbbell.js';
 import { recommendToday } from '../recommend.js';
 import { openPicker } from './picker.js';
+import { GUIDES, videoLink } from '../guides.js';
 import { setupForm } from './setup.js';
 
 const draft = {}; // 종목별 입력 중인 값
 const timer = { end: 0, total: 0, mode: 'rest', label: '', onDone: null };
 let summaryId = null;
+const focus = { on: false, i: 0 }; // 포커스 모드: 한 종목씩
 let wakeLock = null;
 
 const RPES = ['', 6, 7, 7.5, 8, 8.5, 9, 9.5, 10];
@@ -73,7 +75,8 @@ function home() {
       ${rec.recovery.map((r) => `<div class="kv"><span>${r.part}</span>${bar(r.pct, r.pct < 80 ? 'low' : '')}<span class="small muted">${r.pct}%</span></div>`).join('')}
       </details></section>
     ${s.routines.length ? `<p class="eyebrow sub">내 루틴</p>${s.routines.map((r) => `<button class="list-btn" data-act="startRoutine" data-id="${r.id}"><span>${esc(r.name)}</span><span class="muted small">${r.items.length}종목 ›</span></button>`).join('')}` : ''}
-    <button class="big ghost" data-act="startEmpty">빈 운동 시작</button>`;
+    <button class="big ghost" data-act="startEmpty">빈 운동 시작</button>
+    <button class="big ghost" data-act="goInterval">⏱ 인터벌 타이머 (타바타)</button>`;
 }
 
 function summaryCard(wo) {
@@ -101,6 +104,19 @@ function setupGuide(wo) {
   return `<details class="card" ${wo.entries.some((e) => e.sets.length) ? '' : 'open'}><summary><b>🔧 덤벨 세팅 순서</b> <span class="muted small">한쪽 기준</span></summary>${plateLegend(store.state.settings.db)}${rows.join('')}</details>`;
 }
 
+// 워밍업 추천: 작업 무게의 50%×8, 75%×4 (덤벨이면 실제 맞출 수 있는 무게)
+function warmups(ex, planned) {
+  if (ex.kind !== 'w' || !(planned > 0)) return [];
+  const opts = usesDb(ex) ? dbOpts() : null;
+  const snap = (w) => (opts ? nearest(opts, w).w : Math.round(w / store.state.settings.step) * store.state.settings.step);
+  const out = [];
+  for (const [pct, r] of [[0.5, 8], [0.75, 4]]) {
+    const w = snap(planned * pct);
+    if (w > 0 && w < planned && !out.some((x) => x.w === w)) out.push({ w, r });
+  }
+  return out;
+}
+
 function entryCard(wo, e, i) {
   const s = store.state;
   const ex = exById(e.exerciseId) ?? { name: '(삭제된 종목)', kind: 'w', needs: [] };
@@ -110,6 +126,11 @@ function entryCard(wo, e, i) {
   const k = `data-ex="${e.exerciseId}"`;
   const done = e.sets.filter((x) => x.type !== 'w').length;
   const isDone = e.target && done >= e.target.sets;
+  const guide = GUIDES[ex.name];
+  const prevTop = prev ? Math.max(0, ...prev.filter((x) => x.type !== 'w').map((x) => x.w)) : 0;
+  const wu = done === 0 ? warmups(ex, prog?.w || prevTop || Number(d.w)) : [];
+  const wuDone = e.sets.filter((x) => x.type === 'w').length;
+  const group = e.group ? wo.entries.filter((x) => x.group === e.group) : [];
   let setup = '';
   if (usesDb(ex)) {
     const opt = nearest(dbOpts(), Number(d.w));
@@ -121,15 +142,19 @@ function entryCard(wo, e, i) {
   const stepper = (key, label, suffix, mode) => `<div class="stepper"><button data-act="step" ${k} data-k="${key}" data-d="-1" aria-label="${label} 줄이기">−</button>
       <div class="num"><input inputmode="decimal" data-input="draft" ${k} data-k="${key}" value="${d[key]}" aria-label="${label}"><span>${suffix}</span></div>
       <button data-act="step" ${k} data-k="${key}" data-d="1" data-mode="${mode}" aria-label="${label} 늘리기">+</button></div>`;
-  return `<section class="card ex ${isDone ? 'complete' : ''}">
+  return `<section class="card ex ${isDone ? 'complete' : ''} ${e.group ? 'ss' : ''}" id="entry-${i}">
+    ${e.group ? `<p class="eyebrow ss-tag">슈퍼세트 ${group.indexOf(e) + 1}/${group.length}</p>` : ''}
     <div class="row"><h3>${esc(ex.name)}</h3><span class="tools">
+      ${i < wo.entries.length - 1 ? `<button class="icon ${e.group && e.group === wo.entries[i + 1].group ? 'on' : ''}" data-act="toggleSuperset" data-i="${i}" aria-label="다음 종목과 슈퍼세트">⛓</button>` : ''}
       <button class="icon" data-act="moveEntry" data-i="${i}" data-d="-1" aria-label="위로">↑</button>
       <button class="icon" data-act="rmEntry" data-i="${i}" aria-label="종목 빼기">✕</button></span></div>
     <p class="muted small">${e.target ? `목표 ${fmtTarget(ex, e.target)} · <b>${done}/${e.target.sets}</b>` : ''}${prev ? `${e.target ? ' · ' : ''}지난번 ${prev.map((x) => `${x.type === 'w' ? 'W' : ''}${fmtSet(ex, x, true)}`).join(', ')}` : ''}</p>
     ${ex.note ? `<p class="note">📝 ${esc(ex.note)}</p>` : ''}
+    ${guide ? `<details class="guide"><summary>자세 팁</summary><ul>${guide.map((g) => `<li>${esc(g)}</li>`).join('')}</ul><a href="${videoLink(ex.name)}" target="_blank" rel="noopener">▶ 영상으로 보기</a></details>` : ''}
     ${e.sets.length ? `<ol class="sets">${e.sets.map((x, j) => `<li><span>${x.type !== 'n' ? `<b class="tag t-${x.type}">${SET_TYPES[x.type]}</b> ` : ''}${fmtSet(ex, x)}${x.rpe ? ` <span class="muted">@${x.rpe}</span>` : ''}${x.pr ? ' 🏆' : ''}</span>
       <button class="icon" data-act="rmSet" data-i="${i}" data-j="${j}" aria-label="세트 삭제">✕</button></li>`).join('')}</ol>` : ''}
     ${prog ? `<div class="tip">💡 ${esc(prog.reason)}${prog.w ? ` → <button class="link" data-act="useProg" ${k} data-k="w" data-v="${prog.w}">${prog.w}kg로</button>` : ''}${prog.r && ex.kind !== 'w' ? ` → <button class="link" data-act="useProg" ${k} data-k="r" data-v="${prog.r}">${prog.r}${ex.kind === 't' ? '초' : '회'}로</button>` : ''}${prog.r && ex.kind === 'w' ? ` → <button class="link" data-act="useProg" ${k} data-k="r" data-v="${prog.r}">${prog.r}회로</button>` : ''}${prog.harder ? `<br>또는 다음 단계 <button class="link" data-act="swapHarder" data-i="${i}">${esc(prog.harder)}</button>` : ''}</div>` : ''}
+    ${wu.length && wuDone < wu.length ? `<div class="tip">🔥 워밍업 ${wu.map((x) => `${x.w}×${x.r}`).join(' → ')} <button class="link" data-act="fillWarmup" ${k} data-w="${wu[wuDone].w}" data-r="${wu[wuDone].r}">${wuDone + 1}세트 채우기</button></div>` : ''}
     <div class="input ${ex.kind}">
       ${ex.kind === 'w' ? stepper('w', '무게', unit(), 'w') : ''}
       ${stepper('r', ex.kind === 't' ? '시간' : '횟수', ex.kind === 't' ? '초' : '회', ex.kind)}
@@ -146,9 +171,17 @@ function entryCard(wo, e, i) {
 }
 
 function workoutView(wo) {
+  const n = wo.entries.length;
+  focus.i = Math.min(focus.i, Math.max(0, n - 1));
+  const cards = focus.on && n
+    ? `<div class="focusnav"><button data-act="focusGo" data-d="-1" ${focus.i === 0 ? 'disabled' : ''}>◀</button>
+        <span>${wo.entries.map((e, i) => `<i class="${i === focus.i ? 'cur' : ''} ${e.target && e.sets.filter((x) => x.type !== 'w').length >= e.target.sets ? 'ok' : ''}"></i>`).join('')}</span>
+        <button data-act="focusGo" data-d="1" ${focus.i >= n - 1 ? 'disabled' : ''}>▶</button></div>${entryCard(wo, wo.entries[focus.i], focus.i)}`
+    : wo.entries.map((e, i) => entryCard(wo, e, i)).join('');
   return `<div class="row"><div><p class="eyebrow">${fmtDate(wo.date)}</p><h1 class="hello">운동 중</h1></div><span class="pill" id="elapsed"></span></div>
+    <div class="row2 modebar"><button class="chip ${focus.on ? '' : 'on'}" data-act="setFocus" data-v="0">전체 보기</button><button class="chip ${focus.on ? 'on' : ''}" data-act="setFocus" data-v="1">한 종목씩</button></div>
     ${setupGuide(wo)}
-    ${wo.entries.map((e, i) => entryCard(wo, e, i)).join('')}
+    ${cards}
     <button class="big ghost" data-act="addEntry">+ 종목 추가</button>
     <textarea data-change="woNote" placeholder="메모 (컨디션, 특이사항)">${esc(wo.note)}</textarea>
     <button class="big primary" data-act="finish">운동 끝내기</button>
@@ -229,12 +262,31 @@ function logSet(i, override = {}) {
   delete draft[e.exerciseId];
   const secs = ex?.rest || store.state.settings.rest;
   const allDone = e.target && e.sets.filter((x) => x.type !== 'w').length >= e.target.sets;
-  if (secs > 0) startTimer(secs, 'rest', allDone ? '다음 종목까지' : '휴식', null);
+  const workN = (x) => x.sets.filter((y) => y.type !== 'w').length;
+  // 슈퍼세트: 묶음 안에 아직 덜 한 종목이 있으면 쉬지 않고 바로 다음 종목
+  let nextI = -1;
+  if (e.group && set.type !== 'w') {
+    const members = wo.entries.map((x, j) => [x, j]).filter(([x]) => x.group === e.group);
+    const behind = members.find(([x, j]) => j > i && workN(x) < workN(e)) ?? members.find(([x]) => workN(x) < workN(e));
+    if (behind) nextI = behind[1];
+  }
+  if (nextI >= 0) {
+    toast(`→ 바로 ${exName(wo.entries[nextI].exerciseId)}`);
+    if (focus.on) focus.i = nextI;
+  } else {
+    if (secs > 0) startTimer(secs, 'rest', allDone ? '다음 종목까지' : '휴식', null);
+    if (focus.on && allDone) {
+      const nxt = wo.entries.findIndex((x, j) => j > i && !(x.target && workN(x) >= x.target.sets));
+      if (nxt >= 0) focus.i = nxt;
+    }
+  }
   commit();
+  if (nextI >= 0 && !focus.on) document.getElementById(`entry-${nextI}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 export const workoutActions = {
   startEmpty() { startWorkout(null); },
+  goInterval() { go('#interval'); },
   startRoutine({ id }) { startWorkout(store.state.routines.find((r) => r.id === id)); },
   startRec({ ids }) { startWorkout(null, ids.split(',').filter(Boolean)); },
   closeSummary() { summaryId = null; render(); },
@@ -267,6 +319,21 @@ export const workoutActions = {
     commit();
   },
   addSet({ i }) { logSet(Number(i)); },
+  fillWarmup({ ex, w, r }) { Object.assign(draft[ex], { w: Number(w), r: Number(r), type: 'w' }); render(); },
+  toggleSuperset({ i }) {
+    const es = active().entries, a = es[Number(i)], b = es[Number(i) + 1];
+    if (a.group && a.group === b.group) {
+      b.group = null;
+      if (!es.some((x) => x !== a && x.group === a.group)) a.group = null;
+    } else {
+      const g = a.group || uid();
+      a.group = g; b.group = g;
+      toast('슈퍼세트로 묶음: 번갈아 하고 휴식은 묶음 끝나고');
+    }
+    commit();
+  },
+  setFocus({ v }) { focus.on = v === '1'; render(); window.scrollTo(0, 0); },
+  focusGo({ d }) { focus.i += Number(d); render(); window.scrollTo(0, 0); },
   runTimed({ i }) {
     const e = active().entries[i];
     const secs = Number(draft[e.exerciseId].r);
