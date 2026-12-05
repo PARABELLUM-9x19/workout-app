@@ -12,10 +12,10 @@ export function setupForm(title, intro) {
   return `<form class="card" data-submit="genRoutines"><h3>${title}</h3>${intro ? `<p class="muted small">${intro}</p>` : ''}
     <p class="label">가지고 있는 장비 <span class="muted">(맨몸은 기본)</span></p>
     <div class="chips wrap">${EQUIPMENT.map((e) => `<label class="chipbox"><input type="checkbox" name="eq" value="${e}" ${st.equipment.includes(e) ? 'checked' : ''}><span>${e === '덤벨' ? '조절 덤벨' : e}</span></label>`).join('')}</div>
-    <p class="label">목표</p>${radio('goal', Object.entries(GOALS).map(([k, v]) => [k, v]), st.goal)}
+    <p class="label">목표 <span class="muted">(벌크업 = 근육 크게, 스트렝스 = 중량 올리기, 커팅 = 지방 빼기)</span></p>${radio('goal', Object.entries(GOALS).map(([k, v]) => [k, v]), st.goal)}
     <p class="label">주 몇 회</p>${radio('days', [2, 3, 4, 5, 6].map((d) => [d, `${d}회`]), st.days)}
     <p class="label">한 번에</p>${radio('minutes', [20, 30, 45, 60].map((m) => [m, `${m}분`]), st.minutes)}
-    <button class="primary big">루틴 추천받기</button></form>
+    <button class="primary big">루틴 뽑기 🔥</button></form>
     ${preview ? previewCard() : ''}`;
 }
 
@@ -38,7 +38,7 @@ export const setupActions = {
   dropPreview() { preview = null; commit(); },
   savePreview() {
     const s = store.state;
-    const tag = s.settings.goal;
+    const tag = GOALS[s.settings.goal]?.replace(/ \S+$/, '') ?? s.settings.goal;
     for (const r of preview.routines) s.routines.push({ id: uid(), name: `${r.name} · ${tag}`, items: r.items });
     s.settings.onboarded = true;
     toast(`루틴 ${preview.routines.length}개 저장됨`);

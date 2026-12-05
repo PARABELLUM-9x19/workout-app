@@ -52,7 +52,7 @@ export function startWorkout(routine, exerciseIds = []) {
 function home() {
   const s = store.state;
   if (!s.settings.onboarded && !s.workouts.length) {
-    return `<h1 class="hello">반가워 👋</h1><p class="muted">가진 장비랑 목표만 알려주면 루틴 짜줄게.</p>
+    return `<h1 class="hello">몸 만들 준비 됐지? 💪</h1><p class="muted">장비랑 목표만 찍어. 루틴은 바로 뽑아줄게.</p>
       ${setupForm('시작하기')}<button class="big ghost" data-act="skipSetup">건너뛰고 직접 할게</button>`;
   }
   const sum = summaryId && s.workouts.find((w) => w.id === summaryId);
@@ -61,14 +61,14 @@ function home() {
   const streak = weekStreak(s);
   const recCard = rec.routine
     ? `<p class="big-title">${esc(rec.routine.name)}</p><p class="muted small">${esc(rec.reason)}</p>
-       <button class="big primary" data-act="startRoutine" data-id="${rec.routine.id}">시작하기</button>`
+       <button class="big primary" data-act="startRoutine" data-id="${rec.routine.id}">운동 시작</button>`
     : rec.exerciseIds.length
       ? `<p class="big-title">${rec.parts.join(' + ')}</p><p class="muted small">${rec.exerciseIds.map(exName).map(esc).join(', ')}</p><p class="muted small">${esc(rec.reason)}</p>
        <button class="big primary" data-act="startRec" data-ids="${rec.exerciseIds.join(',')}">이걸로 시작</button>`
       : '<p class="muted">루틴 탭에서 루틴을 만들면 추천해줄게.</p>';
-  return `<p class="eyebrow">${fmtDate(new Date().toISOString())}</p><h1 class="hello">오늘도 해보자</h1>
+  return `<p class="eyebrow">${fmtDate(new Date().toISOString())}</p><h1 class="hello">오늘도 조지자 🔥</h1>
     ${sum ? summaryCard(sum) : ''}
-    <section class="card glow"><p class="eyebrow">오늘의 추천</p>${recCard}</section>
+    <section class="card glow"><p class="eyebrow">오늘 할 운동</p>${recCard}</section>
     <section class="card">
       <div class="stats3"><div><b>${week.count}</b><span>이번 주 운동</span></div><div><b>${week.sets}</b><span>세트</span></div><div><b>${streak}</b><span>주 연속 🔥</span></div></div>
       <details><summary class="muted small">부위별 회복도 보기</summary>
