@@ -254,3 +254,24 @@ test('weightTrend: 4주 체중 기울기와 목표 속도', async () => {
   assert.equal(weightTrend(mk(0.25).slice(0, 2), '근비대', now), null);
   assert.match(trendText(weightTrend(mk(0), '근비대', now), '근비대'), /더 먹어/);
 });
+
+test('정체 감지와 디로드 제안', async () => {
+  const { plateaus, deloadAdvice } = await import('../js/stats.js');
+  const now = new Date('2026-12-05T12:00:00');
+  const day = (n) => new Date(now - n * 864e5).toISOString();
+  const wo = (n, w) => ({ id: `w${n}`, finished: true, date: day(n), entries: [{ exerciseId: 'a', sets: [{ w, r: 10, type: 'n' }] }, { exerciseId: 'b', sets: [{ w, r: 10, type: 'n' }] }] });
+  const ex = [{ id: 'a', name: 'A', kind: 'w' }, { id: 'b', name: 'B', kind: 'w' }];
+  // 6주 동안 매일, 처음 며칠은 오르다가 이후 제자리
+  const workouts = Array.from({ length: 42 }, (_, i) => wo(41 - i, Math.min(20, 10 + i * 2)));
+  const state = { exercises: ex, workouts, settings: {} };
+  assert.deepEqual(plateaus(state, now).map((x) => x.ex.id), ['a', 'b']);
+  const d = deloadAdvice(state, now);
+  assert.equal(d.weeks, 5); assert.equal(d.stuck.length, 2);
+  // 오르는 중이면 정체 아님
+  const rising = { ...state, workouts: Array.from({ length: 10 }, (_, i) => wo(9 - i, 10 + i)) };
+  assert.equal(plateaus(rising, now).length, 0);
+  // 미루기·진행 중
+  assert.equal(deloadAdvice({ ...state, settings: { deloadSnooze: day(-3) } }, now), null);
+  assert.equal(deloadAdvice({ ...state, settings: { deloadUntil: day(-3) } }, now).active, true);
+  assert.equal(deloadAdvice({ ...state, settings: { deloadAt: day(10) } }, now), null);
+});
