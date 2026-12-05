@@ -328,3 +328,20 @@ test('냉장고 재고: 더하기·빼기·단위·메모 반영·되돌리기·
   assert.equal(st.pantry.find((x) => x.name === '계란'), undefined);
   assert.deepEqual(short, ['계란', '양파']);
 });
+
+test('주간 리포트', async () => {
+  const { weeklyReport } = await import('../js/report.js');
+  const now = new Date('2026-12-05T20:00:00'); // 토요일
+  const ex = [{ id: 'b', pattern: 'push_h', part: '가슴' }];
+  const wo = (d, n, pr) => ({ finished: true, date: d, entries: [{ exerciseId: 'b', sets: Array.from({ length: n }, (_, i) => ({ w: 10, r: 10, type: 'n', pr: pr && i === 0 })) }] });
+  const state = { exercises: ex, settings: { goal: '근비대' },
+    workouts: [wo('2026-12-01T10:00:00', 3, true), wo('2026-12-02T10:00:00', 3), wo('2026-11-25T10:00:00', 4)],
+    body: [{ date: '2026-12-01', weight: 63.4 }, { date: '2026-11-26', weight: 63 }],
+    meals: [{ date: '2026-12-01', p: 130, kcal: 1, qty: 1 }, { date: '2026-12-02', p: 80, kcal: 1, qty: 1 }] };
+  const r = weeklyReport(state, 0, now);
+  assert.equal(r.elapsed, 6); assert.equal(r.days, 2); assert.equal(r.sets, 6); assert.equal(r.prevSets, 4); assert.equal(r.prs, 1);
+  assert.equal(r.weightDelta, 0.4);
+  assert.deepEqual(r.protein, { logged: 2, avg: 105, hit: 1, target: 127 });
+  assert.ok(r.lacking.includes('등'));
+  assert.equal(weeklyReport(state, 1, now).sets, 4);
+});

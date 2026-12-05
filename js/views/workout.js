@@ -9,6 +9,7 @@ import { openPicker } from './picker.js';
 import { GUIDES, videoLink } from '../guides.js';
 import { setupForm } from './setup.js';
 import { quickPlan } from '../generator.js';
+import { reportUi } from './stats.js';
 import { routineLoad } from '../stats.js';
 
 const draft = {}; // 종목별 입력 중인 값
@@ -109,6 +110,7 @@ function home() {
   return `<p class="eyebrow">${fmtDate(new Date().toISOString())}</p><div class="row"><h1 class="hello">${today ? '오늘 완료' : '오늘도 조지자'}</h1>${days ? `<span class="pill streak">${days}일 연속</span>` : ''}</div>
     ${sum ? summaryCard(sum) : ''}
     ${deloadCard}
+    ${new Date().getDay() === 1 && s.workouts.some((w) => w.finished && Date.now() - new Date(w.date) < 8 * 864e5) ? '<section class="card"><div class="row"><div><b>지난주 리포트 나왔어</b><p class="muted small">운동한 날, 세트, 신기록, 체중, 단백질</p></div><button class="chip" data-act="goReport">보기</button></div></section>' : ''}
     ${mini}
     <section class="card glow"><p class="eyebrow">오늘 할 운동</p>${recCard}</section>
     <section class="card">
@@ -394,6 +396,7 @@ function swapEntry(i, id) {
 export const workoutActions = {
   startEmpty() { startWorkout(null); },
   goInterval() { go('#interval'); },
+  goReport() { reportUi.offset = 1; go('#stats'); },
   startRoutine({ id }) { startWorkout(store.state.routines.find((r) => r.id === id)); },
   startMini() {
     // 맨몸 5분: 스쿼트·푸시업·플랭크 2바퀴. 끝내면 그날 출석으로 쳐서 연속 일수 유지

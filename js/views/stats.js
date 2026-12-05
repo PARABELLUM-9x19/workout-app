@@ -3,8 +3,10 @@ import { PARTS, WEEKLY_SET_TARGET, MUSCLES, volumeZone } from '../config.js';
 import { store, render, esc, unit, fmtDate, lineChart, bar, exById, fmtSet } from '../store.js';
 import { exerciseHistory, weeklySummary, partSets, muscleSets, workoutVolume, prBoard, monthSummary } from '../stats.js';
 import { bodyCard, bodyActions } from './bodycard.js';
+import { weeklyReport } from '../report.js';
 
 let statsEx = null;
+export const reportUi = { offset: 0 };
 
 export function statsView() {
   const s = store.state;
@@ -24,6 +26,7 @@ export function statsView() {
   const prs = prBoard(s);
   const prLabel = (x) => (x.ex.kind === 'w' ? `${fmtSet(x.ex, x.top, true)} (1RM ${x.best})` : fmtSet(x.ex, x.top, true));
   return `<h1 class="hello">통계</h1>
+    ${reportCard(s)}
     ${done.length ? `<section class="card"><h3>${m0.month}월 리포트</h3><p class="muted small">${m1.month}월 전체와 비교</p>
       <div class="row"><span>운동한 날</span><span><b>${m0.days}일</b> ${delta(m0.days, m1.days)}</span></div>
       <div class="row"><span>세트</span><span><b>${m0.sets}</b> ${delta(m0.sets, m1.sets)}</span></div>
@@ -45,7 +48,25 @@ export function statsView() {
     ${bodyCard(s)}`;
 }
 
+function reportCard(s) {
+  const r = weeklyReport(s, reportUi.offset);
+  const md = (d) => `${d.getMonth() + 1}/${d.getDate()}`;
+  const d = r.sets - r.prevSets;
+  const tile = (label, val, sub) => `<div class="tile"><span class="small muted">${label}</span><b>${val}</b><span class="small muted">${sub}</span></div>`;
+  return `<section class="card"><div class="row"><h3>주간 리포트 <span class="small muted">${md(r.start)}~</span></h3>
+      <div class="seg-s">${[[0, '이번 주'], [1, '지난주']].map(([o, l]) => `<button class="${reportUi.offset === o ? 'on' : ''}" data-act="reportWeek" data-o="${o}">${l}</button>`).join('')}</div></div>
+    <div class="tiles">
+      ${tile('운동한 날', `${r.days}<small>/${r.elapsed}일</small>`, r.days >= r.elapsed ? '하루도 안 빠짐' : `${r.elapsed - r.days}일 빠짐`)}
+      ${tile('세트', r.sets, r.prevSets ? `지난주보다 ${d >= 0 ? '▲' : '▼'} ${Math.abs(d)}` : '지난주 기록 없음')}
+      ${tile('신기록', r.prs, r.prs ? '갱신' : '이번엔 없음')}
+      ${tile('체중', r.weight != null ? `${r.weight}<small>kg</small>` : '–', r.weightDelta != null ? `지난주 평균보다 ${r.weightDelta > 0 ? '+' : ''}${r.weightDelta}kg` : '평균 비교 기록 부족')}
+    </div>
+    ${r.protein ? `<p class="small" style="margin-top:12px">단백질 ${r.protein.target ? `목표(${r.protein.target}g) 채운 날 <b>${r.protein.hit}/${r.protein.logged}일</b> · ` : ''}평균 ${r.protein.avg}g <span class="muted">(식단 적은 날 기준)</span></p>` : '<p class="small muted" style="margin-top:12px">식단을 적으면 단백질 목표 달성도 같이 보여줘.</p>'}
+    ${r.lacking.length ? `<p class="small warn">덜 한 근육: ${r.lacking.join(', ')}</p>` : r.sets ? '<p class="small muted">근육별 세트 고르게 채우는 중</p>' : ''}</section>`;
+}
+
 export const statsActions = {
+  reportWeek({ o }) { reportUi.offset = Number(o); render(); },
   ...bodyActions,
   statsEx(_, el) { statsEx = el.value; render(); },
 };
