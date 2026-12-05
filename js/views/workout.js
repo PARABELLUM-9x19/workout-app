@@ -12,27 +12,42 @@ import { setupForm } from './setup.js';
 const draft = {}; // 종목별 입력 중인 값
 const timer = { end: 0, total: 0, mode: 'rest', label: '', onDone: null };
 let summaryId = null;
-const focus = { on: false, i: 0 }; // 포커스 모드: 한 종목씩
+const focus = { on: true, i: 0 }; // 포커스 모드: 한 종목씩
 let wakeLock = null;
 
 const RPES = ['', 6, 7, 7.5, 8, 8.5, 9, 9.5, 10];
-const sameSet = (a, b) => a && b && a.w === b.w && a.r === b.r && (a.type ?? 'n') === (b.type ?? 'n');
 const usesDb = (ex) => ex?.kind === 'w' && ex.needs?.includes('덤벨');
 const dbOpts = () => dumbbellOptions(store.state.settings.db);
 
-// 입력 기본값: 지난번과 똑같이 가는 중이면 지난번 다음 세트, 아니면 이번 세션 마지막 세트, 처음이면 목표 횟수
+// 이번 종목 계획 무게·횟수: 지난 기록 기반 추천(점진적 과부하), 기록이 없으면 시작값
+function plannedSet(woId, entry) {
+  const ex = exById(entry.exerciseId);
+  const prev = (lastSets(store.state, entry.exerciseId, woId) ?? []).filter((x) => x.type !== 'w');
+  const fallback = { w: ex?.kind === 'w' ? START_WEIGHT[ex.pattern] ?? DEFAULT_SET.w : 0, r: entry.target?.reps ?? (ex?.kind === 't' ? 30 : DEFAULT_SET.r) };
+  const prog = prev.length ? progression(store.state, ex, entry.target?.reps, store.state.settings) : null;
+  const base = (prog ? { w: prog.w ?? prev[0].w, r: prog.r ?? prev[0].r } : prev[0]) || fallback;
+  return { w: usesDb(ex) ? nearest(dbOpts(), base.w).w : base.w, r: base.r };
+}
+
+// 덤벨 원판 갈아끼우기 최소화: 큰 근육 종목 → 작은 근육 종목 순서는 지키고, 각 묶음 안에서 무게 내림차순(원판을 빼기만 하게)
+const SMALL = new Set(['side', 'rear', 'bi', 'tri', 'calf', 'core', 'cardio']);
+export function orderForPlates(woId, entries) {
+  const key = (e) => {
+    const ex = exById(e.exerciseId);
+    const db = usesDb(ex);
+    return [SMALL.has(ex?.pattern) ? 1 : 0, db ? 0 : 1, db ? -plannedSet(woId, e).w : 0];
+  };
+  return entries.map((e, i) => ({ e, i, k: key(e) }))
+    .sort((a, b) => a.k[0] - b.k[0] || a.k[1] - b.k[1] || a.k[2] - b.k[2] || a.i - b.i).map((x) => x.e);
+}
+
+// 입력 기본값: 이번 세션에 한 본세트가 있으면 그 값, 처음이면 계획 무게
 function draftFor(wo, entry) {
   const key = entry.exerciseId;
   if (!draft[key]) {
-    const ex = exById(key);
-    const prev = lastSets(store.state, key, wo.id) ?? [];
-    const n = entry.sets.length;
-    const following = entry.sets.every((s, i) => sameSet(s, prev[i]));
-    const fallback = { w: ex?.kind === 'w' ? START_WEIGHT[ex.pattern] ?? DEFAULT_SET.w : 0, r: entry.target?.reps ?? (ex?.kind === 't' ? 30 : DEFAULT_SET.r) };
-    const base = (following && prev[n]) || entry.sets.at(-1) || prev.at(-1) || fallback;
-    let w = base.w;
-    if (usesDb(ex)) w = nearest(dbOpts(), w).w;
-    draft[key] = { w, r: base.r, type: (following && prev[n]?.type) || 'n', rpe: '' };
+    const last = entry.sets.filter((x) => x.type !== 'w').at(-1);
+    const base = last || plannedSet(wo.id, entry);
+    draft[key] = { w: base.w, r: base.r, type: 'n', rpe: '' };
   }
   return draft[key];
 }
@@ -42,8 +57,10 @@ export function startWorkout(routine, exerciseIds = []) {
   const entries = routine
     ? routine.items.map((i) => ({ exerciseId: i.exerciseId, target: { sets: i.sets, reps: i.reps }, sets: [] }))
     : exerciseIds.map((exerciseId) => ({ exerciseId, sets: [] }));
-  s.workouts.push({ id: uid(), date: new Date().toISOString(), routineId: routine?.id ?? null, finished: false, note: '', entries });
+  const id = uid();
+  s.workouts.push({ id, date: new Date().toISOString(), routineId: routine?.id ?? null, finished: false, note: '', entries: orderForPlates(id, entries) });
   summaryId = null;
+  focus.i = 0;
   go('#today');
   commit();
 }
@@ -159,7 +176,7 @@ function entryCard(wo, e, i) {
     ${e.sets.length ? `<ol class="sets">${e.sets.map((x, j) => `<li><span>${x.type !== 'n' ? `<b class="tag t-${x.type}">${SET_TYPES[x.type]}</b> ` : ''}${fmtSet(ex, x)}${x.rpe ? ` <span class="muted">@${x.rpe}</span>` : ''}${x.pr ? ' 🏆' : ''}</span>
       <button class="icon" data-act="rmSet" data-i="${i}" data-j="${j}" aria-label="세트 삭제">✕</button></li>`).join('')}</ol>` : ''}
     ${prog ? `<div class="tip">💡 ${esc(prog.reason)}${prog.w ? ` → <button class="link" data-act="useProg" ${k} data-k="w" data-v="${prog.w}">${prog.w}kg로</button>` : ''}${prog.r && ex.kind !== 'w' ? ` → <button class="link" data-act="useProg" ${k} data-k="r" data-v="${prog.r}">${prog.r}${ex.kind === 't' ? '초' : '회'}로</button>` : ''}${prog.r && ex.kind === 'w' ? ` → <button class="link" data-act="useProg" ${k} data-k="r" data-v="${prog.r}">${prog.r}회로</button>` : ''}${prog.harder ? `<br>또는 다음 단계 <button class="link" data-act="swapHarder" data-i="${i}">${esc(prog.harder)}</button>` : ''}</div>` : ''}
-    ${wu.length && wuDone < wu.length ? `<div class="tip">🔥 워밍업 ${wu.map((x) => `${x.w}×${x.r}`).join(' → ')} <button class="link" data-act="fillWarmup" ${k} data-w="${wu[wuDone].w}" data-r="${wu[wuDone].r}">${wuDone + 1}세트 채우기</button></div>` : ''}
+    ${wu.length && wuDone < wu.length ? `<div class="tip">🔥 워밍업 <span class="muted small">(본 세트 전에 가볍게 몸 푸는 세트, 목표 세트 수엔 안 들어가)</span><br>${wu.map((x) => `${x.w}×${x.r}`).join(' → ')} <button class="link" data-act="fillWarmup" ${k} data-w="${wu[wuDone].w}" data-r="${wu[wuDone].r}">${wuDone + 1}세트 채우기</button></div>` : ''}
     <div class="input ${ex.kind}">
       ${ex.kind === 'w' ? stepper('w', '무게', unit(), 'w') : ''}
       ${stepper('r', ex.kind === 't' ? '시간' : '횟수', ex.kind === 't' ? '초' : '회', ex.kind)}
