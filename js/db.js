@@ -11,7 +11,7 @@ export const makeExercise = ([name, part, needs, kind, pattern, harder]) => ({
 
 export function emptyState() {
   return {
-    version: 3,
+    version: 4,
     exercises: DEFAULT_EXERCISES.map(makeExercise),
     routines: [], // { id, name, items: [{ exerciseId, sets, reps }] }  (시간형은 reps가 초)
     workouts: [], // { id, date, end, routineId, finished, note, entries: [{ exerciseId, target, sets: [{ w, r, type, rpe, pr }] }] }
@@ -45,6 +45,12 @@ export function migrate(s) {
     const bench = s.exercises.find((x) => x.name === '덤벨 벤치프레스' && !x.custom);
     if (bench) bench.needs = ['덤벨', '벤치'];
     s.version = 3;
+  }
+  if (s.version === 3) {
+    // 사용자 확인: 0.5kg 원판 없음, 잠금 장치는 항상 끼움
+    const db = s.settings?.db;
+    if (db) { db.plates = db.plates.filter((p) => p.w !== 0.5); db.lock ??= 2.5; }
+    s.version = 4;
   }
   s.settings = { ...DEFAULT_SETTINGS, ...s.settings };
   return s;

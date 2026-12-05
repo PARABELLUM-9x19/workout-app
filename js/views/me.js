@@ -39,7 +39,9 @@ export function meView() {
     <section class="card"><h3>내 덤벨</h3>
       <label>구성 <select data-change="dbPreset">${Object.keys(DB_PRESETS).map((k) => `<option ${k === preset ? 'selected' : ''}>${k}</option>`).join('')}${preset ? '' : '<option selected>직접 입력</option>'}</select></label>
       <label class="check"><input type="checkbox" data-change="dbHalf" ${half?.n ? 'checked' : ''}> 0.5kg 원판 있음 (한쪽 1장씩)</label>
-      <label>손잡이 무게 kg <input type="number" inputmode="decimal" step="0.5" data-change="dbHandle" value="${db.handle}"></label>
+      <div class="row2"><label>손잡이 kg <input type="number" inputmode="decimal" step="0.1" data-change="dbHandle" value="${db.handle}"></label>
+        <label>잠금 장치 kg <input type="number" inputmode="decimal" step="0.1" data-change="dbLock" value="${db.lock ?? 0}"></label></div>
+      <p class="muted small">덤벨 1개 기준, 두 개 똑같이 맞춰. 잠금 2.5kg는 추정값이라 저울로 재보면 정확해져 (잠금 2개 합).</p>
       <p class="muted small">덤벨 1개 ${opts[0].w}~${opts.at(-1).w}kg, ${opts.length}단계 · 원판 ${db.plates.map((p) => `${p.w}kg ${p.n}장`).join(', ')} (덤벨 1개 기준)</p>
     </section>
     ${'<button class="big ghost" data-act="goRoutines">장비·목표 바꾸고 루틴 다시 추천받기</button>'}
@@ -134,6 +136,7 @@ export const meActions = {
     if (el.checked) db.plates.push({ w: 0.5, n: 2 });
     commit();
   },
+  dbLock(_, el) { store.state.settings.db.lock = Math.max(0, Number(el.value) || 0); commit(); },
   dbHandle(_, el) { store.state.settings.db.handle = Math.max(0, Number(el.value) || 0); commit(); },
   addBody(_, f) {
     const num = (k) => (f.get(k) ? Number(f.get(k)) : undefined);
