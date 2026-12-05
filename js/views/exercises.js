@@ -31,7 +31,7 @@ export function exerciseView(id) {
     ${best.any ? `<section class="card"><div class="stats3">${x.kind === 'w'
       ? `<div><b>${best.w}</b><span>최고 무게</span></div><div><b>${Math.round(best.e1rm * 10) / 10}</b><span>추정 1RM</span></div>`
       : `<div><b>${best.r}</b><span>${x.kind === 't' ? '최고 초' : '최고 횟수'}</span></div>`}<div><b>${hist.length}</b><span>세션</span></div></div></section>` : ''}
-    <section class="card"><h3>${metric(x)} 추이</h3>${lineChart(hist.map((h) => h.best), metric(x))}
+    <section class="card"><h3>${metric(x)} 추이</h3>${lineChart(hist.map((h) => ({ t: h.date, v: h.best })), x.kind === 'w' ? unit() : x.kind === 't' ? '초' : '회')}
       <table>${hist.slice(-8).reverse().map((h) => `<tr><td>${fmtDate(h.date)}</td><td>${fmtSet(x, h.top, true)}</td><td>${h.best}</td></tr>`).join('')}</table></section>
     <section class="card"><h3>메모</h3>
       <textarea data-change="exNote" data-id="${id}" placeholder="자세 팁, 주의할 점 등">${esc(x.note)}</textarea>

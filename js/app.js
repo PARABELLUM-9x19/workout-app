@@ -45,6 +45,24 @@ document.addEventListener('submit', (ev) => {
   run(ev.target.dataset.submit, ev.target, new FormData(ev.target));
   ev.target.reset?.();
 });
+// 그래프 누르거나 끌면 가장 가까운 날짜 값 표시
+function scrub(ev) {
+  const svg = ev.target.closest?.('svg.chart[data-pts]');
+  if (!svg) return;
+  const pts = JSON.parse(svg.dataset.pts);
+  const r = svg.getBoundingClientRect(), vb = svg.viewBox.baseVal;
+  const vx = ((ev.clientX - r.left) / r.width) * vb.width;
+  const p = pts.reduce((a, b) => (Math.abs(b[0] - vx) < Math.abs(a[0] - vx) ? b : a));
+  const g = svg.querySelector('.hover'); g.hidden = false;
+  g.querySelector('line').setAttribute('x1', p[0]); g.querySelector('line').setAttribute('x2', p[0]);
+  g.querySelector('circle').setAttribute('cx', p[0]); g.querySelector('circle').setAttribute('cy', p[1]);
+  const tip = svg.nextElementSibling; tip.hidden = false;
+  tip.textContent = `${p[2]} · ${p[3]}${svg.dataset.unit}`;
+  tip.style.left = `${Math.min(Math.max((p[0] / vb.width) * 100, 12), 88)}%`;
+}
+document.addEventListener('pointerdown', scrub);
+document.addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerType === 'mouse') scrub(ev); });
+
 window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
 render();
 
