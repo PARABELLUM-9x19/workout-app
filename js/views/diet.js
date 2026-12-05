@@ -2,7 +2,7 @@
 import { store, commit, render, esc, toast, go, today, fmtDate } from '../store.js';
 import { uid } from '../db.js';
 import { FOODS, foodFromRow } from '../foods.js';
-import { nutritionTargets, mealsOn, dayTotals, frequentFoods, changeStock, undoNote, cookRecipe } from '../nutrition.js';
+import { nutritionTargets, mealsOn, dayTotals, waterTarget, waterOn, workedOn, frequentFoods, changeStock, undoNote, cookRecipe } from '../nutrition.js';
 import { sendAiRequest, syncOn, sync } from '../sync.js';
 import { resize } from '../photos.js';
 import { extractUrls, newUrls, importRequests } from '../share.js';
@@ -37,6 +37,7 @@ export function dietView() {
       <button class="icon" data-act="dietDay" data-d="1" aria-label="다음날" ${d >= today() ? 'disabled' : ''}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button></div></div>
     <section class="card pace">${hero}
       <div class="macros">${macro('단백질', tot.p, tg?.p)}${macro('탄수화물', tot.c, tg?.c)}${macro('지방', tot.f, tg?.f)}</div></section>
+    ${waterCard(d)}
     ${SLOTS.map((slot) => { const ms = meals.filter((m) => m.slot === slot); const t = dayTotals(ms); return `<section class="card meal">
       <div class="row"><h3>${slot} ${ms.length ? `<span class="muted small">${t.kcal}kcal · 단백질 ${Math.round(t.p)}g</span>` : ''}</h3>
         <button class="chip" data-act="dietOpenAdd" data-slot="${slot}">+ 추가</button></div>
@@ -89,6 +90,19 @@ function talkCard() {
     <textarea name="text" placeholder="예: 닭가슴살 2kg 샀어 / 점심에 제육덮밥 먹음 / 계란 이제 5개 남음" required></textarea>
     <div class="row2"><button>보내기</button><button type="button" class="ghost" data-act="aiRecipe">재고로 레시피 추천</button></div>
     <p class="small muted">장보기·먹은 것·남은 양을 아무렇게나 적으면 재고랑 식단에 알아서 반영해.</p></form>`;
+}
+
+// ---------- 물 ----------
+function waterCard(d) {
+  const s = store.state;
+  const ml = waterOn(s, d), tg = waterTarget(s, d);
+  const cups = Math.min(8, Math.round((ml / tg) * 8));
+  return `<section class="card water"><div class="row"><span class="small muted">물</span><span class="small muted">목표 ${(tg / 1000).toFixed(1)}L${workedOn(s, d) ? ' · 운동한 날 +0.5L' : ''}</span></div>
+    <div class="row"><p class="hero">${ml.toLocaleString()}<small> / ${tg.toLocaleString()}ml</small></p>
+      <span class="drops" aria-label="${cups}/8">${Array.from({ length: 8 }, (_, i) => `<i class="${i < cups ? 'on' : ''}"></i>`).join('')}</span></div>
+    <div class="bar water-bar"><i style="width:${Math.min(100, (ml / tg) * 100)}%"></i></div>
+    <div class="water-btns">${[150, 250, 500].map((v) => `<button class="tint" data-act="water" data-ml="${v}">+${v}</button>`).join('')}<button class="icon" data-act="waterUndo" aria-label="마지막 기록 취소" ${ml ? '' : 'disabled'}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button></div>
+  </section>`;
 }
 
 // ---------- 레시피 ----------
@@ -242,6 +256,12 @@ export const dietActions = {
     const m = store.state.meals.find((x) => x.id === id);
     m.qty = Math.max(0.5, Math.round((m.qty + Number(d)) * 10) / 10);
     commit();
+  },
+  water({ ml }) { (store.state.water ??= []).push({ id: uid(), date: day(), ml: Number(ml), at: new Date().toISOString() }); commit(); },
+  waterUndo() {
+    const w = store.state.water ?? [];
+    const i = w.findLastIndex((x) => x.date === day());
+    if (i >= 0) { w.splice(i, 1); commit(); }
   },
   dietRm({ id }) { store.state.meals = store.state.meals.filter((x) => x.id !== id); commit(); },
   async dietPhoto(_, el) {

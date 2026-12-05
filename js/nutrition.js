@@ -21,6 +21,16 @@ export function nutritionTargets(state, now = new Date()) {
   return { kcal, p, c, f, why };
 }
 
+// 물: 체중 × 33ml (없으면 2L), 운동한 날 +500ml. 50ml 단위
+const ymdOf = (d) => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+export const workedOn = (state, day) => state.workouts.some((x) => x.finished && ymdOf(x.date) === day);
+export function waterTarget(state, day) {
+  const w = state.body.filter((b) => b.weight).sort((a, b) => a.date.localeCompare(b.date)).at(-1)?.weight;
+  const worked = workedOn(state, day);
+  return Math.round(((w ? w * 33 : 2000) + (worked ? 500 : 0)) / 50) * 50;
+}
+export const waterOn = (state, day) => (state.water ?? []).filter((x) => x.date === day).reduce((n, x) => n + x.ml, 0);
+
 export const mealsOn = (state, day) => (state.meals ?? []).filter((m) => m.date === day);
 
 export function dayTotals(meals) {
