@@ -224,6 +224,7 @@ function tick() {
     if (done) done(); else toast('휴식 끝! 다음 세트 ㄱㄱ');
   }
   box.hidden = !timer.end;
+  document.body.classList.toggle('timer-on', !!timer.end);
   box.className = timer.mode;
   if (timer.end) {
     box.querySelector('span').textContent = timer.label;
