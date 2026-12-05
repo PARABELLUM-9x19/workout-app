@@ -159,3 +159,28 @@ export function generateRoutines(exercises, { equipment, goal, days, minutes, sp
   const reason = `${eq}로 할 수 있는 운동만 골랐어. ${full ? `매일 전신으로 하되 전신 ${split.days.map((d) => d[0].slice(-1)).join('→')} 순서로 종목을 바꿔 돌려,` : `주 ${days}회라 ${split.name},`} ${GOAL_NAME[goal] ?? goal} 목표라 ${goal === '근력' ? '무겁게 적은 횟수' : goal === '체력' ? '가볍게 많은 횟수' : '중간 무게로 10~12회'}. 근육을 12개로 쪼개서 ${goal === '근비대' ? '가슴·등 주 10~15세트, 하체 8~15, 어깨 옆쪽 8~15, 팔 6~12' : '큰 근육 주 6~12세트'}(보조로 쓰인 근육은 반 세트로 셈)에 맞춰 세트·종목을 채웠어.${goal === '근비대' ? ' 근육이 늘어난 자세에서 버티는 종목을 우선 골랐어.' : ''} 매 세트 2~3개 더 할 수 있을 때 멈춰. 세트 사이는 2~3분 쉬어야 질 높은 세트가 나와.`;
   return { routines, reason, avail: avail.length };
 }
+
+// 시간 없는 날 짧은 버전: 오늘 루틴에서 하체·밀기·당기기(20분이면 + 힌지·어깨) 큰 종목만 골라 2세트씩, 휴식 짧게.
+// 슈퍼세트로 안 묶음 (덤벨 원판을 라운드마다 갈아끼우지 않게, 순서는 무게순 정렬이 맡음)
+const QUICK = {
+  10: { rest: 60, slots: ['squat|lunge', 'push_h|push_v', 'pull_h|pull_v'] },
+  20: { rest: 75, slots: ['squat|lunge', 'push_h|push_v', 'pull_h|pull_v', 'hinge|glute', 'side|push_v|rear'] },
+};
+export const QUICK_SET_SECONDS = 40; // 세트 수행 시간 (예상 시간 계산용)
+
+export function quickPlan(items, exercises, minutes) {
+  const q = QUICK[minutes];
+  const byId = Object.fromEntries(exercises.map((e) => [e.id, e]));
+  const out = [];
+  for (const slot of q.slots) {
+    const pats = slot.split('|');
+    const it = items.find((i) => pats.includes(byId[i.exerciseId]?.pattern) && !out.includes(i));
+    if (it) out.push(it);
+  }
+  // 루틴에 그 동작이 없으면 루틴 앞쪽 종목으로 채움
+  const n = q.slots.length;
+  for (const it of items) if (out.length < n && !out.includes(it)) out.push(it);
+  const picked = items.filter((i) => out.includes(i)).map((i) => ({ ...i, sets: 2 }));
+  const sets = picked.length * 2;
+  return { items: picked, rest: q.rest, minutes: Math.round((sets * (QUICK_SET_SECONDS + q.rest)) / 60) };
+}

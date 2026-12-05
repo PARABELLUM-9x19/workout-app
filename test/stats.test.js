@@ -275,3 +275,18 @@ test('정체 감지와 디로드 제안', async () => {
   assert.equal(deloadAdvice({ ...state, settings: { deloadUntil: day(-3) } }, now).active, true);
   assert.equal(deloadAdvice({ ...state, settings: { deloadAt: day(10) } }, now), null);
 });
+
+test('quickPlan: 시간 없는 날 짧은 버전', async () => {
+  const { quickPlan } = await import('../js/generator.js');
+  const ex = [['s', 'squat'], ['b', 'push_h'], ['r', 'pull_h'], ['h', 'hinge'], ['l', 'side'], ['c', 'bi'], ['k', 'core']].map(([id, pattern]) => ({ id, pattern }));
+  const items = ['b', 'c', 's', 'r', 'k', 'h', 'l'].map((exerciseId) => ({ exerciseId, sets: 3, reps: 10 }));
+  const q10 = quickPlan(items, ex, 10);
+  assert.deepEqual(q10.items.map((i) => i.exerciseId), ['b', 's', 'r']); // 루틴 순서 유지, 하체·밀기·당기기
+  assert.ok(q10.items.every((i) => i.sets === 2 && i.reps === 10));
+  assert.ok(q10.minutes <= 10);
+  const q20 = quickPlan(items, ex, 20);
+  assert.deepEqual(q20.items.map((i) => i.exerciseId), ['b', 's', 'r', 'h', 'l']);
+  assert.ok(q20.minutes <= 20);
+  // 해당 동작이 없으면 루틴 앞 종목으로 채움
+  assert.equal(quickPlan(items.filter((i) => i.exerciseId !== 's'), ex, 10).items.length, 3);
+});
