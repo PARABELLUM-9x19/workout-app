@@ -175,7 +175,7 @@ test('progression: 실패 세트·RPE·연속 미달 반영', () => {
   assert.equal(progression(s, r, 10, s.settings).w, 11.5); // 2번 연속 미달 → 한 단계 낮춤
 });
 
-test('루틴 생성: 매일 전신은 A/B/C 3개, 날마다 종목이 바뀌고 주 4회 이상이면 세트 줄임', () => {
+test('루틴 생성: 매일 전신은 A/B/C 3개, 날마다 종목이 바뀌고 세트는 주간 볼륨으로 조절', () => {
   const s = emptyState();
   const eq = ['매트', '덤벨', '벤치', '복근롤러'];
   const g = generateRoutines(s.exercises, { equipment: eq, goal: '근비대', days: 6, minutes: 45 });
@@ -186,7 +186,7 @@ test('루틴 생성: 매일 전신은 A/B/C 3개, 날마다 종목이 바뀌고 
   for (const r of g.routines) {
     const parts = new Set(r.items.map((i) => s.exercises.find((x) => x.id === i.exerciseId).part));
     assert.ok(parts.has('하체') && parts.has('가슴') && parts.has('등'), '매일 전신');
-    assert.ok(r.items.every((i) => i.sets <= 2));
+    assert.ok(r.items.every((i) => i.sets <= 4)); // 세트 수는 주간 볼륨 상한으로 조절
   }
 });
 
