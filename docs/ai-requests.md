@@ -1,7 +1,7 @@
 # AI 요청 처리 (식단 사진·말로 적기·레시피)
 
 앱(득근)은 API 키 없이 AI 기능을 쓰려고, 비공개 데이터 레포(`PARABELLUM-9x19/workout-data`, main 브랜치)에 요청 파일을 올린다.
-예약된 Claude 세션(3시간마다, 아침 7시~밤 12시 KST)이 처리해서 결과 파일을 같은 레포에 올리고, 앱이 동기화 때 받아간다.
+예약된 Claude 세션(3시간마다, 06:50~21:50 KST)이 처리해서 결과 파일을 같은 레포에 올리고, 앱이 동기화 때 받아간다.
 
 ## 파일
 | 경로 | 누가 | 내용 |
@@ -15,11 +15,12 @@
 처리 못 한 요청은 그대로 남아서 다음 회차가 처리한다. 요청 파일은 지우지 않는다.
 
 ## 요청 (`requests/<id>.json`)
-공통: `id`, `type`(`photo` | `note` | `recipe`), `createdAt`(ISO)
+공통: `id`, `type`(`photo` | `note` | `recipe` | `import`), `createdAt`(ISO)
 
 - `photo`: `slot`(아침·점심·저녁·간식), `date`(YYYY-MM-DD). 같은 이름의 `.jpg`가 사진
 - `note`: `text`(사용자가 아무렇게나 쓴 문장: 장보기·먹은 것·남은 양), `date`, `pantry`(보낼 때의 재고 `[{name, qty, unit}]`)
 - `recipe`: `pantry`(재고), `goal`(근비대=벌크업 | 근력 | 체력=커팅), `left`(`{kcal, p}` 오늘 남은 칼로리·단백질, 없을 수 있음)
+- `import`: `urls`(링크 1~10개, 주로 인스타 게시물·릴스), `text`(공유할 때 같이 온 글, 없을 수 있음). 인스타 공유 메뉴·링크 붙여넣기·저장 목록 내보내기에서 옴. 앱이 이미 보낸 링크는 다시 안 보냄
 
 ## 결과 (`responses/<id>.json`)
 모두 `id`, `type`을 그대로 넣고, 숫자는 숫자로. kcal 정수, 단백질·탄수·지방(p·c·f) g 소수 1자리.
@@ -35,5 +36,12 @@
 - `recipe`:
   `{ "recipes": [{ "title", "minutes", "kcal", "p", "c", "f", "uses": [{ "name", "qty", "unit" }], "missing": [{ "name", "qty", "unit" }], "steps": ["..."] }] }`
   3개. 1인분 기준. 재고에 있는 재료 위주(`uses`는 재고 이름·단위 그대로), 없는 건 `missing`. 벌크업이면 단백질 많이, `left`에 맞춰서.
+
+- `import`:
+  `{ "recipes": [{ "title", "minutes", "kcal", "p", "c", "f", "uses": [{ "name", "qty", "unit" }], "missing": [], "steps": ["..."], "source": "<요청의 url 그대로>" }], "failed": [{ "url", "reason" }] }`
+  링크마다 게시물 캡션을 읽어서 레시피로 정리 (1인분 기준으로 환산, 영양은 추정). `uses`엔 재료 전부(이름·양·단위), `missing`은 빈 배열.
+  읽는 순서: WebFetch로 링크 → 안 되면 `https://www.instagram.com/p/<코드>/embed/captioned/` (릴스도 같은 코드) → 그래도 안 되면 요청의 `text`.
+  레시피가 아닌 게시물(운동 영상 등)이거나 캡션을 못 읽으면 `failed`에 짧은 이유(반말, 예: "캡션을 못 읽었어. 캡션 복사해서 링크랑 같이 붙여넣어줘", "레시피 게시물이 아니야").
+  모든 링크는 `recipes` 아니면 `failed` 중 하나에 꼭 들어가야 함. 앱은 결과를 받으면 레시피북에 바로 넣음(같은 source면 건너뜀).
 
 영양값은 식약처 식품영양성분 DB·일반 평균값 기준으로 추정. 사진은 정확하지 않으니 confidence를 솔직하게.

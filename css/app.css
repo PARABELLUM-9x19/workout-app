@@ -47,6 +47,8 @@ b { font-weight: 600; }
 /* 배치 */
 .row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.row-in { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; }
+.row-in > * { margin: 0; }
 .row3 { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 8px; }
 .row.small { padding: 6px 0; }
 .tools { display: flex; gap: 2px; white-space: nowrap; }

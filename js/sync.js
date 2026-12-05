@@ -6,6 +6,7 @@ import { toJSON, parseBackup } from './backup.js';
 import { mergeStates } from './merge.js';
 import { applyNote } from './nutrition.js';
 import { uid } from './db.js';
+import { addImported } from './share.js';
 import { allPhotos, putPhoto, delPhoto } from './photos.js';
 
 const TOKEN = 'workout-app/ghtoken';
@@ -124,7 +125,17 @@ export async function sendAiRequest(req, photo) {
   const { status, result, ...body } = req;
   await gh(`repos/${repo()}/contents/requests/${req.id}.json`, { method: 'PUT', body: JSON.stringify({ message: `요청 ${req.type} ${req.id}`, content: enc(JSON.stringify(body, null, 2)) }) });
 }
+// 연결 전·오프라인에 쌓인 요청(공유한 링크 등) 올리기. 다른 기기가 이미 올렸으면(422) 보낸 걸로
+async function sendQueued() {
+  let n = 0;
+  for (const r of (store.state.aiReqs ?? []).filter((x) => x.status === 'queued').slice(0, 20)) {
+    try { await sendAiRequest(r); } catch (e) { if (!/422/.test(e.message)) throw e; }
+    r.status = 'sent'; n++;
+  }
+  if (n) save(store.state);
+}
 async function syncAi() {
+  await sendQueued();
   const waiting = (store.state.aiReqs ?? []).filter((r) => r.status === 'sent');
   if (!waiting.length) return;
   const files = new Set(((await gh(`repos/${repo()}/contents/responses`)) ?? []).map((f) => f.name));
@@ -134,6 +145,7 @@ async function syncAi() {
     const f = await gh(`repos/${repo()}/contents/responses/${r.id}.json`);
     try { r.result = JSON.parse(dec(f.content)); r.status = 'done'; got++; } catch { r.status = 'error'; continue; }
     if (r.type === 'note') r.done = applyNote(store.state, r.result, uid); // 말로 적은 건 바로 반영 (화면에서 되돌리기 가능)
+    if (r.type === 'import') r.added = addImported(store.state, r.result, uid); // 가져온 레시피는 바로 레시피북에
   }
   if (got) { save(store.state); toast(`AI 결과 ${got}개 도착`); }
 }
