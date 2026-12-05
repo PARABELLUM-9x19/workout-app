@@ -91,11 +91,22 @@ function home() {
   const [week] = weeklySummary(s, 1);
   const days = dayStreak(s);
   const today = doneToday(s);
+  const I = {
+    flame: '<svg viewBox="0 0 24 24"><path d="M12 2c1 3.5 5 5.6 5 10.5A5 5 0 0 1 7 12.5c0-2 1-3.5 2-4.5.2 1.6 1 2.6 2 3 .3-3.4-.4-6.3 1-9z"/></svg>',
+    bolt: '<svg viewBox="0 0 24 24"><path d="M13 3 5 13h6l-1 8 8-10h-6z"/></svg>',
+    plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+    timer: '<svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg>',
+    doc: '<svg viewBox="0 0 24 24"><path d="M7 3h7l4 4v14H7z"/><path d="M10 12h5M10 16h5"/></svg>',
+    pulse: '<svg viewBox="0 0 24 24"><path d="M3 12h4l2-5 4 10 2-5h6"/></svg>',
+  };
+  const row = (act, ic, color, title, sub, end, extra = '') => `<button class="lrow" data-act="${act}" ${extra}><span class="ic ${color}">${ic}</span><span class="tx">${title}${sub ? `<small>${sub}</small>` : ''}</span>${end ? (end.startsWith('<') ? end : `<span class="end">${end}</span>`) : ''}</button>`;
   const recCard = rec.routine
-    ? `<p class="big-title">${esc(rec.routine.name)}</p><p class="muted small">${esc(rec.reason)}</p>
-       <button class="big primary" data-act="startRoutine" data-id="${rec.routine.id}">오늘 운동 보기</button>`
+    ? (() => { const ld = routineLoad(s, rec.routine, s.settings.rest); return `<p class="big-title">${esc(rec.routine.name)}</p>
+       <div class="meta"><span>${rec.routine.items.length}종목</span><span>${ld.sets}세트</span><span>약 ${ld.minutes}분</span></div>
+       <p class="reason">${esc(rec.reason)}</p>
+       <button class="big primary" data-act="startRoutine" data-id="${rec.routine.id}">오늘 운동 보기</button>`; })()
     : rec.exerciseIds.length
-      ? `<p class="big-title">${rec.parts.join(' + ')}</p><p class="muted small">${rec.exerciseIds.map(exName).map(esc).join(', ')}</p><p class="muted small">${esc(rec.reason)}</p>
+      ? `<p class="big-title">${rec.parts.join(' + ')}</p><p class="reason">${rec.exerciseIds.map(exName).map(esc).join(', ')}<br>${esc(rec.reason)}</p>
        <button class="big primary" data-act="startRec" data-ids="${rec.exerciseIds.join(',')}">이걸로 시작</button>`
       : '<p class="muted">루틴 탭에서 루틴을 만들면 추천해줄게.</p>';
   const dl = deloadAdvice(s);
@@ -105,22 +116,19 @@ function home() {
     : dl ? `<section class="card"><b>이번 주는 디로드 어때?</b><p class="muted small">${dl.weeks}주 쉬지 않고 했어${dl.stuck.length ? `. ${dl.stuck.slice(0, 3).map((x) => esc(x.ex.name)).join('·')} 3번 연속 제자리` : ''}. 1주만 세트를 반으로 줄이면 피로가 빠지고 다시 오르기 시작해. 출석은 그대로.</p>
        <div class="row2"><button class="ghost" data-act="deloadLater">다음 주에</button><button data-act="deloadStart">이번 주 디로드</button></div></section>` : '';
   const mini = !today && s.workouts.some((w) => w.finished)
-    ? `<section class="card mini"><div class="row"><div><b>${days ? `${days}일 연속 지키기` : '오늘 하나라도 하자'}</b><p class="muted small">시간 없으면 맨몸 5분만 해도 출석 인정</p></div>
-       <button data-act="startMini">5분 미니</button></div></section>` : '';
-  return `<p class="eyebrow">${fmtDate(new Date().toISOString())}</p><div class="row"><h1 class="hello">${today ? '오늘 완료' : '오늘도 조지자'}</h1>${days ? `<span class="pill streak">${days}일 연속</span>` : ''}</div>
+    ? `<div class="group">${row('startMini', I.flame, 'orange', days ? `${days}일 연속 지키기` : '오늘 하나라도 하자', '시간 없으면 맨몸 5분만 해도 출석', '<span class="end btn">5분 미니</span>')}</div>` : '';
+  const low = rec.recovery.filter((r) => r.pct < 80);
+  return `<div class="home-top"><div><p class="eyebrow">${fmtDate(new Date().toISOString())}</p><h1 class="hello">${today ? '오늘 완료' : '오늘도 조지자'}</h1></div>${days ? `<span class="streak-badge">${I.flame.replace('<path', '<path fill="currentColor" stroke="none"')}${days}일</span>` : ''}</div>
     ${sum ? summaryCard(sum) : ''}
     ${deloadCard}
-    ${new Date().getDay() === 1 && s.workouts.some((w) => w.finished && Date.now() - new Date(w.date) < 8 * 864e5) ? '<section class="card"><div class="row"><div><b>지난주 리포트 나왔어</b><p class="muted small">운동한 날, 세트, 신기록, 체중, 단백질</p></div><button class="chip" data-act="goReport">보기</button></div></section>' : ''}
+    ${new Date().getDay() === 1 && s.workouts.some((w) => w.finished && Date.now() - new Date(w.date) < 8 * 864e5) ? `<div class="group">${row('goReport', I.doc, 'blue', '지난주 리포트 나왔어', '운동한 날, 세트, 신기록, 체중, 단백질', '보기 ›')}</div>` : ''}
+    <section class="card hero-card"><p class="eyebrow">오늘 할 운동</p>${recCard}</section>
     ${mini}
-    <section class="card glow"><p class="eyebrow">오늘 할 운동</p>${recCard}</section>
-    <section class="card">
-      <div class="stats3"><div><b>${week.count}</b><span>이번 주 운동</span></div><div><b>${week.sets}</b><span>세트</span></div><div><b>${days}</b><span>일 연속</span></div></div>
-      <details><summary class="muted small">부위별 회복도 보기</summary>
-      ${rec.recovery.map((r) => `<div class="kv"><span>${r.part}</span>${bar(r.pct, r.pct < 80 ? 'low' : '')}<span class="small muted">${r.pct}%</span></div>`).join('')}
-      </details></section>
-    ${s.routines.length ? `<p class="eyebrow sub">내 루틴</p>${s.routines.map((r) => `<button class="list-btn" data-act="startRoutine" data-id="${r.id}"><span>${esc(r.name)}</span><span class="muted small">${r.items.length}종목 ›</span></button>`).join('')}` : ''}
-    <button class="big ghost" data-act="startEmpty">빈 운동 시작</button>
-    <button class="big ghost" data-act="goInterval">인터벌 타이머 (타바타)</button>`;
+    <div class="bento"><div><span>이번 주</span><b>${week.count}<small>회</small></b></div><div><span>세트</span><b>${week.sets}</b></div><div><span>연속</span><b>${days}<small>일</small></b></div></div>
+    <div class="group"><details><summary class="lrow"><span class="ic green">${I.pulse}</span><span class="tx">부위별 회복<small>${low.length ? `${low.map((r) => r.part).join('·')} 아직 회복 중` : '전부 회복 완료'}</small></span></summary>
+      <div class="recov">${rec.recovery.map((r) => `<div class="kv"><span>${r.part}</span>${bar(r.pct, r.pct < 80 ? 'low' : '')}<span class="small muted">${r.pct}%</span></div>`).join('')}</div></details></div>
+    ${s.routines.length ? `<div class="group"><div class="ghead">내 루틴<span class="small muted">${s.routines.length}개</span></div>${s.routines.map((r, i) => row('startRoutine', esc((r.name.match(/[A-Z]\b/) ?? [String(i + 1)])[0]), ['blue', 'violet', 'green', 'orange'][i % 4], esc(r.name), `${r.items.length}종목 · ${r.items.reduce((n, x) => n + x.sets, 0)}세트`, '›', `data-id="${r.id}"`)).join('')}</div>` : ''}
+    <div class="group">${row('startEmpty', I.plus, 'gray', '빈 운동 시작', '종목을 직접 골라서', '›')}${row('goInterval', I.timer, 'gray', '인터벌 타이머', '타바타·서킷', '›')}</div>`;
 }
 
 function summaryCard(wo) {
