@@ -11,7 +11,7 @@ export const makeExercise = ([name, part, needs, kind, pattern, harder]) => ({
 
 export function emptyState() {
   return {
-    version: 2,
+    version: 3,
     exercises: DEFAULT_EXERCISES.map(makeExercise),
     routines: [], // { id, name, items: [{ exerciseId, sets, reps }] }  (시간형은 reps가 초)
     workouts: [], // { id, date, end, routineId, finished, note, entries: [{ exerciseId, target, sets: [{ w, r, type, rpe, pr }] }] }
@@ -38,6 +38,14 @@ export function migrate(s) {
     s.version = 2;
     s.settings = { ...s.settings, onboarded: true };
   }
+  if (s.version === 2) {
+    // 새로 생긴 기본 종목 추가 (벤치, 복근 롤러 등)
+    const have = new Set(s.exercises.map((x) => x.name));
+    s.exercises.push(...DEFAULT_EXERCISES.filter((t) => !have.has(t[0])).map(makeExercise));
+    const bench = s.exercises.find((x) => x.name === '덤벨 벤치프레스' && !x.custom);
+    if (bench) bench.needs = ['덤벨', '벤치'];
+    s.version = 3;
+  }
   s.settings = { ...DEFAULT_SETTINGS, ...s.settings };
   return s;
 }
@@ -55,5 +63,5 @@ export function save(state) {
 }
 
 // 내 장비로 할 수 있는 종목인지 (맨몸은 항상 가능)
-export const canDo = (ex, equipment) => (ex.needs ?? []).every((n) => equipment.includes(n));
+export const canDo = (ex, equipment) => (ex.needs ?? []).every((n) => equipment.includes(n) || (n === '의자' && equipment.includes('벤치')));
 export const equipLabel = (ex) => (ex.needs?.length ? ex.needs.join('+') : '맨몸');

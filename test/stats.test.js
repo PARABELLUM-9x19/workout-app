@@ -6,7 +6,7 @@ import { migrate } from '../js/db.js';
 import { recommendToday } from '../js/recommend.js';
 
 const mk = () => ({
-  version: 2,
+  version: 3,
   exercises: [{ id: 'b', name: '벤치프레스', part: '가슴', needs: ['헬스장'], kind: 'w' }, { id: 's', name: '스쿼트', part: '하체', needs: ['헬스장'], kind: 'w' },
     { id: 'r', name: '원암 덤벨로우', part: '등', needs: ['덤벨'], kind: 'w' }, { id: 'p', name: '푸시업', part: '가슴', needs: [], kind: 'r', harder: '디클라인 푸시업' }],
   routines: [],
@@ -109,7 +109,7 @@ test('migrate: v1 데이터 변환', () => {
   const v1 = { version: 1, exercises: [{ id: 'b', name: '벤치프레스', cat: '가슴' }, { id: 'z', name: '내 운동', cat: '' }], routines: [{ id: 'A', name: 'x', exerciseIds: ['b'] }],
     workouts: [{ id: '1', date: '2026-12-01T10:00:00Z', finished: true, entries: [{ exerciseId: 'b', sets: [{ w: 60, r: 8 }] }] }] };
   const s = migrate(v1);
-  assert.equal(s.version, 2);
+  assert.equal(s.version, 3);
   assert.equal(s.exercises[0].id, 'b');
   assert.deepEqual(s.exercises[0].needs, ['헬스장']);
   assert.equal(s.exercises[1].kind, 'w');

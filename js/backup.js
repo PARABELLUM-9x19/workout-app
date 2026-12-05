@@ -7,7 +7,7 @@ export function toJSON(state) {
 
 export function parseBackup(text) {
   const data = JSON.parse(text);
-  if (![1, 2].includes(data?.version) || !['exercises', 'routines', 'workouts'].every((k) => Array.isArray(data[k]))) {
+  if (![1, 2, 3].includes(data?.version) || !['exercises', 'routines', 'workouts'].every((k) => Array.isArray(data[k]))) {
     throw new Error('이 앱의 백업 파일이 아니야');
   }
   return migrate(data);

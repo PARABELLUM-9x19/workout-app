@@ -33,7 +33,7 @@ export function generateRoutines(exercises, { equipment, goal, days, minutes }) 
   const split = SPLITS[Math.min(6, Math.max(2, days))];
   const used = new Set();
   // 무게를 올릴 수 있는 덤벨 종목을 먼저, 체력 목표면 맨몸 먼저. 이미 다른 날 쓴 종목은 뒤로.
-  const rank = (e) => (used.has(e.id) ? 10 : 0) + (goal === '체력' ? (e.kind === 'w' ? 1 : 0) : (e.kind === 'w' ? 0 : 1));
+  const rank = (e) => (used.has(e.id) ? 10 : 0) + (goal === '체력' ? (e.kind === 'w' ? 1 : 0) : (e.kind === 'w' ? 0 : 1)) - (e.needs?.includes('벤치') ? 0.5 : 0) - (e.needs?.includes('복근롤러') ? 1.5 : 0); // 벤치·롤러 있으면 그 종목 우선 (가동범위·강도 큼)
   const routines = split.days.map(([name, key]) => {
     const n = COUNT[minutes] ?? 5;
     const items = [];
