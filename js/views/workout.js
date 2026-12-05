@@ -2,7 +2,7 @@
 import { DEFAULT_SET, SET_TYPES, BARBELL, START_WEIGHT } from '../config.js';
 import { store, commit, render, esc, exById, exName, active, unit, fmtDate, fmtDur, clock, toast, bar, go, fmtSet, fmtTarget } from '../store.js';
 import { uid } from '../db.js';
-import { lastSets, checkPR, progression, plates, weeklySummary, weekStreak, workoutVolume, workoutSets } from '../stats.js';
+import { lastSets, checkPR, progression, plates, weeklySummary, workoutVolume, workoutSets, dayStreak, doneToday } from '../stats.js';
 import { dumbbellOptions, nearest, stepWeight, sideText, changeText, dumbbellSvg, plateLegend } from '../dumbbell.js';
 import { recommendToday } from '../recommend.js';
 import { openPicker } from './picker.js';
@@ -58,7 +58,8 @@ function home() {
   const sum = summaryId && s.workouts.find((w) => w.id === summaryId);
   const rec = recommendToday(s);
   const [week] = weeklySummary(s, 1);
-  const streak = weekStreak(s);
+  const days = dayStreak(s);
+  const today = doneToday(s);
   const recCard = rec.routine
     ? `<p class="big-title">${esc(rec.routine.name)}</p><p class="muted small">${esc(rec.reason)}</p>
        <button class="big primary" data-act="startRoutine" data-id="${rec.routine.id}">운동 시작</button>`
@@ -66,11 +67,15 @@ function home() {
       ? `<p class="big-title">${rec.parts.join(' + ')}</p><p class="muted small">${rec.exerciseIds.map(exName).map(esc).join(', ')}</p><p class="muted small">${esc(rec.reason)}</p>
        <button class="big primary" data-act="startRec" data-ids="${rec.exerciseIds.join(',')}">이걸로 시작</button>`
       : '<p class="muted">루틴 탭에서 루틴을 만들면 추천해줄게.</p>';
-  return `<p class="eyebrow">${fmtDate(new Date().toISOString())}</p><h1 class="hello">오늘도 조지자 🔥</h1>
+  const mini = !today && s.workouts.some((w) => w.finished)
+    ? `<section class="card mini"><div class="row"><div><b>${days ? `🔥 ${days}일 연속 지키기` : '오늘 하나라도 하자'}</b><p class="muted small">시간 없으면 맨몸 5분만 해도 출석 인정</p></div>
+       <button class="primary" data-act="startMini">5분 미니</button></div></section>` : '';
+  return `<p class="eyebrow">${fmtDate(new Date().toISOString())}</p><div class="row"><h1 class="hello">${today ? '오늘 완료 ✅' : '오늘도 조지자 🔥'}</h1>${days ? `<span class="pill streak">🔥 ${days}일</span>` : ''}</div>
     ${sum ? summaryCard(sum) : ''}
+    ${mini}
     <section class="card glow"><p class="eyebrow">오늘 할 운동</p>${recCard}</section>
     <section class="card">
-      <div class="stats3"><div><b>${week.count}</b><span>이번 주 운동</span></div><div><b>${week.sets}</b><span>세트</span></div><div><b>${streak}</b><span>주 연속 🔥</span></div></div>
+      <div class="stats3"><div><b>${week.count}</b><span>이번 주 운동</span></div><div><b>${week.sets}</b><span>세트</span></div><div><b>${days}</b><span>일 연속 🔥</span></div></div>
       <details><summary class="muted small">부위별 회복도 보기</summary>
       ${rec.recovery.map((r) => `<div class="kv"><span>${r.part}</span>${bar(r.pct, r.pct < 80 ? 'low' : '')}<span class="small muted">${r.pct}%</span></div>`).join('')}
       </details></section>
@@ -289,6 +294,12 @@ export const workoutActions = {
   startEmpty() { startWorkout(null); },
   goInterval() { go('#interval'); },
   startRoutine({ id }) { startWorkout(store.state.routines.find((r) => r.id === id)); },
+  startMini() {
+    // 맨몸 5분: 스쿼트·푸시업·플랭크 2바퀴. 끝내면 그날 출석으로 쳐서 연속 일수 유지
+    const id = (n) => store.state.exercises.find((e) => e.name === n)?.id;
+    const items = [['맨몸 스쿼트', 2, 15], ['푸시업', 2, 10], ['플랭크', 2, 30]].filter(([n]) => id(n)).map(([n, sets, reps]) => ({ exerciseId: id(n), sets, reps }));
+    startWorkout({ id: 'mini', name: '5분 미니', items });
+  },
   startRec({ ids }) { startWorkout(null, ids.split(',').filter(Boolean)); },
   closeSummary() { summaryId = null; render(); },
   step({ ex, k, d }) {

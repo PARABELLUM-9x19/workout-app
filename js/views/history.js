@@ -20,7 +20,7 @@ export function historyView() {
   const inMonth = s.workouts.filter((w) => { const d = new Date(w.date); return w.finished && d.getFullYear() === view.y && d.getMonth() === view.m; })
     .sort((a, b) => b.date.localeCompare(a.date));
   const days = new Set(inMonth.map((w) => new Date(w.date).getDate()));
-  const routineName = (id) => s.routines.find((r) => r.id === id)?.name;
+  const routineName = (id) => (id === 'mini' ? '5분 미니' : s.routines.find((r) => r.id === id)?.name);
   const streak = weekStreak(s);
   return `<h1 class="hello">기록</h1>
     <section class="card">

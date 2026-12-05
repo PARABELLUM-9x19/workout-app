@@ -248,3 +248,7 @@ button[disabled], textarea[disabled] { opacity: .5; }
 .prlist li:last-child { border: 0; }
 .delta.up { color: #22c55e; } .delta.down { color: #ef4444; }
 .filebtn.primary { background: var(--acc); border-color: var(--acc); color: #fff; text-align: center; }
+.card.mini { border-color: rgba(245,158,11,.45); background: linear-gradient(135deg, rgba(245,158,11,.14), rgba(239,68,68,.08)); }
+.card.mini .row { gap: 12px; }
+.card.mini button { white-space: nowrap; padding: 12px 16px; }
+.pill.streak { background: rgba(245,158,11,.16); color: #fbbf24; font-weight: 800; }
