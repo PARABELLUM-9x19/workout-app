@@ -1,6 +1,6 @@
 // 오늘 탭: 추천/시작 화면, 운동 중 기록 화면, 휴식·운동 타이머
 import { DEFAULT_SET, SET_TYPES, BARBELL, START_WEIGHT } from '../config.js';
-import { store, commit, render, esc, exById, exName, active, unit, fmtDate, fmtDur, clock, toast, bar, go, fmtSet, fmtTarget, today as todayKey } from '../store.js';
+import { store, commit, render, esc, exById, exName, active, unit, fmtDate, fmtDur, clock, toast, bar, go, fmtSet, fmtTarget } from '../store.js';
 import { uid, canDo } from '../db.js';
 import { lastSets, checkPR, progression, plates, weeklySummary, workoutVolume, workoutSets, dayStreak, doneToday, plateaus, deloadAdvice } from '../stats.js';
 import { dumbbellOptions, nearest, stepWeight, sideText, changeText, dumbbellSvg, plateLegend } from '../dumbbell.js';
@@ -11,8 +11,6 @@ import { setupForm } from './setup.js';
 import { quickPlan } from '../generator.js';
 import { reportUi } from './stats.js';
 import { routineLoad } from '../stats.js';
-import { bodyMap, rings, recColor } from './bodymap.js';
-import { nutritionTargets, mealsOn, dayTotals } from '../nutrition.js';
 
 const draft = {}; // 종목별 입력 중인 값
 const workW = {}; // 본세트 전에 직접 바꾼 작업 무게 (워밍업 기록 뒤에도 계획 무게로 안 돌아가게)
@@ -105,7 +103,6 @@ function home() {
   const recCard = rec.routine
     ? (() => { const ld = routineLoad(s, rec.routine, s.settings.rest); return `<p class="big-title">${esc(rec.routine.name)}</p>
        <div class="meta"><span>${rec.routine.items.length}종목</span><span>${ld.sets}세트</span><span>약 ${ld.minutes}분</span></div>
-       <ol class="preview">${rec.routine.items.slice(0, 4).map((it, i) => `<li><i>${i + 1}</i><span>${esc(exName(it.exerciseId))}</span><small>${fmtTarget(exById(it.exerciseId), it)}</small></li>`).join('')}${rec.routine.items.length > 4 ? `<li class="more">+${rec.routine.items.length - 4}종목 더</li>` : ''}</ol>
        <p class="reason">${esc(rec.reason)}</p>
        <button class="big primary" data-act="startRoutine" data-id="${rec.routine.id}">오늘 운동 보기</button>`; })()
     : rec.exerciseIds.length
@@ -127,18 +124,9 @@ function home() {
     ${new Date().getDay() === 1 && s.workouts.some((w) => w.finished && Date.now() - new Date(w.date) < 8 * 864e5) ? `<div class="group">${row('goReport', I.doc, 'blue', '지난주 리포트 나왔어', '운동한 날, 세트, 신기록, 체중, 단백질', '보기 ›')}</div>` : ''}
     <section class="card hero-card"><p class="eyebrow">오늘 할 운동</p>${recCard}</section>
     ${mini}
-    ${(() => {
-      const perWeek = Math.min(7, s.settings.days || 7);
-      const avgSets = s.routines.length ? s.routines.reduce((n, r) => n + r.items.reduce((m, x) => m + x.sets, 0), 0) / s.routines.length : 15;
-      const tg = nutritionTargets(s); const pr = Math.round(dayTotals(mealsOn(s, todayKey())).p);
-      const list = [{ v: Math.min(week.count, 7), max: perWeek, color: 'var(--acc)', label: '운동한 날', val: `${Math.min(week.count, 7)}<small>/${perWeek}일</small>` },
-        { v: week.sets, max: Math.round(avgSets * perWeek), color: 'var(--blue)', label: '이번 주 세트', val: `${week.sets}<small>/${Math.round(avgSets * perWeek)}</small>` },
-        ...(tg ? [{ v: pr, max: tg.p, color: 'var(--warn)', label: '오늘 단백질', val: `${pr}<small>/${tg.p}g</small>` }] : [])];
-      return `<section class="card ring-card">${rings(list)}<div class="ring-legend">${list.map((r) => `<div><i style="background:${r.color}"></i><span>${r.label}</span><b>${r.val}</b></div>`).join('')}</div></section>`;
-    })()}
-    <section class="card map-card"><div class="row"><h3>근육 회복</h3><span class="small muted">${low.length ? `${low.map((r) => r.part).join('·')} 회복 중` : '전부 회복 완료'}</span></div>
-      ${bodyMap(rec.recovery)}
-      <div class="chips wrap">${rec.recovery.map((r) => `<span class="rchip"><i style="background:${recColor(r.pct)}"></i>${r.part} ${r.pct}%</span>`).join('')}</div></section>
+    <div class="bento"><div><span>이번 주</span><b>${week.count}<small>회</small></b></div><div><span>세트</span><b>${week.sets}</b></div><div><span>연속</span><b>${days}<small>일</small></b></div></div>
+    <div class="group"><details><summary class="lrow"><span class="ic green">${I.pulse}</span><span class="tx">부위별 회복<small>${low.length ? `${low.map((r) => r.part).join('·')} 아직 회복 중` : '전부 회복 완료'}</small></span></summary>
+      <div class="recov">${rec.recovery.map((r) => `<div class="kv"><span>${r.part}</span>${bar(r.pct, r.pct < 80 ? 'low' : '')}<span class="small muted">${r.pct}%</span></div>`).join('')}</div></details></div>
     ${s.routines.length ? `<div class="group"><div class="ghead">내 루틴<span class="small muted">${s.routines.length}개</span></div>${s.routines.map((r, i) => row('startRoutine', esc((r.name.match(/[A-Z]\b/) ?? [String(i + 1)])[0]), ['blue', 'violet', 'green', 'orange'][i % 4], esc(r.name), `${r.items.length}종목 · ${r.items.reduce((n, x) => n + x.sets, 0)}세트`, '›', `data-id="${r.id}"`)).join('')}</div>` : ''}
     <div class="group">${row('startEmpty', I.plus, 'gray', '빈 운동 시작', '종목을 직접 골라서', '›')}${row('goInterval', I.timer, 'gray', '인터벌 타이머', '타바타·서킷', '›')}</div>`;
 }
