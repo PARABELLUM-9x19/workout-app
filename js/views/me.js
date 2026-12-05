@@ -14,13 +14,17 @@ import { dumbbellOptions } from '../dumbbell.js';
 import { uid } from '../db.js';
 import { toJSON, parseBackup, toCSV } from '../backup.js';
 
-// 체중·키로 BMI와 하루 단백질, 목표별 체중 변화 속도 안내
-function bodyGuide(st, w) {
+// 체중·키로 BMI·목표 체중(남자 BMI 23~27 구간)·FFMI(체지방 있을 때)·단백질·체중 변화 속도 안내
+function bodyGuide(st, b) {
+  const w = b?.weight;
   if (!w) return '';
   const h = st.height / 100;
-  const bmi = h ? (w / (h * h)).toFixed(1) : null;
+  const bmi = h ? w / (h * h) : null;
+  const ffmi = h && b.fat ? (w * (1 - b.fat / 100)) / (h * h) : null;
+  const zone = h ? `BMI 23~27 = ${Math.ceil(23 * h * h)}~${Math.floor(27 * h * h)}kg${bmi < 23 ? ` → ${(23 * h * h - w).toFixed(1)}kg 더 채우자` : bmi > 27 ? ' → 커팅 구간' : ' 안에 들어옴 ✅'}` : '';
   const pace = st.goal === '체력' ? `주 ${(w * 0.005).toFixed(1)}~${(w * 0.01).toFixed(1)}kg 감량 (하루 -300~500kcal)` : `주 ${(w * 0.0025).toFixed(2)}~${(w * 0.005).toFixed(2)}kg 증량 (하루 +200~300kcal, 이보다 빠르면 지방)`;
-  return `<p class="small">${bmi ? `BMI ${bmi} · ` : ''}단백질 하루 ${Math.round(w * 1.6)}~${Math.round(w * 2.2)}g<br><span class="muted">${pace}</span></p>`;
+  return `<p class="small">${bmi ? `BMI ${bmi.toFixed(1)}${ffmi ? ` · FFMI ${ffmi.toFixed(1)}` : ''} · ` : ''}단백질 하루 ${Math.round(w * 1.6)}~${Math.round(w * 2.2)}g
+    ${zone ? `<br>${zone}` : ''}<br><span class="muted">${pace}. 체중은 근육으로 채우고 체지방은 10~15% 유지</span></p>`;
 }
 
 export function meView() {
@@ -41,7 +45,7 @@ export function meView() {
         <input name="muscle" inputmode="decimal" placeholder="골격근량 kg"></div>
       <button class="primary big">저장</button>
       <label>키 cm <input type="number" inputmode="decimal" data-change="setting" data-k="height" value="${st.height || ''}" placeholder="한 번만 입력"></label>
-      ${bodyGuide(st, body.find((b) => b.weight)?.weight)}
+      ${bodyGuide(st, body.find((b) => b.weight))}
       ${body.slice(0, 5).map((b) => `<div class="row small"><span>${b.date}</span><span>${b.weight ?? '-'}kg${b.fat ? ` · ${b.fat}%` : ''}${b.waist ? ` · 허리 ${b.waist}` : ''}${b.muscle ? ` · 근육 ${b.muscle}` : ''}</span>
         <button class="icon" data-act="rmBody" data-id="${b.id}" aria-label="삭제">✕</button></div>`).join('')}
     </form>

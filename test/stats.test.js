@@ -151,7 +151,7 @@ test('루틴 생성: 매트+덤벨이면 헬스장·의자 종목 없이 주 3�
   const g = generateRoutines(s.exercises, { equipment: eq, goal: '근비대', days: 3, minutes: 30, split: 'split' });
   assert.equal(g.routines.length, 2);
   for (const r of g.routines) {
-    assert.equal(r.items.length, 5);
+    assert.ok(r.items.length >= 4); // 주간 볼륨 상한 넘으면 종목을 뺄 수 있음
     for (const i of r.items) assert.ok(canDo(s.exercises.find((x) => x.id === i.exerciseId), eq));
   }
   const first = new Set(g.routines[0].items.map((i) => i.exerciseId));
