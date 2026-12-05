@@ -18,6 +18,8 @@ export function emptyState() {
     body: [], // { id, date, weight, fat }
     meals: [], // { id, date: 'YYYY-MM-DD', slot, name, serving, kcal, p, c, f, qty }
     foods: [], // 내가 등록한 메뉴 { id, name, serving, kcal, p, c, f }
+    aiReqs: [], // AI 요청 { id, type: photo|recipe, createdAt, status: sent|done|error, ..., result }
+    recipes: [], // 레시피북
     settings: { ...DEFAULT_SETTINGS },
     lastBackup: null,
   };
@@ -62,6 +64,7 @@ export function migrate(s) {
   if (s.version === 5) {
     // 식단 기록 추가
     s.meals ??= []; s.foods ??= [];
+    s.aiReqs ??= []; s.recipes ??= [];
     s.version = 6;
   }
   s.settings = { ...DEFAULT_SETTINGS, ...s.settings };
