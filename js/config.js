@@ -5,7 +5,7 @@ export const DEFAULT_SETTINGS = {
   // 조절 덤벨 (덤벨 1개 기준): 손잡이 무게, 원판 종류별 장수. 기본은 퀵블럭 38kg 세트 + 0.5kg 옵션.
   // 덤벨 1개 기준. 무게 = 손잡이 + 잠금 장치 + 원판. 잠금 2.5kg는 제품 최대 무게(38kg)에서 손잡이·원판을 뺀 값으로 추정 (설정에서 수정)
   db: { handle: 5.5, lock: 2.5, plates: [{ w: 2, n: 14 }, { w: 1, n: 2 }] },
-  goal: '근비대', days: 3, minutes: 30, onboarded: false, syncRepo: '', split: 'full',
+  goal: '근비대', days: 3, minutes: 30, onboarded: false, syncRepo: '', split: 'full', height: 0,
 };
 // 퀵블럭 구성 (에프몬스터 리뷰 영상 설명란 기준, 덤벨 1개 분량)
 export const DB_PRESETS = {
@@ -24,6 +24,17 @@ export const GOALS = { 근비대: '벌크업 💪', 근력: '스트렝스 🏋�
 // 부위별 회복에 필요한 시간(시간 단위)과 주간 권장 세트 수
 export const RECOVERY_HOURS = { 가슴: 48, 등: 48, 하체: 72, 어깨: 48, 팔: 48, 코어: 24 };
 export const WEEKLY_SET_TARGET = 10;
+// 보조로 같이 쓰이는 부위: 0.5세트로 셈 (예: 벤치프레스 → 팔·어깨 반 세트)
+export const SECONDARY = {
+  push_h: { 팔: 0.5, 어깨: 0.5 }, push_v: { 팔: 0.5 }, pull_h: { 팔: 0.5, 어깨: 0.5 }, pull_v: { 팔: 0.5 }, hinge: { 하체: 0.5, 등: 0.5 },
+};
+// 주간 세트 구간 (부위당)
+export function volumeZone(n) {
+  if (n < 4) return { cls: 'low', label: '부족' };
+  if (n < 10) return { cls: 'mid', label: '유지' };
+  if (n <= 20) return { cls: '', label: '성장' };
+  return { cls: 'over', label: '과다' };
+}
 
 export const SET_TYPES = { n: '일반', w: '웜업', d: '드롭', f: '실패' };
 // 기록 방식: w 무게×횟수, r 횟수만(맨몸), t 시간(초)

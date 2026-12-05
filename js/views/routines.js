@@ -1,5 +1,7 @@
 // 루틴 탭: 목록, 편집, 복사, 기본 템플릿
-import { store, commit, esc, exName, exById, go, fmtTarget } from '../store.js';
+import { store, commit, esc, exName, exById, go, fmtTarget, bar } from '../store.js';
+import { PARTS, volumeZone } from '../config.js';
+import { planVolume, routineLoad } from '../stats.js';
 import { uid } from '../db.js';
 import { openPicker } from './picker.js';
 import { startWorkout } from './workout.js';
@@ -9,14 +11,20 @@ const find = (id) => store.state.routines.find((r) => r.id === id);
 
 export function routinesView() {
   const s = store.state;
+  const days = s.settings.days;
+  const vol = planVolume(s, s.routines, days);
   return `<h1 class="hello">루틴</h1>
-    ${s.routines.map((r) => `<section class="card">
-      <div class="row"><h3>${esc(r.name)}</h3><span>
+    ${s.routines.length ? `<section class="card"><h3>주 ${days}회 돌리면 부위별 주간 세트</h3>
+      <p class="muted small">루틴 ${s.routines.length}개를 번갈아 할 때 예상치. 보조로 쓰이는 부위는 반 세트로 셈 (벤치프레스 → 팔·어깨 0.5). 10~20세트가 근성장 구간</p>
+      ${PARTS.map((p) => { const z = volumeZone(vol[p]); return `<div class="kv"><span>${p}</span>${bar((vol[p] / 20) * 100, z.cls)}<span class="small">${vol[p]} ${z.label}</span></div>`; }).join('')}
+    </section>` : ''}
+    ${s.routines.map((r) => { const l = routineLoad(s, r, s.settings.rest); return `<section class="card">
+      <div class="row"><h3>${esc(r.name)} <span class="muted small">${l.sets}세트 · 약 ${l.minutes}분</span></h3><span>
         <button class="icon" data-act="copyRoutine" data-id="${r.id}" aria-label="복사">⧉</button>
         <button class="icon" data-act="rmRoutine" data-id="${r.id}" aria-label="삭제">✕</button></span></div>
       <p class="muted small">${r.items.map((i) => `${esc(exName(i.exerciseId))} ${i.sets}×${i.reps}${exById(i.exerciseId)?.kind === 't' ? '초' : ''}`).join(' · ') || '종목 없음'}</p>
       <div class="row2"><button data-act="editRoutine" data-id="${r.id}">편집</button><button class="primary" data-act="startRoutine" data-id="${r.id}">시작</button></div>
-    </section>`).join('')}
+    </section>`; }).join('')}
     <button class="big ghost" data-act="newRoutine">+ 직접 만들기</button>
     ${setupForm('장비·목표로 루틴 추천받기', '가진 장비로 할 수 있는 운동만 골라서 짜줘.')}`;
 }

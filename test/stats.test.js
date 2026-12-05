@@ -214,3 +214,14 @@ test('v3 → v4: 0.5kg 원판 빼고 잠금 무게 추가', () => {
   assert.deepEqual(s.settings.db.plates.map((p) => p.w), [2, 1]);
   assert.equal(s.settings.db.lock, 2.5);
 });
+
+import { planVolume } from '../js/stats.js';
+test('매일 전신 7일: 부위별 주간 세트가 목표 구간 안 (보조 0.5)', () => {
+  const s = emptyState();
+  for (const goal of ['근비대', '근력']) for (const minutes of [30, 45, 60]) {
+    const { routines } = generateRoutines(s.exercises, { equipment: ['매트', '덤벨', '벤치', '복근롤러'], goal, days: 7, minutes, split: 'full' });
+    const v = planVolume(s, routines, 7);
+    for (const p of ['가슴', '등', '하체']) assert.ok(v[p] >= 6 && v[p] <= 18, `${goal} ${minutes} ${p} ${v[p]}`);
+    assert.ok(routines.every((r) => r.items.length >= 4));
+  }
+});
