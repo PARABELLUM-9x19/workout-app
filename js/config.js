@@ -28,12 +28,12 @@ export const WEEKLY_SET_TARGET = 10;
 export const SECONDARY = {
   push_h: { 팔: 0.5, 어깨: 0.5 }, push_v: { 팔: 0.5 }, pull_h: { 팔: 0.5, 어깨: 0.5 }, pull_v: { 팔: 0.5 }, hinge: { 하체: 0.5, 등: 0.5 },
 };
-// 주간 세트 구간 (부위당)
+// 주간 세트 구간 (부위당). 4세트부터 성장 감지, 5~10 세트당 효율 최고, 19+ 효율 급감
 export function volumeZone(n) {
   if (n < 4) return { cls: 'low', label: '부족' };
-  if (n < 10) return { cls: 'mid', label: '유지' };
-  if (n <= 20) return { cls: '', label: '성장' };
-  return { cls: 'over', label: '과다' };
+  if (n <= 10) return { cls: '', label: '고효율' };
+  if (n <= 18) return { cls: 'mid', label: '중간' };
+  return { cls: 'over', label: '비효율' };
 }
 
 export const SET_TYPES = { n: '일반', w: '웜업', d: '드롭', f: '실패' };

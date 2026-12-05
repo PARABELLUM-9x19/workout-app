@@ -34,8 +34,16 @@ function dose(goal, ex, pattern) {
   return { sets: 3, reps: ISO.has(pattern) ? 12 : 10 };
 }
 
-// 부위별 주간 세트 목표 (보조 부위 0.5로 셈). 벌크업은 10~18, 스트렝스·커팅은 6~14 (무게·강도로 채움)
-export const VOLUME_TARGET = { 근비대: [10, 18], 근력: [6, 14], 체력: [6, 14] };
+// 부위별 주간 세트 목표 (보조 부위 0.5로 셈).
+// 벌크업: 근육량이 가장 많이 느는 가슴·광배를 우선(10~15), 하체 8~15, 어깨·팔은 복합운동 보조로 이미 채워져서 6~12
+// 스트렝스는 종목당 주 5~9세트면 충분, 대신 무겁게
+export const VOLUME_TARGET = {
+  근비대: { 가슴: [10, 15], 등: [10, 15], 하체: [8, 15], 어깨: [6, 12], 팔: [6, 12], 코어: [0, 14] },
+  근력: [6, 12], 체력: [6, 12],
+};
+const range = (goal, p) => { const t = VOLUME_TARGET[goal] ?? VOLUME_TARGET.근비대; return Array.isArray(t) ? t : t[p]; };
+// 근육이 늘어난 자세에서 부하가 큰 종목 (늘어난 구간 자극이 근비대에 유리)
+const STRETCH = new Set(['덤벨 루마니안 데드리프트', '덤벨 불가리안 스플릿 스쿼트', '맨몸 불가리안 스플릿 스쿼트', '인클라인 덤벨 컬', '오버헤드 트라이셉스 익스텐션', '덤벨 풀오버', '디클라인 푸시업']);
 
 // 루틴을 주 days회 돌릴 때 부위별 주간 세트 예상
 function weekly(routines, byId, days) {
@@ -50,12 +58,13 @@ function weekly(routines, byId, days) {
 }
 
 // 넘치는 부위는 세트를 2까지 빼고 → 종목을 빼고(하루 4종목까지) → 그래도 넘치면 1세트까지, 모자란 부위는 주동 종목에 세트를 더함(최대 4세트)
-function balance(routines, byId, days, [lo, hi]) {
+function balance(routines, byId, days, goal) {
+  const lo = (p) => range(goal, p)[0], hi = (p) => range(goal, p)[1];
   const all = () => routines.flatMap((r) => r.items.map((it, idx) => ({ r, it, idx, e: byId[it.exerciseId] })));
   for (let guard = 0; guard < 100; guard++) {
     const w = weekly(routines, byId, days);
-    const over = PARTS.filter((p) => w[p] > hi).sort((a, b) => w[b] - w[a]);
-    const under = PARTS.filter((p) => p !== '코어' && w[p] < lo).sort((a, b) => w[a] - w[b]);
+    const over = PARTS.filter((p) => w[p] > hi(p)).sort((a, b) => w[b] - hi(b) - (w[a] - hi(a)));
+    const under = PARTS.filter((p) => w[p] < lo(p)).sort((a, b) => w[a] - lo(a) - (w[b] - lo(b)));
     if (over.length) {
       const pick = (f, sort) => over.map((p) => all().filter((x) => x.e.part === p && f(x)).sort(sort)[0]).find(Boolean);
       const late = (a, b) => b.it.sets - a.it.sets || b.idx - a.idx;
@@ -71,7 +80,7 @@ function balance(routines, byId, days, [lo, hi]) {
       const c = all().filter((x) => x.e.part === p && x.it.sets < 4).sort((a, b) => a.it.sets - b.it.sets || a.idx - b.idx)[0];
       if (!c) break;
       c.it.sets++;
-      if (weekly(routines, byId, days)[p] > hi) { c.it.sets--; break; }
+      if (weekly(routines, byId, days)[p] > hi(p)) { c.it.sets--; break; }
     } else break;
   }
 }
@@ -87,7 +96,7 @@ export function generateRoutines(exercises, { equipment, goal, days, minutes, sp
   const used = new Set();
   // 무게를 올릴 수 있는 덤벨 종목을 먼저, 체력 목표면 맨몸 먼저. 이미 다른 날 쓴 종목은 뒤로.
   let prev = new Set(); // 매일 전신: 바로 전날 종목은 피하고, 그 전 종목은 살짝만 뒤로
-  const rank = (e) => (full ? (prev.has(e.id) ? 10 : used.has(e.id) ? 0.8 : 0) : (used.has(e.id) ? 10 : 0)) + (goal === '체력' ? (e.kind === 'w' ? 1 : 0) : (e.kind === 'w' ? 0 : 1)) - (e.needs?.includes('벤치') ? 0.5 : 0) - (e.needs?.includes('복근롤러') ? 1.5 : 0); // 벤치·롤러 있으면 그 종목 우선 (가동범위·강도 큼)
+  const rank = (e) => (full ? (prev.has(e.id) ? 10 : used.has(e.id) ? 0.8 : 0) : (used.has(e.id) ? 10 : 0)) + (goal === '체력' ? (e.kind === 'w' ? 1 : 0) : (e.kind === 'w' ? 0 : 1)) - (e.needs?.includes('벤치') ? 0.5 : 0) - (goal === '근비대' && STRETCH.has(e.name) ? 0.3 : 0) - (e.needs?.includes('복근롤러') ? 1.5 : 0); // 벤치·롤러 있으면 그 종목 우선 (가동범위·강도 큼)
   const routines = split.days.map(([name, key]) => {
     const n = COUNT[minutes] ?? 5;
     const items = [];
@@ -107,8 +116,8 @@ export function generateRoutines(exercises, { equipment, goal, days, minutes, sp
     return { name, items };
   });
   const byId = Object.fromEntries(exercises.map((e) => [e.id, e]));
-  if (routines.length) balance(routines, byId, days, VOLUME_TARGET[goal] ?? VOLUME_TARGET.근비대);
+  if (routines.length) balance(routines, byId, days, goal);
   const eq = equipment.length ? equipment.join('·') : '맨몸';
-  const reason = `${eq}로 할 수 있는 운동만 골랐어. ${full ? `매일 전신으로 하되 전신 ${split.days.map((d) => d[0].slice(-1)).join('→')} 순서로 종목을 바꿔 돌려,` : `주 ${days}회라 ${split.name},`} ${GOAL_NAME[goal] ?? goal} 목표라 ${goal === '근력' ? '무겁게 적은 횟수' : goal === '체력' ? '가볍게 많은 횟수' : '중간 무게로 10~12회'}. 부위마다 주 ${(VOLUME_TARGET[goal] ?? VOLUME_TARGET.근비대).join('~')}세트(보조 부위는 반 세트로 셈)에 맞춰 세트 수를 조절했어. 매 세트 실패 1~3회 전까지.`;
+  const reason = `${eq}로 할 수 있는 운동만 골랐어. ${full ? `매일 전신으로 하되 전신 ${split.days.map((d) => d[0].slice(-1)).join('→')} 순서로 종목을 바꿔 돌려,` : `주 ${days}회라 ${split.name},`} ${GOAL_NAME[goal] ?? goal} 목표라 ${goal === '근력' ? '무겁게 적은 횟수' : goal === '체력' ? '가볍게 많은 횟수' : '중간 무게로 10~12회'}. ${goal === '근비대' ? '근육량이 제일 많이 느는 가슴·등은 주 10~15세트, 하체 8~15, 어깨·팔 6~12' : '부위마다 주 6~12세트'}(보조 부위는 반 세트로 셈)에 맞춰 세트 수를 조절했어.${goal === '근비대' ? ' 근육이 늘어난 자세에서 버티는 종목을 우선 골랐어.' : ''} 매 세트 2~3개 더 할 수 있을 때 멈춰. 세트 사이는 2~3분 쉬어야 질 높은 세트가 나와.`;
   return { routines, reason, avail: avail.length };
 }
