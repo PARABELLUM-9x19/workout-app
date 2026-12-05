@@ -28,8 +28,8 @@ export function statsView() {
       <div class="row"><span>운동한 날</span><span><b>${m0.days}일</b> ${delta(m0.days, m1.days)}</span></div>
       <div class="row"><span>세트</span><span><b>${m0.sets}</b> ${delta(m0.sets, m1.sets)}</span></div>
       <div class="row"><span>볼륨</span><span><b>${m0.volume.toLocaleString()}${unit()}</b> ${delta(m0.volume, m1.volume)}</span></div>
-      ${m0.days > m1.days ? '<p class="small">지난달보다 더 자주 했어 👍</p>' : ''}</section>` : ''}
-    ${prs.length ? `<section class="card"><h3>🏆 최고 기록</h3><ul class="prlist">${prs.map((x) => `<li><span>${esc(x.ex.name)}<br><span class="muted small">${fmtDate(x.date)}</span></span><b class="small">${prLabel(x)}</b></li>`).join('')}</ul></section>` : ''}
+      ${m0.days > m1.days ? '<p class="small">지난달보다 더 자주 했어</p>' : ''}</section>` : ''}
+    ${prs.length ? `<section class="card"><h3>최고 기록</h3><ul class="prlist">${prs.map((x) => `<li><span>${esc(x.ex.name)}<br><span class="muted small">${fmtDate(x.date)}</span></span><b class="small">${prLabel(x)}</b></li>`).join('')}</ul></section>` : ''}
     <section class="card"><h3>최근 7일 부위 균형</h3><p class="muted small">주 8~15세트 권장, 19세트부터 효율 뚝. 보조 근육은 반 세트로 셈</p>
       ${MUSCLES.map((m) => { const z = volumeZone(mus[m]); return `<div class="kv"><span>${m}</span>${bar((mus[m] / 20) * 100, z.cls)}<span class="small">${mus[m]} ${z.label}</span></div>`; }).join('')}
       ${done.length && lacking.length ? `<p class="warn small">부족: ${lacking.join(', ')}</p>` : ''}</section>

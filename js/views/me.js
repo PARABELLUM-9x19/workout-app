@@ -21,7 +21,7 @@ function bodyGuide(st, b) {
   const h = st.height / 100;
   const bmi = h ? w / (h * h) : null;
   const ffmi = h && b.fat ? (w * (1 - b.fat / 100)) / (h * h) : null;
-  const zone = h ? `BMI 23~27 = ${Math.ceil(23 * h * h)}~${Math.floor(27 * h * h)}kg${bmi < 23 ? ` → ${(23 * h * h - w).toFixed(1)}kg 더 채우자` : bmi > 27 ? ' → 커팅 구간' : ' 안에 들어옴 ✅'}` : '';
+  const zone = h ? `BMI 23~27 = ${Math.ceil(23 * h * h)}~${Math.floor(27 * h * h)}kg${bmi < 23 ? ` → ${(23 * h * h - w).toFixed(1)}kg 더 채우자` : bmi > 27 ? ' → 커팅 구간' : ' 안에 들어옴'}` : '';
   const pace = st.goal === '체력' ? `주 ${(w * 0.005).toFixed(1)}~${(w * 0.01).toFixed(1)}kg 감량 (하루 -300~500kcal)` : `주 ${(w * 0.0025).toFixed(2)}~${(w * 0.005).toFixed(2)}kg 증량 (하루 +200~300kcal, 이보다 빠르면 지방)`;
   return `<p class="small">${bmi ? `BMI ${bmi.toFixed(1)}${ffmi ? ` · FFMI ${ffmi.toFixed(1)}` : ''} · ` : ''}단백질 하루 ${Math.round(w * 1.6)}~${Math.round(w * 2.2)}g
     ${zone ? `<br>${zone}` : ''}<br><span class="muted">${pace}. 체중은 근육으로 채우고 체지방은 10~15% 유지</span></p>`;
@@ -98,7 +98,7 @@ function photoCard() {
   if (!ph.list) { loadPhotos(); return '<section class="card"><h3>눈바디</h3><p class="muted small">불러오는 중…</p></section>'; }
   const cmp = ph.sel.map((id) => ph.list.find((p) => p.id === id)).filter(Boolean).sort((a, b) => a.date.localeCompare(b.date));
   return `<section class="card"><h3>눈바디</h3>
-    <label class="big filebtn primary">📷 사진 추가<input type="file" accept="image/*" data-change="addPhoto" hidden></label>
+    <label class="big filebtn">사진 추가<input type="file" accept="image/*" data-change="addPhoto" hidden></label>
     ${ph.list.length ? `<p class="muted small">두 장 눌러서 비교 · 사진은 이 폰에만 저장되고 백업 파일엔 안 들어가</p>
     <div class="photos">${ph.list.map((p) => `<figure class="${ph.sel.includes(p.id) ? 'sel' : ''}"><button class="icon" data-act="pickPhoto" data-id="${p.id}" style="padding:0;width:100%"><img src="${ph.urls[p.id]}" alt="${p.date}"></button><figcaption>${p.date}</figcaption></figure>`).join('')}</div>
     ${cmp.length === 2 ? `<div class="cmp">${cmp.map((p) => `<figure><img src="${ph.urls[p.id]}" alt=""><figcaption>${p.date}</figcaption></figure>`).join('')}</div>

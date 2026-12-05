@@ -184,7 +184,7 @@ export function coachView() {
   }
   return `<div class="row"><h1 class="hello">AI 코치</h1><span class="tools">
       <button class="icon" data-act="coachNew" aria-label="새 대화">↺</button>
-      <button class="icon" data-act="coachForget" aria-label="키 지우기">🔑</button></span></div>
+      <button class="icon" data-act="coachForget" aria-label="키 지우기">키 삭제</button></span></div>
     ${chat.messages.length ? '' : '<p class="muted">내 기록을 다 보고 답해줘. 아래에서 골라도 되고 직접 물어봐도 돼.</p>'}
     <div class="chatlog">${chat.messages.map(bubble).join('')}${chat.busy ? `<div class="msg ai" id="live">${fmt(chat.live) || '<span class="dots">생각 중…</span>'}</div>` : ''}</div>
     <div class="chips wrap">${QUICK.map((q) => `<button class="chip" data-act="coachQuick" data-q="${esc(q)}" ${chat.busy ? 'disabled' : ''}>${q}</button>`).join('')}</div>

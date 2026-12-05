@@ -16,7 +16,7 @@ export function setupForm(title, intro) {
     <p class="label">구성</p>${radio('split', [['full', '매일 전신 (종목 돌려가며)'], ['split', '부위별 분할']], st.split)}
     <p class="label">주 몇 회</p>${radio('days', [2, 3, 4, 5, 6, 7].map((d) => [d, `${d}회`]), st.days)}
     <p class="label">한 번에</p>${radio('minutes', [20, 30, 45, 60].map((m) => [m, `${m}분`]), st.minutes)}
-    <button class="primary big">루틴 뽑기 🔥</button></form>
+    <button class="primary big">루틴 뽑기</button></form>
     ${preview ? previewCard() : ''}`;
 }
 
