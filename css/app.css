@@ -308,3 +308,6 @@ button[disabled], textarea[disabled] { opacity: .5; }
 .grid3 button { padding: 10px 12px; margin: 0; width: auto; }
 .card a, .label a { color: var(--acc); text-decoration: none; }
 .food-row.done span { color: var(--faint); text-decoration: line-through; }
+a.big { text-decoration: none; color: var(--fg); }
+.row2 > a.big { margin: 0; }
+.rchip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; background: var(--surface2); font-size: .8rem; color: var(--muted); }

@@ -97,6 +97,7 @@ export function cookRecipe(state, recipe, newId) {
   for (const u of recipe.uses ?? []) {
     const have = stockOf(state.pantry, u.name);
     const need = Number(u.qty) || 0;
+    if (!need) continue; // 양 없는 양념(적당량)은 재고 계산 안 함
     const haveQ = have ? toUnit(have.qty, have.unit, u.unit) : 0;
     if (haveQ == null || haveQ < need) short.push(u.name);
     if (have && haveQ != null) changeStock(state.pantry, u.name, -Math.min(need, haveQ), u.unit, newId);
