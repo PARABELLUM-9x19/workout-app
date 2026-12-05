@@ -220,7 +220,10 @@ export function partSets(state, days = 7, now = new Date()) {
 }
 
 // 부위별 회복도: 마지막으로 운동한 뒤 지난 시간 / 필요한 회복 시간
+// 매일 전신(주 5회 이상)은 종목을 돌려가며 부위당 세트를 나눠 하니까 하루(24시간)면 회복으로 봄
+export const dailyFull = (st) => st?.split === 'full' && st.days >= 5;
 export function recovery(state, now = new Date()) {
+  const need = (p) => (dailyFull(state.settings) ? 24 : RECOVERY_HOURS[p]);
   const part = partOf(state);
   const last = {};
   for (const wo of state.workouts) {
@@ -234,7 +237,7 @@ export function recovery(state, now = new Date()) {
   return PARTS.map((p) => {
     if (!last[p]) return { part: p, pct: 100, hours: null };
     const hours = (now - last[p]) / HOUR;
-    return { part: p, pct: Math.min(100, Math.round((hours / RECOVERY_HOURS[p]) * 100)), hours: Math.round(hours) };
+    return { part: p, pct: Math.min(100, Math.round((hours / need(p)) * 100)), hours: Math.round(hours) };
   });
 }
 

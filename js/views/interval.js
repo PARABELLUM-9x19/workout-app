@@ -1,5 +1,6 @@
 // 인터벌 타이머 (타바타 등): 운동/휴식 반복, 소리·진동, 화면 꺼짐 방지
-import { render, clock, go } from '../store.js';
+import { store, commit, render, clock, go, toast } from '../store.js';
+import { uid } from '../db.js';
 
 const PRESETS = [
   { name: '타바타', work: 20, rest: 10, rounds: 8 },
@@ -24,6 +25,7 @@ function next() {
     iv.round += 1; iv.phase = 'work'; iv.end = Date.now() + iv.work * 1000; beep(1200, 2);
   } else if (iv.round >= iv.rounds) {
     stop(); iv.phase = 'done'; beep(880, 3); navigator.vibrate?.([300, 150, 300]);
+    save();
   } else {
     iv.phase = 'rest'; iv.end = Date.now() + iv.rest * 1000; beep(600, 1);
   }
@@ -38,6 +40,16 @@ function tick() {
   iv.left = left;
   const el = document.getElementById('ivT');
   if (el) el.textContent = clock(left);
+}
+
+// 끝까지 하면 기록으로 남김 → 그날 출석(연속 일수)에 들어감
+function save() {
+  const end = new Date();
+  const total = iv.rounds * iv.work + (iv.rounds - 1) * iv.rest;
+  store.state.workouts.push({ id: uid(), date: new Date(end - total * 1000).toISOString(), end: end.toISOString(), routineId: 'interval', finished: true,
+    note: `인터벌 ${iv.work}초/${iv.rest}초 × ${iv.rounds}라운드`, entries: [] });
+  commit();
+  toast('기록했어. 오늘 출석 인정');
 }
 
 function stop() {

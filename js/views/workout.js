@@ -168,7 +168,8 @@ function entryCard(wo, e, i) {
     ${e.group ? `<p class="eyebrow ss-tag">슈퍼세트 ${group.indexOf(e) + 1}/${group.length}</p>` : ''}
     <div class="row"><h3>${esc(ex.name)}</h3><span class="tools">
       ${i < wo.entries.length - 1 ? `<button class="icon ${e.group && e.group === wo.entries[i + 1].group ? 'on' : ''}" data-act="toggleSuperset" data-i="${i}" aria-label="다음 종목과 슈퍼세트"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg></button>` : ''}
-      <button class="icon" data-act="moveEntry" data-i="${i}" data-d="-1" aria-label="위로">↑</button>
+      ${i > 0 ? `<button class="icon" data-act="moveEntry" data-i="${i}" data-d="-1" aria-label="위로">↑</button>` : ''}
+      ${i < wo.entries.length - 1 ? `<button class="icon" data-act="moveEntry" data-i="${i}" data-d="1" aria-label="아래로">↓</button>` : ''}
       <button class="icon" data-act="rmEntry" data-i="${i}" aria-label="종목 빼기">✕</button></span></div>
     <p class="muted small">${e.target ? `목표 ${fmtTarget(ex, e.target)} · <b>${done}/${e.target.sets}</b>` : ''}${prev ? `${e.target ? ' · ' : ''}지난번 ${prev.map((x) => `${x.type === 'w' ? 'W' : ''}${fmtSet(ex, x, true)}`).join(', ')}` : ''}</p>
     ${ex.note ? `<p class="note">${esc(ex.note)}</p>` : ''}
@@ -200,14 +201,14 @@ function workoutView(wo) {
         <span>${wo.entries.map((e, i) => `<i class="${i === focus.i ? 'cur' : ''} ${e.target && e.sets.filter((x) => x.type !== 'w').length >= e.target.sets ? 'ok' : ''}"></i>`).join('')}</span>
         <button data-act="focusGo" data-d="1" ${focus.i >= n - 1 ? 'disabled' : ''} aria-label="다음 종목"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button></div>${entryCard(wo, wo.entries[focus.i], focus.i)}`
     : wo.entries.map((e, i) => entryCard(wo, e, i)).join('');
-  return `<div class="row"><div><p class="eyebrow">${fmtDate(wo.date)}</p><h1 class="hello">운동 중</h1></div><span class="pill" id="elapsed"></span></div>
+  return `<div class="row"><div><p class="eyebrow">${fmtDate(wo.date)}</p><h1 class="hello">${wo.orig ? '기록 수정' : '운동 중'}</h1></div>${wo.orig ? '' : '<span class="pill" id="elapsed"></span>'}</div>
     <div class="row2 modebar"><button class="chip ${focus.on ? '' : 'on'}" data-act="setFocus" data-v="0">전체 보기</button><button class="chip ${focus.on ? 'on' : ''}" data-act="setFocus" data-v="1">한 종목씩</button></div>
     ${setupGuide(wo)}
     ${cards}
     <button class="big ghost" data-act="addEntry">+ 종목 추가</button>
     <textarea data-change="woNote" placeholder="메모 (컨디션, 특이사항)">${esc(wo.note)}</textarea>
     <button class="big primary" data-act="finish">운동 끝내기</button>
-    <button class="big danger" data-act="discard">이번 운동 버리기</button>`;
+    <button class="big danger" data-act="discard">${wo.orig ? '수정 취소' : '이번 운동 버리기'}</button>`;
 }
 
 export function todayView() {
@@ -386,8 +387,12 @@ export const workoutActions = {
   },
   moveEntry({ i, d }) {
     const es = active().entries, a = Number(i), b = a + Number(d);
-    if (b < 0) return;
-    [es[a], es[b]] = [es[b], es[a]]; commit();
+    if (b < 0 || b >= es.length) return;
+    [es[a], es[b]] = [es[b], es[a]];
+    // 옮겨서 떨어진 슈퍼세트는 풀기 (바로 옆에 같은 묶음이 있어야 유지)
+    es.forEach((x, j) => { if (x.group && es[j - 1]?.group !== x.group && es[j + 1]?.group !== x.group) x.group = null; });
+    if (focus.on && focus.i === a) focus.i = b;
+    commit();
   },
   addEntry() {
     const wo = active();
@@ -399,11 +404,12 @@ export const workoutActions = {
     const wo = active();
     wo.entries = wo.entries.filter((e) => e.sets.length);
     if (!wo.entries.length) {
-      if (!confirm('기록한 세트가 없어. 이 운동을 지울까?')) return;
+      if (!confirm(wo.orig ? '세트를 다 지웠어. 이 기록을 삭제할까?' : '기록한 세트가 없어. 이 운동을 지울까?')) return;
       s.workouts = s.workouts.filter((w) => w !== wo);
     } else {
       wo.finished = true;
       wo.end ??= new Date().toISOString();
+      delete wo.orig;
       summaryId = wo.id;
     }
     timer.end = 0;
@@ -412,8 +418,16 @@ export const workoutActions = {
     window.scrollTo(0, 0);
   },
   discard() {
-    if (!confirm('이번 운동 기록을 버릴까?')) return;
-    store.state.workouts = store.state.workouts.filter((w) => w.finished);
+    const wo = active();
+    if (wo.orig) {
+      // 지난 기록 수정 중: 지우지 말고 수정 전으로 되돌림
+      if (!confirm('수정한 내용을 버리고 원래 기록으로 되돌릴까?')) return;
+      Object.assign(wo, wo.orig, { finished: true });
+      delete wo.orig;
+    } else {
+      if (!confirm('이번 운동 기록을 버릴까?')) return;
+      store.state.workouts = store.state.workouts.filter((w) => w !== wo);
+    }
     timer.end = 0;
     clearDrafts();
     commit();

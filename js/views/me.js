@@ -71,7 +71,8 @@ export function meView() {
     ${syncCard()}
     <section class="card"><h3>백업</h3>
       <p class="small">데이터는 이 폰 안에만 저장돼. 폰 바꾸거나 브라우저 데이터 지우기 전에 백업해 둬.</p>
-      <p class="${days === null || days > 7 ? 'warn' : 'muted'} small">마지막 백업: ${days === null ? '없음' : `${days}일 전`}</p>
+      ${syncOn() ? '<p class="muted small">자동 동기화가 켜져 있어서 기록은 GitHub에 계속 저장되고 있어. 파일 백업은 추가 보험.</p>' : ''}
+      <p class="${!syncOn() && (days === null || days > 7) ? 'warn' : 'muted'} small">마지막 파일 백업: ${days === null ? '없음' : `${days}일 전`}</p>
       <button class="big primary" data-act="exportJSON">백업 파일 받기 (JSON)</button>
       <button class="big" data-act="exportCSV">엑셀용 내보내기 (CSV)</button>
       <label class="big filebtn">백업 파일 불러오기<input type="file" accept="application/json,.json" data-change="importFile" hidden></label>

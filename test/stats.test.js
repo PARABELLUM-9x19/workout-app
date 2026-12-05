@@ -109,7 +109,7 @@ test('migrate: v1 데이터 변환', () => {
   const v1 = { version: 1, exercises: [{ id: 'b', name: '벤치프레스', cat: '가슴' }, { id: 'z', name: '내 운동', cat: '' }], routines: [{ id: 'A', name: 'x', exerciseIds: ['b'] }],
     workouts: [{ id: '1', date: '2026-12-01T10:00:00Z', finished: true, entries: [{ exerciseId: 'b', sets: [{ w: 60, r: 8 }] }] }] };
   const s = migrate(v1);
-  assert.equal(s.version, 4);
+  assert.equal(s.version, 5);
   assert.equal(s.exercises[0].id, 'b');
   assert.deepEqual(s.exercises[0].needs, ['헬스장']);
   assert.equal(s.exercises[1].kind, 'w');
@@ -210,7 +210,7 @@ test('퀵블럭 38kg 세트, 0.5kg 없음, 잠금 2.5kg: 8~38kg 2kg 단위', () 
 
 test('v3 → v4: 0.5kg 원판 빼고 잠금 무게 추가', () => {
   const s = migrate({ version: 3, exercises: [], routines: [], workouts: [], body: [], settings: { db: { handle: 5.5, plates: [{ w: 2, n: 14 }, { w: 1, n: 2 }, { w: 0.5, n: 2 }] } } });
-  assert.equal(s.version, 4);
+  assert.equal(s.version, 5);
   assert.deepEqual(s.settings.db.plates.map((p) => p.w), [2, 1]);
   assert.equal(s.settings.db.lock, 2.5);
 });
@@ -226,4 +226,19 @@ test('매일 전신 7일: 근육별 주간 세트가 목표 구간 안, 60분이
     if (goal === '근비대' && minutes === 60) assert.ok(routines.every((r) => r.items.reduce((n, i) => n + i.sets, 0) >= 15));
     for (const m of Object.keys(v)) assert.ok(v[m] <= 18, `${m} ${v[m]}`);
   }
+});
+
+test('v4 → v5: 기본 휴식 60초만 120초로', () => {
+  const base = { version: 4, exercises: [], routines: [], workouts: [], body: [] };
+  assert.equal(migrate({ ...base, settings: { rest: 60 } }).settings.rest, 120);
+  assert.equal(migrate({ ...base, settings: { rest: 90 } }).settings.rest, 90);
+});
+
+test('매일 전신(주 5회 이상)은 하루면 회복', () => {
+  const now = new Date('2026-12-05T18:00:00');
+  const st = (days) => ({ exercises: [{ id: 'q', part: '하체' }], settings: { split: 'full', days },
+    workouts: [{ finished: true, date: '2026-12-04T18:00:00', end: '2026-12-04T19:00:00', entries: [{ exerciseId: 'q', sets: [{ w: 10, r: 10, type: 'n' }] }] }] });
+  const leg = (s) => recovery(s, now).find((r) => r.part === '하체').pct;
+  assert.equal(leg(st(7)), 96);
+  assert.equal(leg(st(3)), 32);
 });
