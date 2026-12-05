@@ -7,7 +7,7 @@ export function dumbbellOptions(db) {
   const best = new Map();
   const walk = (i, side, sum, count) => {
     if (i === sizes.length) {
-      const w = r2(db.handle + 2 * sum);
+      const w = r2(db.handle + (db.lock ?? 0) + 2 * sum);
       const cur = best.get(w);
       if (!cur || count < cur.count) best.set(w, { w, side: side.filter((x) => x.n), count });
       return;
@@ -26,7 +26,7 @@ export function stepWeight(opts, w, dir) {
   return opts[Math.max(0, Math.min(opts.length - 1, i + dir))].w;
 }
 
-export const sideText = (opt) => (opt.side.length ? opt.side.map((p) => `${p.w}kg ${p.n}장`).join(' + ') : '손잡이만');
+export const sideText = (opt) => (opt.side.length ? opt.side.map((p) => `${p.w}kg ${p.n}장`).join(' + ') : '원판 없이 (손잡이+잠금만)');
 
 // 앞 운동 무게에서 바꿀 때 한쪽에 뭘 빼고 끼울지
 export function changeText(from, to) {

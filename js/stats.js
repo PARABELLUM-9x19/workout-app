@@ -102,7 +102,8 @@ export function progression(state, ex, targetReps, settings) {
     const opts = usesDb ? dumbbellOptions(settings.db) : null;
     const step = (w, dir) => (usesDb ? stepWeight(opts, w, dir) : round1(Math.max(0, w + dir * settings.step)));
     if (hit) {
-      const next = easy ? step(step(top, 1), 1) : step(top, 1);
+      const two = step(step(top, 1), 1);
+      const next = easy && (two - top) / top <= 0.15 ? two : step(top, 1); // 여유 있어도 한 번에 15% 넘게는 안 올림
       if (next <= top) return { r: targetReps + 2, reason: `덤벨 최대 무게라 횟수를 ${targetReps + 2}회로 늘려봐` };
       return { w: next, reason: easy ? `지난번 ${top}kg ${targetReps}회가 여유 있었어(RPE 7 이하)` : `지난번 ${top}kg로 ${targetReps}회 다 채움` };
     }

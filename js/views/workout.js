@@ -123,7 +123,7 @@ function setupGuide(wo) {
     prev = opt;
   }
   if (!rows.length) return '';
-  return `<details class="card" ${wo.entries.some((e) => e.sets.length) ? '' : 'open'}><summary><b>🔧 덤벨 세팅 순서</b> <span class="muted small">한쪽 기준</span></summary>${plateLegend(store.state.settings.db)}${rows.join('')}</details>`;
+  return `<details class="card" ${wo.entries.some((e) => e.sets.length) ? '' : 'open'}><summary><b>🔧 덤벨 세팅 순서</b> <span class="muted small">덤벨 1개 무게, 두 개 똑같이 · 원판은 한쪽 기준</span></summary>${plateLegend(store.state.settings.db)}${rows.join('')}</details>`;
 }
 
 // 워밍업 추천: 작업 무게의 50%×8, 75%×4 (덤벨이면 실제 맞출 수 있는 무게)

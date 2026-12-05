@@ -6,7 +6,7 @@ import { migrate } from '../js/db.js';
 import { recommendToday } from '../js/recommend.js';
 
 const mk = () => ({
-  version: 3,
+  version: 4,
   exercises: [{ id: 'b', name: '벤치프레스', part: '가슴', needs: ['헬스장'], kind: 'w' }, { id: 's', name: '스쿼트', part: '하체', needs: ['헬스장'], kind: 'w' },
     { id: 'r', name: '원암 덤벨로우', part: '등', needs: ['덤벨'], kind: 'w' }, { id: 'p', name: '푸시업', part: '가슴', needs: [], kind: 'r', harder: '디클라인 푸시업' }],
   routines: [],
@@ -109,7 +109,7 @@ test('migrate: v1 데이터 변환', () => {
   const v1 = { version: 1, exercises: [{ id: 'b', name: '벤치프레스', cat: '가슴' }, { id: 'z', name: '내 운동', cat: '' }], routines: [{ id: 'A', name: 'x', exerciseIds: ['b'] }],
     workouts: [{ id: '1', date: '2026-12-01T10:00:00Z', finished: true, entries: [{ exerciseId: 'b', sets: [{ w: 60, r: 8 }] }] }] };
   const s = migrate(v1);
-  assert.equal(s.version, 3);
+  assert.equal(s.version, 4);
   assert.equal(s.exercises[0].id, 'b');
   assert.deepEqual(s.exercises[0].needs, ['헬스장']);
   assert.equal(s.exercises[1].kind, 'w');
@@ -166,7 +166,7 @@ test('progression: 실패 세트·RPE·연속 미달 반영', () => {
   const r = s.exercises.find((e) => e.id === 'r');
   const add = (id, date, sets) => s.workouts.push({ id, date, finished: true, entries: [{ exerciseId: 'r', sets }] });
   add('a', '2026-12-04T10:00:00Z', [{ w: 11.5, r: 10, type: 'n', rpe: 7 }, { w: 11.5, r: 10, type: 'n', rpe: 6 }]);
-  assert.equal(progression(s, r, 10, s.settings).w, 15.5); // 여유 → 두 단계
+  assert.equal(progression(s, r, 10, s.settings).w, 13.5); // 여유 있어도 두 단계(+35%)는 과해서 한 단계
   add('b', '2026-12-05T10:00:00Z', [{ w: 11.5, r: 10, type: 'n' }, { w: 11.5, r: 10, type: 'f' }]);
   assert.equal(progression(s, r, 10, s.settings).w, 11.5); // 실패 세트 → 유지
   add('c', '2026-12-06T10:00:00Z', [{ w: 13.5, r: 8, type: 'n' }]);
@@ -198,4 +198,19 @@ test('연속 일수: 오늘 안 했으면 어제부터 세고, 하루 빠지면 
   assert.equal(doneToday({ workouts: [wo(4)] }, now), false);
   assert.equal(dayStreak({ workouts: [wo(2), wo(4), wo(5)] }, now), 2);
   assert.equal(dayStreak({ workouts: [wo(2), wo(3)] }, now), 0);
+});
+
+test('퀵블럭 38kg 세트, 0.5kg 없음, 잠금 2.5kg: 8~38kg 2kg 단위', () => {
+  const o = dumbbellOptions({ handle: 5.5, lock: 2.5, plates: [{ w: 2, n: 14 }, { w: 1, n: 2 }] });
+  assert.equal(o[0].w, 8);
+  assert.equal(o.at(-1).w, 38);
+  assert.equal(o.length, 16);
+  assert.equal(sideText(nearest(o, 14)), '2kg 1장 + 1kg 1장');
+});
+
+test('v3 → v4: 0.5kg 원판 빼고 잠금 무게 추가', () => {
+  const s = migrate({ version: 3, exercises: [], routines: [], workouts: [], body: [], settings: { db: { handle: 5.5, plates: [{ w: 2, n: 14 }, { w: 1, n: 2 }, { w: 0.5, n: 2 }] } } });
+  assert.equal(s.version, 4);
+  assert.deepEqual(s.settings.db.plates.map((p) => p.w), [2, 1]);
+  assert.equal(s.settings.db.lock, 2.5);
 });
