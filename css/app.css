@@ -222,10 +222,10 @@ nav a.on { color: var(--acc); }
   -webkit-backdrop-filter: blur(22px) saturate(170%); backdrop-filter: blur(22px) saturate(170%);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 10px 30px rgba(0,0,0,.35);
 }
-#timer.work { border-color: rgba(63,174,106,.45); }
+#timer.work, #timer.warm { border-color: rgba(63,174,106,.45); }
 #timer[hidden] { display: none; }
 #timer > i { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--acc); transition: width .5s linear; }
-#timer.work > i { background: var(--ok); }
+#timer.work > i, #timer.warm > i { background: var(--ok); }
 #timer span { font-size: .82rem; color: var(--muted); max-width: 30%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #timer b { flex: 1; font-size: 1.6rem; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 #timer button { padding: 9px 12px; font-size: .82rem; border-radius: 14px; background: rgba(255,255,255,.08); border: 0; }
@@ -455,3 +455,11 @@ button[data-act=recipeFav][aria-pressed=true] { color: var(--acc); border-color:
 .ing-q { display: flex; align-items: baseline; justify-content: center; gap: 4px; background: var(--field); border-radius: 12px; padding: 0 10px; }
 .ing-q input { width: 100%; min-width: 0; margin: 0; padding: 10px 0; background: transparent; border: 0; text-align: right; font-size: 1.1rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .ing-q span { color: var(--muted); font-size: .85rem; min-width: 2.2em; }
+
+/* 운동 전 워밍업 */
+.warmup .wu-list { list-style: none; margin: 10px 0 6px; padding: 0; display: grid; gap: 6px; }
+.warmup .wu-list li { padding: 8px 10px; border-radius: 12px; background: rgba(255,255,255,.04); border: 1px solid transparent; }
+.warmup .wu-list li small { display: block; color: var(--muted); font-size: .78rem; margin-top: 2px; }
+.warmup .wu-list li.cur { border-color: var(--ok); background: rgba(63,174,106,.12); }
+.warmup .wu-list li.ok { opacity: .5; }
+.warmup .wu-list li.ok span:first-child::after { content: ' ✓'; color: var(--ok); }
