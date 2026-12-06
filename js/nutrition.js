@@ -23,9 +23,10 @@ export function nutritionTargets(state, now = new Date()) {
 
 // 끼니별 레시피 추천: 시각으로 끼니 고르기, 그 끼니에 채울 단백질
 // 아침은 가볍게(하루 목표의 20%), 점심 30%, 저녁은 남은 단백질 전부를 요리로 채움
+// 간식은 가볍게 고단백(15%, 쉐이크·요거트·계란 정도)
 // 외식 점심은 말로 적기로 기록하면 남은 단백질에서 빠져서 저녁 추천이 그만큼 덜 채움
 export const mealAt = (d = new Date()) => (d.getHours() < 11 ? '아침' : d.getHours() < 16 ? '점심' : '저녁');
-const MEAL_SHARE = { 아침: 0.2, 점심: 0.3 };
+const MEAL_SHARE = { 아침: 0.2, 점심: 0.3, 간식: 0.15 };
 export function mealProtein(goalP, leftP, meal) {
   return meal in MEAL_SHARE ? Math.min(leftP, Math.round(goalP * MEAL_SHARE[meal])) : leftP;
 }
