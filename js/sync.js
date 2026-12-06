@@ -1,11 +1,10 @@
 // 비공개 GitHub 레포에 기록 자동 동기화 (backup.json 한 파일)
 // 토큰은 이 기기 localStorage에만 (백업 파일에도 안 들어감)
-import { store, render, toast } from './store.js';
+import { store, render, toast, refresh } from './store.js';
 import { save } from './db.js';
 import { toJSON, parseBackup } from './backup.js';
 import { mergeStates } from './merge.js';
 import { applyNote } from './nutrition.js';
-import { uid } from './db.js';
 import { addImported } from './share.js';
 import { allPhotos, putPhoto, delPhoto } from './photos.js';
 import { cardioWorkout, latestWeight } from './cardio.js';
@@ -70,6 +69,7 @@ export async function sync(manual = false) {
   if (!syncOn() || status.busy || !navigator.onLine) return;
   status.busy = true;
   try {
+    if (refresh()) render(); // 다른 창이 더 최신을 저장했으면 그걸로 (오래된 기록으로 덮어쓰지 않게)
     const m = meta();
     const remote = await getRemote();
     const dirty = !m.lastSync || (store.state.savedAt || '') > m.lastSync;
@@ -151,10 +151,12 @@ async function syncAi() {
     if (!files.has(`${r.id}.json`)) continue;
     const f = await gh(`repos/${repo()}/contents/responses/${r.id}.json`);
     try { r.result = JSON.parse(dec(f.content)); r.status = 'done'; got++; } catch { r.status = 'error'; continue; }
-    if (r.type === 'note') r.done = applyNote(store.state, r.result, uid, r.slot ? { slot: r.slot, date: r.date } : {}); // 말로 적은 건 바로 반영 (화면에서 되돌리기 가능)
-    if (r.type === 'import') r.added = addImported(store.state, r.result, uid); // 가져온 레시피는 바로 레시피북에
+    // 새 항목 id는 요청 id에서 만듦: 두 기기(창)가 같은 결과를 각자 반영해도 합칠 때 하나로 겹침
+    let n = 0; const rid = () => `${r.id}-${n++}`;
+    if (r.type === 'note') r.done = applyNote(store.state, r.result, rid, r.slot ? { slot: r.slot, date: r.date } : {}); // 말로 적은 건 바로 반영 (화면에서 되돌리기 가능)
+    if (r.type === 'import') r.added = addImported(store.state, r.result, rid); // 가져온 레시피는 바로 레시피북에
     if (r.type === 'cardio_capture') {
-      const wo = cardioWorkout(r, r.result, latestWeight(store.state), uid());
+      const wo = cardioWorkout(r, r.result, latestWeight(store.state), rid());
       if (wo) { store.state.workouts.push(wo); r.woId = wo.id; }
       await dropReqPhoto(r.id); // 캡처엔 위치(지도)가 있을 수 있어서 처리 끝나면 바로 지움
     }

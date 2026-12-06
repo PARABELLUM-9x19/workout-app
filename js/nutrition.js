@@ -132,6 +132,7 @@ export function applyNote(state, res, newId, at = {}) {
   for (const m0 of res.meals ?? []) {
     const m = { ...m0, ...at };
     const id = newId();
+    if (state.meals.some((x) => x.id === id)) { done.meals.push(id); continue; } // 이미 반영됨
     state.meals.push({ id, date: m.date, slot: m.slot || '간식', qty: 1, name: m.name, serving: m.serving ?? '', kcal: +m.kcal || 0, p: +m.p || 0, c: +m.c || 0, f: +m.f || 0, water: estWater(m), ai: true });
     done.meals.push(id);
   }
