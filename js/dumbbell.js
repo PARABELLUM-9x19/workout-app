@@ -1,4 +1,9 @@
 // 원판 끼우는 조절 덤벨 계산. 원판은 양쪽에 똑같이 끼운다고 보고 한쪽 기준으로 알려줌.
+import { SINGLE_DUMBBELL } from './config.js';
+
+// 이 종목에 덤벨 몇 개 쓰는지 (1 = 한 개, 2 = 양손 한 쌍)
+export const dbCount = (ex) => ex?.dbCount ?? (SINGLE_DUMBBELL.has(ex?.name) ? 1 : 2);
+
 const r2 = (x) => Math.round(x * 100) / 100;
 
 // 만들 수 있는 모든 무게와, 그 무게를 가장 적은 장수로 만드는 한쪽 구성
@@ -41,7 +46,7 @@ export function changeText(from, to) {
 const PLATE_STYLE = { 2: ['#3182F6', 9, 54], 1: ['#22C55E', 7, 44], 0.5: ['#F59E0B', 5, 36] };
 const plateStyle = (w) => PLATE_STYLE[w] ?? ['#A78BFA', 6, 40];
 
-export function dumbbellSvg(opt, h = 64) {
+export function dumbbellSvg(opt, h = 64, count = 1) {
   const plates = opt.side.flatMap((p) => Array(p.n).fill(p.w)).sort((a, b) => b - a);
   const gap = 1.5, grip = 56, lock = 6;
   const sideW = plates.reduce((s, w) => s + plateStyle(w)[1] + gap, 0) + lock + 6;
@@ -57,10 +62,12 @@ export function dumbbellSvg(opt, h = 64) {
     }
     rects.push(`<rect x="${dir > 0 ? x : x - lock}" y="${cy - 9}" width="${lock}" height="18" rx="2" fill="#6B7280"/>`);
   }
-  return `<svg class="db" viewBox="0 0 ${W} ${h}" height="${h}" role="img" aria-label="한쪽 ${sideText(opt)}">
-    <rect x="${W / 2 - grip / 2 - 4}" y="${cy - 4}" width="${grip + 8}" height="8" rx="4" fill="#9CA3AF"/>
+  const one = `<rect x="${W / 2 - grip / 2 - 4}" y="${cy - 4}" width="${grip + 8}" height="8" rx="4" fill="#9CA3AF"/>
     <rect x="${W / 2 - grip / 2 + 8}" y="${cy - 6}" width="${grip - 16}" height="12" rx="6" fill="#4B5563"/>
-    ${rects.join('')}</svg>`;
+    ${rects.join('')}`;
+  const H = h * count;
+  const body = count === 2 ? `<g>${one}</g><g transform="translate(0 ${h})">${one}</g>` : one;
+  return `<svg class="db" viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="덤벨 ${count === 2 ? '두 개' : '한 개'}, 한쪽 ${sideText(opt)}">${body}</svg>`;
 }
 
 export const plateLegend = (db) => `<div class="legend">${db.plates.filter((p) => p.n).map((p) => `<span><i style="background:${plateStyle(p.w)[0]}"></i>${p.w}kg</span>`).join('')}<span><i style="background:#6B7280"></i>잠금</span></div>`;
