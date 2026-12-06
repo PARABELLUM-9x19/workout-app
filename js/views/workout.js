@@ -2,7 +2,7 @@
 import { DEFAULT_SET, SET_TYPES, BARBELL, START_WEIGHT } from '../config.js';
 import { store, commit, render, esc, exById, exName, active, unit, fmtDate, fmtDur, clock, toast, bar, go, fmtSet, fmtTarget, today as todayKey } from '../store.js';
 import { uid, canDo } from '../db.js';
-import { setsLeft, finishWorkout, resumeWorkout, lastSets, checkPR, progression, plates, weeklySummary, workoutVolume, workoutSets, dayStreak, doneToday, plateaus, deloadAdvice } from '../stats.js';
+import { setsLeft, finishWorkout, resumeWorkout, unfinishedToday, lastSets, checkPR, progression, plates, weeklySummary, workoutVolume, workoutSets, dayStreak, doneToday, plateaus, deloadAdvice } from '../stats.js';
 import { dumbbellOptions, dbCount, nearest, stepWeight, sideText, changeText, dumbbellSvg, plateLegend } from '../dumbbell.js';
 import { recommendToday } from '../recommend.js';
 import { openPicker } from './picker.js';
@@ -121,11 +121,19 @@ function home() {
   const mini = !today && s.workouts.some((w) => w.finished)
     ? `<div class="group">${row('startMini', I.flame, 'orange', days ? `${days}일 연속 지키기` : '오늘 하나라도 하자', '시간 없으면 맨몸 5분만 해도 출석', '<span class="end btn">5분 미니</span>')}</div>` : '';
   const low = rec.recovery.filter((r) => r.pct < 80);
-  return `<div class="home-top"><div><p class="eyebrow">${fmtDate(new Date().toISOString())}</p><h1 class="hello">${today ? '오늘 완료' : '오늘도 조지자'}</h1></div>${days ? `<span class="streak-badge">${I.flame.replace('<path', '<path fill="currentColor" stroke="none"')}${days}일</span>` : ''}</div>
+  return `<div class="home-top"><div><p class="eyebrow">${fmtDate(new Date().toISOString())}</p><h1 class="hello">${unfinishedToday(s) ? '조금 남았어' : today ? '오늘 완료' : '오늘도 조지자'}</h1></div>${days ? `<span class="streak-badge">${I.flame.replace('<path', '<path fill="currentColor" stroke="none"')}${days}일</span>` : ''}</div>
     ${sum ? summaryCard(sum) : ''}
     ${deloadCard}
     ${new Date().getDay() === 1 && s.workouts.some((w) => w.finished && Date.now() - new Date(w.date) < 8 * 864e5) ? `<div class="group">${row('goReport', I.doc, 'blue', '지난주 리포트 나왔어', '운동한 날, 세트, 신기록, 체중, 단백질', '보기 ›')}</div>` : ''}
-    <section class="card hero-card"><p class="eyebrow">오늘 할 운동</p>${recCard}</section>
+    ${(() => {
+      const u = unfinishedToday(s); // 오늘 하다 만 운동이 있으면 다음 루틴 말고 그걸 먼저
+      if (!u) return `<section class="card hero-card"><p class="eyebrow">오늘 할 운동</p>${recCard}</section>`;
+      const name = s.routines.find((r) => r.id === u.routineId)?.name;
+      return `<section class="card hero-card"><p class="eyebrow">오늘 덜 한 운동</p><p class="big-title">${esc(name ?? '오늘 운동')}</p>
+        <div class="meta"><span>${workoutSets(u)}세트 했어</span><span>${u.left.length}종목 남음</span></div>
+        <ol class="preview">${u.left.map(({ e }, i) => `<li><i>${i + 1}</i><span>${esc(exName(e.exerciseId))}</span><small>${e.target ? fmtTarget(exById(e.exerciseId), e.target) : ''}</small></li>`).join('')}</ol>
+        <button class="big primary" data-act="resume" data-id="${u.id}">이어서 하기</button></section>`;
+    })()}
     ${mini}
     ${(() => {
       const perWeek = Math.min(7, s.settings.days || 7);
@@ -150,8 +158,7 @@ function summaryCard(wo) {
   const vol = workoutVolume(wo);
   return `<section class="card done"><div class="row"><p class="eyebrow">운동 완료</p><button class="icon" data-act="closeSummary" aria-label="닫기">✕</button></div>
     <div class="stats3"><div><b>${fmtDur(new Date(wo.end) - new Date(wo.date))}</b><span>시간</span></div><div><b>${workoutSets(wo)}</b><span>세트</span></div><div><b>${vol ? vol.toLocaleString() : wo.entries.length}</b><span>${vol ? `볼륨 ${unit()}` : '종목'}</span></div></div>
-    ${prs.length ? `<p>기록 갱신 ${prs.length}개 · ${[...new Set(prs)].map(esc).join(', ')}</p>` : ''}
-    ${wo.left?.length ? `<div class="row"><span class="small muted">안 한 종목 ${wo.left.length}개 남았어</span><button class="ghost" data-act="resume" data-id="${wo.id}">이어서 하기</button></div>` : ''}</section>`;
+    ${prs.length ? `<p>기록 갱신 ${prs.length}개 · ${[...new Set(prs)].map(esc).join(', ')}</p>` : ''}</section>`;
 }
 
 // ---------- 운동 중 화면 ----------

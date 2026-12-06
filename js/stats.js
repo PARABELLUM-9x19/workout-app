@@ -24,6 +24,9 @@ export function finishWorkout(wo, now = new Date()) {
   wo.end ??= now.toISOString();
   delete wo.orig;
 }
+// 오늘 끝냈는데 안 한 종목이 남은 운동 (홈에서 다음 루틴 대신 이어서 하기)
+export const unfinishedToday = (state, now = new Date()) =>
+  state.workouts.filter((w) => w.finished && w.left?.length && dayKey(w.date) === dayKey(now)).at(-1) ?? null;
 export function resumeWorkout(wo) {
   for (const { i, e } of wo.left ?? []) wo.entries.splice(Math.min(i, wo.entries.length), 0, e);
   delete wo.left; delete wo.end;

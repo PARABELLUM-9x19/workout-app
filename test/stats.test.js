@@ -391,3 +391,12 @@ test('실수로 끝낸 운동: 남은 세트 세고, 끝내면 빈 종목 보관
   assert.equal(ed.left, undefined);
   assert.equal(ed.orig, undefined);
 });
+
+test('홈: 오늘 끝냈지만 남은 종목이 있는 운동만 이어서 하기 대상', async () => {
+  const { unfinishedToday } = await import('../js/stats.js');
+  const now = new Date('2026-12-06T18:50:00');
+  const left = [{ i: 2, e: { exerciseId: 'c', sets: [] } }];
+  assert.equal(unfinishedToday({ workouts: [{ id: 'a', date: '2026-12-06T18:37:00', finished: true }] }, now), null);
+  assert.equal(unfinishedToday({ workouts: [{ id: 'y', date: '2026-12-05T18:37:00', finished: true, left }] }, now), null);
+  assert.equal(unfinishedToday({ workouts: [{ id: 't', date: '2026-12-06T18:37:00', finished: true, left }] }, now)?.id, 't');
+});
