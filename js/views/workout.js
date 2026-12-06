@@ -9,6 +9,7 @@ import { openPicker } from './picker.js';
 import { GUIDES, videoLink } from '../guides.js';
 import { setupForm } from './setup.js';
 import { quickPlan } from '../generator.js';
+import { ROTATE_DAYS } from '../rotate.js';
 import { reportUi } from './stats.js';
 import { routineLoad } from '../stats.js';
 import { bodyMap, rings, recColor } from './bodymap.js';
@@ -99,6 +100,7 @@ function home() {
     plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
     timer: '<svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg>',
     doc: '<svg viewBox="0 0 24 24"><path d="M7 3h7l4 4v14H7z"/><path d="M10 12h5M10 16h5"/></svg>',
+    swap: '<svg viewBox="0 0 24 24"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg>',
     pulse: '<svg viewBox="0 0 24 24"><path d="M3 12h4l2-5 4 10 2-5h6"/></svg>',
   };
   const row = (act, ic, color, title, sub, end, extra = '') => `<button class="lrow" data-act="${act}" ${extra}><span class="ic ${color}">${ic}</span><span class="tx">${title}${sub ? `<small>${sub}</small>` : ''}</span>${end ? (end.startsWith('<') ? end : `<span class="end">${end}</span>`) : ''}</button>`;
@@ -118,12 +120,18 @@ function home() {
        <button class="ghost" data-act="deloadEnd">끝내기</button></div></section>`
     : dl ? `<section class="card"><b>이번 주는 디로드 어때?</b><p class="muted small">${dl.weeks}주 쉬지 않고 했어${dl.stuck.length ? `. ${dl.stuck.slice(0, 3).map((x) => esc(x.ex.name)).join('·')} 3번 연속 제자리` : ''}. 1주만 세트를 반으로 줄이면 피로가 빠지고 다시 오르기 시작해. 출석은 그대로.</p>
        <div class="row2"><button class="ghost" data-act="deloadLater">다음 주에</button><button data-act="deloadStart">이번 주 디로드</button></div></section>` : '';
+  // 고립 종목 교체: 3일 전부터 예고, 바꾼 뒤 7일 동안 뭐가 바뀌었는지
+  const rn = s.settings.rotateNote, left = s.settings.rotatedAt && s.routines.length ? ROTATE_DAYS - Math.round((new Date(todayKey()) - new Date(s.settings.rotatedAt)) / 864e5) : null;
+  const rotateRow = rn?.swaps.length && rn.date === s.settings.rotatedAt && left > ROTATE_DAYS - 7
+    ? `<div class="group">${row('goRoutines', I.swap, 'blue', '고립 종목 바꿨어', `${rn.swaps.slice(0, 2).map(([a, b]) => `${esc(a)} → ${esc(b)}`).join(', ')}${rn.swaps.length > 2 ? ` 외 ${rn.swaps.length - 2}개` : ''}`, '루틴 ›')}</div>`
+    : left !== null && left > 0 && left <= 3 ? `<div class="group">${row('goRoutines', I.swap, 'blue', `${left}일 뒤 고립 종목 바꿔`, '4주마다 같은 부위 다른 종목으로. 큰 종목은 그대로', '루틴 ›')}</div>` : '';
   const mini = !today && s.workouts.some((w) => w.finished)
     ? `<div class="group">${row('startMini', I.flame, 'orange', days ? `${days}일 연속 지키기` : '오늘 하나라도 하자', '시간 없으면 맨몸 5분만 해도 출석', '<span class="end btn">5분 미니</span>')}</div>` : '';
   const low = rec.recovery.filter((r) => r.pct < 80);
   return `<div class="home-top"><div><p class="eyebrow">${fmtDate(new Date().toISOString())}</p><h1 class="hello">${unfinishedToday(s) ? '조금 남았어' : today ? '오늘 완료' : '오늘도 조지자'}</h1></div>${days ? `<span class="streak-badge">${I.flame.replace('<path', '<path fill="currentColor" stroke="none"')}${days}일</span>` : ''}</div>
     ${sum ? summaryCard(sum) : ''}
     ${deloadCard}
+    ${rotateRow}
     ${new Date().getDay() === 1 && s.workouts.some((w) => w.finished && Date.now() - new Date(w.date) < 8 * 864e5) ? `<div class="group">${row('goReport', I.doc, 'blue', '지난주 리포트 나왔어', '운동한 날, 세트, 신기록, 체중, 단백질', '보기 ›')}</div>` : ''}
     ${(() => {
       const u = unfinishedToday(s); // 오늘 하다 만 운동이 있으면 다음 루틴 말고 그걸 먼저
@@ -431,6 +439,7 @@ function swapEntry(i, id) {
 export const workoutActions = {
   startEmpty() { startWorkout(null); },
   goInterval() { go('#interval'); },
+  goRoutines() { go('#routines'); },
   goReport() { reportUi.offset = 1; go('#stats'); },
   startRoutine({ id }) { startWorkout(store.state.routines.find((r) => r.id === id)); },
   startMini() {
