@@ -4,7 +4,17 @@ import { load, save } from './db.js';
 export const store = { state: load() };
 let renderFn = () => {};
 export const setRender = (fn) => (renderFn = fn);
-export const render = () => renderFn();
+// 글자 입력 중엔 다시 그리지 않음 (동기화 등이 그리면 입력칸이 새로 생겨 키보드가 닫히고 화면이 밀려 엉뚱한 버튼이 눌림).
+// 입력이 끝나면 그 뒤에 그림. 바로 그리면 막 누른 버튼이 사라져 클릭이 안 먹으니 잠깐 기다림
+let deferred = false;
+export const render = () => {
+  const a = typeof document !== 'undefined' && document.activeElement;
+  if (a?.matches?.('input:not([type=file]):not([type=checkbox]):not([type=radio]), textarea') && a.closest('#main')) {
+    if (!deferred) { deferred = true; a.addEventListener('blur', () => setTimeout(() => { deferred = false; renderFn(); }, 300), { once: true }); }
+    return;
+  }
+  renderFn();
+};
 let afterCommit = () => {};
 export const setAfterCommit = (fn) => (afterCommit = fn);
 export const commit = () => { save(store.state); renderFn(); afterCommit(); };

@@ -13,6 +13,22 @@ export const working = (sets) => sets.filter((s) => s.type !== 'w');
 export const setsVolume = (sets) => working(sets).reduce((s, x) => s + x.w * x.r, 0);
 export const workoutVolume = (wo) => wo.entries.reduce((s, e) => s + setsVolume(e.sets), 0);
 export const workoutSets = (wo) => wo.entries.reduce((n, e) => n + working(e.sets).length, 0);
+// 목표까지 남은 본세트 수 (끝내기 전 확인용)
+export const setsLeft = (wo) => wo.entries.reduce((n, e) => n + (e.target ? Math.max(0, e.target.sets - working(e.sets).length) : 0), 0);
+// 끝내기: 세트 없는 종목은 빼되 자리(i)와 함께 left에 보관 → 실수로 끝냈으면 resumeWorkout으로 되살림
+export function finishWorkout(wo, now = new Date()) {
+  const left = wo.entries.map((e, i) => (e.sets.length ? null : { i, e })).filter(Boolean);
+  wo.entries = wo.entries.filter((e) => e.sets.length);
+  if (left.length && !wo.orig) wo.left = left; else delete wo.left;
+  wo.finished = true;
+  wo.end ??= now.toISOString();
+  delete wo.orig;
+}
+export function resumeWorkout(wo) {
+  for (const { i, e } of wo.left ?? []) wo.entries.splice(Math.min(i, wo.entries.length), 0, e);
+  delete wo.left; delete wo.end;
+  wo.finished = false;
+}
 
 const kindOf = (state, id) => state.exercises.find((e) => e.id === id)?.kind ?? 'w';
 const score = (kind, s) => (kind === 'w' ? e1rm(s.w, s.r) : s.r);
