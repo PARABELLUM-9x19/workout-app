@@ -162,7 +162,7 @@ function importCard() {
   const pending = imp.filter((r) => r.status === 'queued' || r.status === 'sent').reduce((n, r) => n + r.urls.length, 0);
   const failed = imp.filter((r) => r.status === 'done').flatMap((r) => r.result?.failed ?? []);
   return `<section class="card"><h3>레시피 가져오기</h3>
-    <p class="small muted">인스타에서 게시물 공유 → 득근을 고르면 여기로 들어와. 예약된 분석이 돌 때 레시피북에 정리돼.</p>
+    <p class="small muted">인스타에서 게시물 공유 → 핏로그를 고르면 여기로 들어와. 예약된 분석이 돌 때 레시피북에 정리돼.</p>
     ${pending ? `<p class="small">가져오는 중 ${pending}개${syncOn() ? '' : ' · 나 탭에서 동기화를 연결해야 보내져'}</p>` : ''}
     ${failed.length ? `<details><summary class="small warn">못 가져온 링크 ${failed.length}개</summary><ul class="small">${failed.slice(-10).map((f) => `<li><a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.url.replace(/^https:\/\/(www\.)?/, ''))}</a> ${esc(f.reason ?? '')}</li>`).join('')}</ul></details>` : ''}
     <form data-submit="importLink" class="row-in"><input name="url" inputmode="url" placeholder="링크 (캡션 같이 붙여도 돼)" required><button>가져오기</button></form>

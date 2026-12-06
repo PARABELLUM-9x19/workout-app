@@ -307,7 +307,7 @@ function beep() {
 // 화면이 꺼졌거나 다른 앱에 있을 때 타이머가 끝나면 알림으로 알려줌 (처음 한 번 권한 요청)
 function notify(text) {
   if (document.visibilityState !== 'hidden' || window.Notification?.permission !== 'granted') return;
-  navigator.serviceWorker?.ready.then((r) => r.showNotification('득근', { body: text, tag: 'timer', renotify: true, vibrate: [300, 150, 300], icon: 'icon-180.png' })).catch(() => {});
+  navigator.serviceWorker?.ready.then((r) => r.showNotification('핏로그', { body: text, tag: 'timer', renotify: true, vibrate: [300, 150, 300], icon: 'icon-180.png' })).catch(() => {});
 }
 
 function startTimer(secs, mode, label, onDone) {
