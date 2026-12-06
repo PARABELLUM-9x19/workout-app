@@ -2,7 +2,7 @@
 import { DEFAULT_SET, SET_TYPES, BARBELL, START_WEIGHT } from '../config.js';
 import { store, commit, render, esc, exById, exName, active, unit, fmtDate, fmtDur, clock, toast, bar, go, fmtSet, fmtTarget, today as todayKey } from '../store.js';
 import { uid, canDo } from '../db.js';
-import { setsLeft, exLeft, finishWorkout, resumeWorkout, unfinishedToday, lastSets, lastNote, checkPR, progression, plates, weeklySummary, workoutVolume, workoutSets, dayStreak, doneToday, plateaus, deloadAdvice } from '../stats.js';
+import { setsLeft, exLeft, finishWorkout, resumeWorkout, unfinishedToday, lastSets, lastNote, exerciseNotes, checkPR, progression, plates, weeklySummary, workoutVolume, workoutSets, dayStreak, doneToday, plateaus, deloadAdvice } from '../stats.js';
 import { dumbbellOptions, dbCount, nearest, stepWeight, sideText, changeText, dumbbellSvg, plateLegend } from '../dumbbell.js';
 import { recommendToday } from '../recommend.js';
 import { openPicker } from './picker.js';
@@ -240,6 +240,7 @@ function entryCard(wo, e, i) {
   const d = draftFor(wo, e);
   const prev = lastSets(s, e.exerciseId, wo.id);
   const prevNote = lastNote(s, e.exerciseId, wo.id);
+  const notes = exerciseNotes(s, e.exerciseId, wo.id, 50);
   const prog = !e.sets.length && !deloadOn() && progression(s, ex, e.target?.reps, s.settings);
   const k = `data-ex="${e.exerciseId}"`;
   const done = e.sets.filter((x) => x.type !== 'w').length;
@@ -273,7 +274,7 @@ function entryCard(wo, e, i) {
     <p class="muted small">${e.target ? `목표 ${fmtTarget(ex, e.target)}` : ''}${prev ? `${e.target ? ' · ' : ''}지난번 ${prev.map((x) => `${x.type === 'w' ? 'W' : ''}${fmtSet(ex, x, true)}`).join(', ')}` : ''}</p>
     ${e.target ? setProgress(e.target.sets, done) : ''}
     ${ex.note ? `<p class="note">${esc(ex.note)}</p>` : ''}
-    ${prevNote ? `<p class="note">지난번 메모 <span class="muted small">${fmtDate(prevNote.date)}</span><br>${esc(prevNote.note)}</p>` : ''}
+    ${notes.length ? `<button class="notechip" data-act="noteOpen" ${k}><span class="row"><b>📝 메모 ${notes.length}개</b><span class="muted small">최근 ${fmtDate(notes[0].date)} ›</span></span>${prevNote ? `<span class="np">${esc(prevNote.note)}</span>` : ''}</button>` : ''}
     ${!e.sets.length && stuck.has(e.exerciseId) ? `<div class="tip">최근 3번 기록이 제자리야. 오늘은 자세·가동범위에 집중하거나 <button class="link" data-act="swapOpen" data-i="${i}">비슷한 종목으로 바꿔봐</button></div>` : ''}
     ${guide ? `<details class="guide"><summary>자세 팁</summary><ul>${guide.map((g) => `<li>${esc(g)}</li>`).join('')}</ul><a href="${videoLink(ex.name)}" target="_blank" rel="noopener">▶ 영상으로 보기</a></details>` : ''}
     ${e.sets.length ? `<ol class="sets">${e.sets.map((x, j) => `<li><span>${x.type !== 'n' ? `<b class="tag t-${x.type}">${SET_TYPES[x.type]}</b> ` : ''}${fmtSet(ex, x)}${x.rpe ? ` <span class="muted">@${x.rpe}</span>` : ''}${x.pr ? ' <b class="tag t-pr">PR</b>' : ''}</span>
@@ -423,6 +424,35 @@ async function syncWakeLock() {
 document.addEventListener('visibilitychange', syncWakeLock);
 export const afterRender = () => { tick(); syncWakeLock(); };
 
+// 종목 메모 시트: #main 밖(#sheet)에 그려서 세트 기록·타이머로 화면이 다시 그려져도 안 닫히고 키보드도 안 튕김
+let sheetEx = null;
+function openNoteSheet(exId) {
+  const wo = active(), e = wo?.entries.find((x) => x.exerciseId === exId);
+  if (!e) return;
+  sheetEx = exId;
+  const ex = exById(exId) ?? { name: '(삭제된 종목)', kind: 'w' };
+  const notes = exerciseNotes(store.state, exId, wo.id, 10);
+  const box = document.getElementById('sheet');
+  box.innerHTML = `<button class="sheet-bg" data-act="noteClose" aria-label="닫기"></button>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetT">
+      <div class="row"><h3 id="sheetT">${esc(ex.name)} 메모</h3><button class="icon" data-act="noteClose" aria-label="닫기">✕</button></div>
+      <ol class="notelist">${notes.map((n) => `<li><div class="row"><b>${fmtDate(n.date)}</b><span class="muted small">${n.skipped ? '안 함' : n.sets.map((x) => fmtSet(ex, x, true)).join(', ')}</span></div><p>${esc(n.note)}</p></li>`).join('')}</ol>
+      <label class="small muted" for="sheetNote">오늘 메모</label>
+      <textarea id="sheetNote" rows="2" placeholder="오늘 느낌 (어깨 아팠음, 무게 가벼웠음…)">${esc(e.note ?? '')}</textarea>
+      <button class="primary" data-act="noteSave">저장</button>
+    </div>`;
+  box.hidden = false;
+  document.body.classList.add('sheet-on');
+}
+function closeNoteSheet() {
+  const box = document.getElementById('sheet');
+  if (box.hidden) return;
+  sheetEx = null; box.hidden = true; box.innerHTML = '';
+  document.body.classList.remove('sheet-on');
+}
+window.addEventListener('hashchange', closeNoteSheet);
+document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') closeNoteSheet(); });
+
 const clearDrafts = () => { for (const k in draft) delete draft[k]; for (const k in workW) delete workW[k]; };
 // 본세트 무게를 직접 바꾸면 기억 (워밍업 세트 입력 중엔 제외)
 const noteWork = (ex, k) => { if (k === 'w' && draft[ex].type !== 'w') workW[ex] = Number(draft[ex].w) || 0; };
@@ -486,6 +516,16 @@ function swapEntry(i, id) {
 }
 
 export const workoutActions = {
+  noteOpen({ ex }) { openNoteSheet(ex); },
+  noteClose() { closeNoteSheet(); },
+  noteSave() {
+    const e = active()?.entries.find((x) => x.exerciseId === sheetEx), v = document.getElementById('sheetNote').value.trim();
+    closeNoteSheet();
+    if (!e) return;
+    if (v) e.note = v; else delete e.note;
+    toast(v ? '메모 저장했어' : '오늘 메모 지웠어');
+    commit();
+  },
   startEmpty() { startWorkout(null); },
   goInterval() { go('#interval'); },
   goRoutines() { go('#routines'); },
