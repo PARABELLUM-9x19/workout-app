@@ -8,7 +8,7 @@ import { resize } from '../photos.js';
 import { extractUrls, newUrls, importRequests } from '../share.js';
 
 const SLOTS = ['아침', '점심', '저녁', '간식'];
-const ui = { day: null, q: '', rq: '', rn: 20 };
+const ui = { day: null, q: '', rq: '', rn: 20, fav: false };
 const day = () => ui.day ?? today();
 const shift = (d, n) => { const x = new Date(`${d}T12:00:00`); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
 const n1 = (x) => Math.round(x * 10) / 10;
@@ -106,10 +106,12 @@ function waterCard(d) {
 }
 
 // ---------- 레시피 ----------
+const favBtn = (r, i) => `<button class="ghost" data-act="recipeFav" data-i="${i}" aria-pressed="${!!r.fav}">${r.fav ? '★ 즐겨찾기' : '☆ 즐겨찾기'}</button>`;
+
 function recipeCard(r, i, src) {
   if (r.linkOnly) return `<section class="card"><div class="row"><h3>${esc(r.title)}</h3><span class="small muted">링크만</span></div>
     <p class="small muted">레시피가 영상에만 있어. 원본에서 봐줘.</p>
-    <div class="row2"><a class="big ghost center" href="${esc(r.source)}" target="_blank" rel="noopener">원본 보기</a><button class="ghost" data-act="recipeRm" data-i="${i}">빼기</button></div></section>`;
+    <div class="row2"><a class="big ghost center" href="${esc(r.source)}" target="_blank" rel="noopener">원본 보기</a>${favBtn(r, i)}</div></section>`;
   const saved = (store.state.recipes ?? []).some((x) => x.title === r.title);
   const missing = r.missing ?? [];
   return `<section class="card"><div class="row"><h3>${esc(r.title)}</h3><span class="small muted">${r.minutes ? `${r.minutes}분` : ''}</span></div>
@@ -119,7 +121,7 @@ function recipeCard(r, i, src) {
     ${r.tags?.length ? `<div class="chips wrap">${r.tags.map((t) => `<span class="rchip">${esc(t)}</span>`).join('')}</div>` : ''}
     ${r.source ? `<p class="small"><a href="${esc(r.source)}" target="_blank" rel="noopener">원본 보기</a></p>` : ''}
     <details><summary class="small">만드는 법</summary><ol class="small">${(r.steps ?? []).map((x) => `<li>${esc(x)}</li>`).join('')}</ol></details>
-    <div class="row2">${src === 'book' ? `<button class="ghost" data-act="recipeRm" data-i="${i}">빼기</button>` : `<button class="ghost" data-act="recipeSave" data-src="${src}" data-i="${i}" ${saved ? 'disabled' : ''}>${saved ? '저장됨' : '레시피북에 저장'}</button>`}
+    <div class="row2">${src === 'book' ? favBtn(r, i) : `<button class="ghost" data-act="recipeSave" data-src="${src}" data-i="${i}" ${saved ? 'disabled' : ''}>${saved ? '저장됨' : '레시피북에 저장'}</button>`}
       <button data-act="recipeCook" data-src="${src}" data-i="${i}">만들었어</button></div></section>`;
 }
 
@@ -134,6 +136,7 @@ export function recipesView() {
     ${latest ? `<p class="label">최근 추천</p>${(latest.result?.recipes ?? []).map((r, i) => recipeCard(r, i, latest.id)).join('')}` : ''}
     ${importCard()}
     <p class="label">레시피북 ${book.length}개</p>
+    ${book.length ? `<div class="chips"><button class="chip ${ui.fav ? '' : 'on'}" data-act="recipeFavOnly" data-v="">전체</button><button class="chip ${ui.fav ? 'on' : ''}" data-act="recipeFavOnly" data-v="1">★ 즐겨찾기 ${book.filter((r) => r.fav).length}</button></div>` : ''}
     ${book.length > 5 ? `<input type="search" placeholder="요리·재료·태그 검색" data-input="recipeQ" value="${esc(ui.rq)}" autocomplete="off">` : ''}
     <div id="bookList">${bookList()}</div>`;
 }
@@ -142,9 +145,9 @@ export function recipesView() {
 function bookList() {
   const book = store.state.recipes ?? [];
   const q = ui.rq.trim();
-  const hit = book.map((r, i) => [r, i]).filter(([r]) => !q || [r.title, ...(r.tags ?? []), ...(r.uses ?? []).map((u) => u.name)].some((x) => String(x).includes(q)));
+  const hit = book.map((r, i) => [r, i]).filter(([r]) => !ui.fav || r.fav).filter(([r]) => !q || [r.title, ...(r.tags ?? []), ...(r.uses ?? []).map((u) => u.name)].some((x) => String(x).includes(q)));
   if (!book.length) return '<p class="muted small">마음에 드는 추천을 저장하면 여기 모여.</p>';
-  return (hit.slice(0, ui.rn).map(([r, i]) => recipeCard(r, i, 'book')).join('') || '<p class="muted small">찾는 레시피가 없어.</p>')
+  return (hit.slice(0, ui.rn).map(([r, i]) => recipeCard(r, i, 'book')).join('') || (ui.fav && !q ? '<p class="muted small">☆ 즐겨찾기를 누르면 여기 모여.</p>' : '<p class="muted small">찾는 레시피가 없어.</p>'))
     + (hit.length > ui.rn ? `<button class="big ghost" data-act="recipeMore">더 보기 (${hit.length - ui.rn}개 남음)</button>` : '');
 }
 
@@ -345,7 +348,8 @@ export const dietActions = {
   recipeSave({ src, i }) { const r = recipeOf(src, Number(i)); (store.state.recipes ??= []).push({ ...r, id: uid() }); toast('레시피북에 저장'); commit(); },
   recipeQ(_, el) { ui.rq = el.value; ui.rn = 20; document.getElementById('bookList').innerHTML = bookList(); },
   recipeMore() { ui.rn += 20; commit(); },
-  recipeRm({ i }) { store.state.recipes.splice(Number(i), 1); commit(); },
+  recipeFav({ i }) { const r = store.state.recipes[Number(i)]; r.fav = !r.fav || undefined; commit(); },
+  recipeFavOnly({ v }) { ui.fav = !!v; ui.rn = 20; render(); },
   recipeCook({ src, i }) {
     const r = recipeOf(src, Number(i));
     const short = cookRecipe(store.state, r, uid);

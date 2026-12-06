@@ -387,3 +387,4 @@ button.tint { background: var(--acc-soft); border-color: transparent; color: var
 .drops i.on { background: var(--blue); }
 .water-btns { display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 8px; margin-top: 14px; }
 .water-btns button.tint { background: rgba(71,149,255,.14); color: var(--blue); padding: 12px 0; }
+button[data-act=recipeFav][aria-pressed=true] { color: var(--acc); border-color: var(--acc); }
