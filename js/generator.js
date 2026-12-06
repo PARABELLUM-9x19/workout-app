@@ -115,7 +115,7 @@ function balance(routines, byId, days, goal, minutes, avail, rank) {
   }
   for (let guard = 0; guard < 200; guard++) {
     const w = weekly(routines, byId, days);
-    const c = all().filter((x) => x.it.sets < 4 && tot(x.r) < budget && fits(w, x.e, 1))
+    const c = all().filter((x) => primary(x.e) && x.it.sets < 4 && tot(x.r) < budget && fits(w, x.e, 1))
       .sort((a, b) => w[primary(a.e)] / hi(primary(a.e)) - w[primary(b.e)] / hi(primary(b.e)) || tot(a.r) - tot(b.r) || a.it.sets - b.it.sets || a.idx - b.idx)[0];
     // 기존 종목에 세트 더하기가 덜 찬 근육(목표 70% 미만)이 아니면, 비어 있는 근육에 새 종목을 먼저 넣음
     const gap = MUSCLES.filter((m) => FILL[m] && w[m] / hi(m) < 0.7).sort((a, b) => w[a] / hi(a) - w[b] / hi(b));

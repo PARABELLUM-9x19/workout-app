@@ -20,3 +20,11 @@ test('매일 전신 벌크업 60분: 팔 위주 구성과 주간 세트', () => 
   assert.ok(Math.abs(w.삼두 - 15.2) < 0.1, `삼두 ${w.삼두}`);
   assert.ok(Math.abs(w.종아리 - 7) < 0.1, `종아리 ${w.종아리}`);
 });
+
+test('모든 목표·횟수·시간 조합에서 생성이 에러 없이 됨 (커팅 유산소 포함)', () => {
+  const ex = DEFAULT_EXERCISES.map(makeExercise);
+  for (const goal of ['근비대', '근력', '체력']) for (const days of [2, 3, 4, 5, 6, 7]) for (const minutes of [20, 30, 45, 60]) for (const split of ['full', 'split']) for (const equipment of [['매트'], ['매트', '덤벨', '벤치', '복근롤러']]) {
+    const { routines } = generateRoutines(ex, { equipment, goal, days, minutes, split });
+    assert.ok(routines.length >= 2);
+  }
+});
