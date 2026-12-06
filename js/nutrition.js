@@ -21,6 +21,15 @@ export function nutritionTargets(state, now = new Date()) {
   return { kcal, p, c, f, why };
 }
 
+// 끼니별 레시피 추천: 시각으로 끼니 고르기, 그 끼니에 채울 단백질
+// 아침은 가볍게(하루 목표의 20%), 점심 30%, 저녁은 남은 단백질 전부를 요리로 채움
+// 외식 점심은 말로 적기로 기록하면 남은 단백질에서 빠져서 저녁 추천이 그만큼 덜 채움
+export const mealAt = (d = new Date()) => (d.getHours() < 11 ? '아침' : d.getHours() < 16 ? '점심' : '저녁');
+const MEAL_SHARE = { 아침: 0.2, 점심: 0.3 };
+export function mealProtein(goalP, leftP, meal) {
+  return meal in MEAL_SHARE ? Math.min(leftP, Math.round(goalP * MEAL_SHARE[meal])) : leftP;
+}
+
 // 물: 체중 × 33ml (없으면 2L), 운동한 날 +500ml. 50ml 단위
 const ymdOf = (d) => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
 export const workedOn = (state, day) => state.workouts.some((x) => x.finished && ymdOf(x.date) === day);
