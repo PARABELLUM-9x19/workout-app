@@ -2,13 +2,13 @@
 import { store, commit, render, esc, toast, go, today, fmtDate } from '../store.js';
 import { uid } from '../db.js';
 import { FOODS, foodFromRow } from '../foods.js';
-import { nutritionTargets, mealAt, mealProtein, mealsOn, dayTotals, waterTarget, waterOn, workedOn, frequentFoods, changeStock, undoNote, cookRecipe } from '../nutrition.js';
+import { nutritionTargets, mealMenus, mealAt, mealProtein, mealsOn, dayTotals, waterTarget, waterOn, workedOn, frequentFoods, changeStock, undoNote, cookRecipe } from '../nutrition.js';
 import { sendAiRequest, syncOn, sync } from '../sync.js';
 import { resize } from '../photos.js';
 import { extractUrls, newUrls, importRequests } from '../share.js';
 
 const SLOTS = ['아침', '점심', '저녁', '간식'];
-const ui = { day: null, q: '', rq: '', rn: 20, fav: false, meal: null };
+const ui = { day: null, q: '', rq: '', rn: 20, fav: false, meal: null, menu: null };
 const pickedMeal = () => ui.meal ?? mealAt();
 const day = () => ui.day ?? today();
 const shift = (d, n) => { const x = new Date(`${d}T12:00:00`); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
@@ -74,7 +74,7 @@ const UNITS = ['개', 'g', 'kg', '팩', '봉', 'ml', 'L', '장', '줌'];
 const fmtQ = (x) => (x.qty ? `${Math.round(x.qty * 100) / 100}${x.unit}` : '');
 function noteResults() {
   return reqs('note').filter((r) => !r.seen).map((r) => {
-    if (r.status === 'sent') return `<section class="card"><div class="row"><b>알아듣는 중</b><span class="status warn"><i></i>대기</span></div><p class="small muted">“${esc(r.text)}” · 예약된 분석이 돌면 반영돼 (보통 1시간 안)</p><div class="row2"><button class="ghost" data-act="aiRefresh">지금 확인</button><button class="ghost" data-act="aiSeen" data-id="${r.id}">취소</button></div></section>`;
+    if (r.status === 'sent') return `<section class="card"><div class="row"><b>${r.slot ? `${r.slot} 계산 중` : '알아듣는 중'}</b><span class="status warn"><i></i>대기</span></div><p class="small muted">“${esc(r.text)}” · 예약된 분석이 돌면 반영돼 (보통 1시간 안)</p><div class="row2"><button class="ghost" data-act="aiRefresh">지금 확인</button><button class="ghost" data-act="aiSeen" data-id="${r.id}">취소</button></div></section>`;
     const d = r.done ?? { pantry: [], meals: [] };
     return `<section class="card"><div class="row"><b>반영했어</b><span class="small muted">“${esc(r.text.slice(0, 24))}${r.text.length > 24 ? '…' : ''}”</span></div>
       ${r.result?.reply ? `<p class="small">${esc(r.result.reply)}</p>` : ''}
@@ -226,11 +226,25 @@ export function dietAddView(slot) {
     <input type="search" placeholder="음식 검색" data-input="dietQ" value="${esc(ui.q)}" autocomplete="off">
     <label class="big filebtn">사진 찍어서 찾기 <span class="small muted">(AI가 음식·양 추정)</span><input type="file" accept="image/*" capture="environment" data-change="dietPhoto" hidden></label>
     <div id="dietList">${results()}</div>
+    <form class="card" data-submit="aiMeal"><h3>말로 적기 <span class="small muted">(AI가 영양 계산)</span></h3>
+      ${menuPicker()}
+      <textarea name="text" id="mealText" placeholder="예: 그릭요거트 100g, 블루베리 20g, 꿀 5g, 단백질파우더 1스쿱 쉐이크" required></textarea>
+      <button class="tint big">${slot}에 한 끼로 보내기</button>
+      <p class="small muted">재료를 쭉 적으면 합쳐서 한 끼로 기록돼. 냉장고에 있는 재료면 재고에서도 빠져.</p></form>
     <form class="card" data-submit="dietManual"><h3>직접 입력</h3>
       <div class="row2"><input name="name" placeholder="이름" required><input name="serving" placeholder="분량 (예: 1팩)"></div>
       <div class="grid4"><input name="kcal" inputmode="decimal" placeholder="kcal" required><input name="p" inputmode="decimal" placeholder="단백질g"><input name="c" inputmode="decimal" placeholder="탄수g"><input name="f" inputmode="decimal" placeholder="지방g"></div>
       <label class="check"><input type="checkbox" name="save" checked> 내 메뉴로 저장 (다음부터 검색됨)</label>
       <button class="primary big">추가</button></form>`;
+}
+
+// 전에 말로 적은 메뉴: 고르면 지난 재료를 불러와서 양만 고치게. 변형이 여럿이면 골라 쓰기
+function menuPicker() {
+  const menus = mealMenus(store.state.aiReqs);
+  if (!menus.length) return '';
+  const cur = menus.find((m) => m.name === ui.menu);
+  return `<div class="chips">${menus.map((m) => `<button type="button" class="chip ${m === cur ? 'on' : ''}" data-act="mealMenu" data-v="${esc(m.name)}">${esc(m.name)}${m.variants.length > 1 ? ` ${m.variants.length}` : ''}</button>`).join('')}</div>
+    ${cur && cur.variants.length > 1 ? `<div class="chips wrap">${cur.variants.map((v, i) => `<button type="button" class="chip" data-act="mealVariant" data-i="${i}">${esc(v.length > 28 ? `${v.slice(0, 28)}…` : v)}</button>`).join('')}</div>` : ''}`;
 }
 
 function addMeal(food) {
@@ -292,6 +306,31 @@ export const dietActions = {
       (store.state.aiReqs ??= []).push({ ...req, pantry: undefined, status: 'sent' });
       toast('보냈어. 알아듣고 반영되면 여기 떠');
       commit();
+    } catch (e) { toast(`보내기 실패: ${e.message}`); }
+  },
+  mealMenu({ v }) {
+    ui.menu = ui.menu === v ? null : v;
+    const m = mealMenus(store.state.aiReqs).find((x) => x.name === ui.menu);
+    const t = document.getElementById('mealText').value;
+    render();
+    document.getElementById('mealText').value = m ? m.variants[0] : t;
+  },
+  mealVariant({ i }) {
+    const m = mealMenus(store.state.aiReqs).find((x) => x.name === ui.menu);
+    document.getElementById('mealText').value = m.variants[Number(i)];
+  },
+  async aiMeal(_, f) {
+    const text = String(f.get('text')).trim();
+    if (!text) return;
+    if (!syncOn()) return toast('나 탭에서 자동 동기화를 먼저 연결해줘');
+    const req = { id: uid(), type: 'note', text, slot: ui.slot, date: day(), createdAt: new Date().toISOString(), pantry: store.state.pantry ?? [],
+      menus: mealMenus(store.state.aiReqs).map((m) => m.name) };
+    try {
+      await sendAiRequest(req);
+      (store.state.aiReqs ??= []).push({ ...req, pantry: undefined, menus: undefined, status: 'sent' });
+      ui.menu = null;
+      toast(`보냈어. 계산되면 ${req.slot}에 들어가`);
+      go('#diet'); commit();
     } catch (e) { toast(`보내기 실패: ${e.message}`); }
   },
   async aiRecipe() {

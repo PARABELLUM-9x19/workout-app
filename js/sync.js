@@ -144,7 +144,7 @@ async function syncAi() {
     if (!files.has(`${r.id}.json`)) continue;
     const f = await gh(`repos/${repo()}/contents/responses/${r.id}.json`);
     try { r.result = JSON.parse(dec(f.content)); r.status = 'done'; got++; } catch { r.status = 'error'; continue; }
-    if (r.type === 'note') r.done = applyNote(store.state, r.result, uid); // 말로 적은 건 바로 반영 (화면에서 되돌리기 가능)
+    if (r.type === 'note') r.done = applyNote(store.state, r.result, uid, r.slot ? { slot: r.slot, date: r.date } : {}); // 말로 적은 건 바로 반영 (화면에서 되돌리기 가능)
     if (r.type === 'import') r.added = addImported(store.state, r.result, uid); // 가져온 레시피는 바로 레시피북에
   }
   if (got) { save(store.state); toast(`AI 결과 ${got}개 도착`); }
