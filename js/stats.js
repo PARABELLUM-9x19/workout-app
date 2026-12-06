@@ -61,6 +61,20 @@ export function lastNote(state, exerciseId, skipId) {
   return null;
 }
 
+// 해당 종목의 메모 모음, 최근 순 (운동 중 메모 시트용). sets = 그날 한 세트(워밍업 빼고), 안 한 종목이면 skipped
+export function exerciseNotes(state, exerciseId, skipId, n = 5) {
+  const out = [];
+  for (const wo of finishedDesc(state)) {
+    if (wo.id === skipId) continue;
+    const e = wo.entries.find((x) => x.exerciseId === exerciseId && x.note);
+    const l = !e && (wo.left ?? []).find((x) => x.e.exerciseId === exerciseId && x.e.note)?.e;
+    if (e) out.push({ date: wo.date, note: e.note, sets: e.sets.filter((x) => x.type !== 'w') });
+    else if (l) out.push({ date: wo.date, note: l.note, sets: [], skipped: true });
+    if (out.length >= n) break;
+  }
+  return out;
+}
+
 // 종목별 세션 기록, 오래된 순. best = 추정 1RM(무게형) 또는 최고 횟수/초
 export function exerciseHistory(state, exerciseId) {
   const kind = kindOf(state, exerciseId);

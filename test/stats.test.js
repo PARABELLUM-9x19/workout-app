@@ -429,3 +429,20 @@ test('남은 세트·종목: 워밍업 빼고 목표 있는 종목만 셈', asyn
   assert.equal(setsLeft(wo), 0);
   assert.equal(exLeft(wo), 0);
 });
+
+test('종목 메모 모음: 최근 순, 지금 운동·메모 없는 세션 빼고, 안 한 종목 메모도 포함', async () => {
+  const { exerciseNotes } = await import('../js/stats.js');
+  const s = { workouts: [
+    { id: '1', date: '2026-12-01T10:00:00Z', finished: true, entries: [{ exerciseId: 'b', note: '어깨 아팠음', sets: [{ w: 20, r: 10, type: 'w' }, { w: 60, r: 8, type: 'n' }] }] },
+    { id: '2', date: '2026-12-03T10:00:00Z', finished: true, entries: [{ exerciseId: 'b', sets: [{ w: 60, r: 8, type: 'n' }] }] },
+    { id: '3', date: '2026-12-04T10:00:00Z', finished: true, entries: [], left: [{ i: 0, e: { exerciseId: 'b', sets: [], note: '손목 아파서 뺌' } }] },
+    { id: '4', date: '2026-12-05T10:00:00Z', finished: true, entries: [{ exerciseId: 'b', note: '가벼웠음', sets: [{ w: 62.5, r: 8, type: 'n' }] }] },
+  ] };
+  const ns = exerciseNotes(s, 'b');
+  assert.deepEqual(ns.map((x) => x.note), ['가벼웠음', '손목 아파서 뺌', '어깨 아팠음']);
+  assert.equal(ns[1].skipped, true);
+  assert.deepEqual(ns[2].sets, [{ w: 60, r: 8, type: 'n' }]); // 워밍업 빠짐
+  assert.deepEqual(exerciseNotes(s, 'b', '4').map((x) => x.note), ['손목 아파서 뺌', '어깨 아팠음']);
+  assert.equal(exerciseNotes(s, 'b', null, 2).length, 2);
+  assert.deepEqual(exerciseNotes(s, 'x'), []);
+});
