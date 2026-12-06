@@ -49,6 +49,16 @@ export function lastSets(state, exerciseId, skipId) {
   return null;
 }
 
+// 해당 종목을 마지막으로 한 세션의 종목 메모 (그 세션에 메모가 없으면 null: 오래된 메모를 계속 띄우지 않게)
+export function lastNote(state, exerciseId, skipId) {
+  for (const wo of finishedDesc(state)) {
+    if (wo.id === skipId) continue;
+    const e = [...wo.entries, ...(wo.left ?? []).map((x) => x.e)].find((x) => x.exerciseId === exerciseId);
+    if (e) return e.note ? { date: wo.date, note: e.note } : null;
+  }
+  return null;
+}
+
 // 종목별 세션 기록, 오래된 순. best = 추정 1RM(무게형) 또는 최고 횟수/초
 export function exerciseHistory(state, exerciseId) {
   const kind = kindOf(state, exerciseId);

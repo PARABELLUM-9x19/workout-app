@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { e1rm, workoutVolume, lastSets, exerciseHistory, weeklySummary, checkPR, progression, plates, weekStreak, partSets, recovery } from '../js/stats.js';
+import { e1rm, workoutVolume, lastSets, lastNote, finishWorkout, exerciseHistory, weeklySummary, checkPR, progression, plates, weekStreak, partSets, recovery } from '../js/stats.js';
 import { parseBackup, toCSV, toJSON } from '../js/backup.js';
 import { migrate } from '../js/db.js';
 import { recommendToday } from '../js/recommend.js';
@@ -399,4 +399,18 @@ test('홈: 오늘 끝냈지만 남은 종목이 있는 운동만 이어서 하�
   assert.equal(unfinishedToday({ workouts: [{ id: 'a', date: '2026-12-06T18:37:00', finished: true }] }, now), null);
   assert.equal(unfinishedToday({ workouts: [{ id: 'y', date: '2026-12-05T18:37:00', finished: true, left }] }, now), null);
   assert.equal(unfinishedToday({ workouts: [{ id: 't', date: '2026-12-06T18:37:00', finished: true, left }] }, now)?.id, 't');
+});
+
+test('종목 메모: 마지막으로 한 세션 것만, 안 한 종목 메모도 남고 백업 왕복 유지', () => {
+  const s = mk();
+  s.workouts[0].entries[0].note = '어깨 아팠음';
+  assert.deepEqual(lastNote(s, 'b'), null); // 가장 최근(2번) 벤치엔 메모 없음 → 옛 메모 안 띄움
+  s.workouts[1].entries[0].note = '무게 가벼웠음';
+  assert.equal(lastNote(s, 'b').note, '무게 가벼웠음');
+  assert.equal(lastNote(s, 'b', '2').note, '어깨 아팠음');
+  const wo = { id: '9', date: '2026-12-06T10:00:00Z', finished: false, entries: [{ exerciseId: 's', sets: [], note: '무릎 아파서 뺌' }, { exerciseId: 'b', sets: [{ w: 60, r: 8, type: 'n' }] }] };
+  s.workouts.push(wo);
+  finishWorkout(wo);
+  assert.equal(lastNote(s, 's').note, '무릎 아파서 뺌');
+  assert.equal(parseBackup(toJSON(s)).workouts[1].entries[0].note, '무게 가벼웠음');
 });

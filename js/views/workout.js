@@ -2,7 +2,7 @@
 import { DEFAULT_SET, SET_TYPES, BARBELL, START_WEIGHT } from '../config.js';
 import { store, commit, render, esc, exById, exName, active, unit, fmtDate, fmtDur, clock, toast, bar, go, fmtSet, fmtTarget, today as todayKey } from '../store.js';
 import { uid, canDo } from '../db.js';
-import { setsLeft, finishWorkout, resumeWorkout, unfinishedToday, lastSets, checkPR, progression, plates, weeklySummary, workoutVolume, workoutSets, dayStreak, doneToday, plateaus, deloadAdvice } from '../stats.js';
+import { setsLeft, finishWorkout, resumeWorkout, unfinishedToday, lastSets, lastNote, checkPR, progression, plates, weeklySummary, workoutVolume, workoutSets, dayStreak, doneToday, plateaus, deloadAdvice } from '../stats.js';
 import { dumbbellOptions, dbCount, nearest, stepWeight, sideText, changeText, dumbbellSvg, plateLegend } from '../dumbbell.js';
 import { recommendToday } from '../recommend.js';
 import { openPicker } from './picker.js';
@@ -208,6 +208,7 @@ function entryCard(wo, e, i) {
   const ex = exById(e.exerciseId) ?? { name: '(삭제된 종목)', kind: 'w', needs: [] };
   const d = draftFor(wo, e);
   const prev = lastSets(s, e.exerciseId, wo.id);
+  const prevNote = lastNote(s, e.exerciseId, wo.id);
   const prog = !e.sets.length && !deloadOn() && progression(s, ex, e.target?.reps, s.settings);
   const k = `data-ex="${e.exerciseId}"`;
   const done = e.sets.filter((x) => x.type !== 'w').length;
@@ -240,6 +241,7 @@ function entryCard(wo, e, i) {
     ${swapI === i ? swapList(wo, e, i) : ''}
     <p class="muted small">${e.target ? `목표 ${fmtTarget(ex, e.target)} · <b>${done}/${e.target.sets}</b>` : ''}${prev ? `${e.target ? ' · ' : ''}지난번 ${prev.map((x) => `${x.type === 'w' ? 'W' : ''}${fmtSet(ex, x, true)}`).join(', ')}` : ''}</p>
     ${ex.note ? `<p class="note">${esc(ex.note)}</p>` : ''}
+    ${prevNote ? `<p class="note">지난번 메모 <span class="muted small">${fmtDate(prevNote.date)}</span><br>${esc(prevNote.note)}</p>` : ''}
     ${!e.sets.length && stuck.has(e.exerciseId) ? `<div class="tip">최근 3번 기록이 제자리야. 오늘은 자세·가동범위에 집중하거나 <button class="link" data-act="swapOpen" data-i="${i}">비슷한 종목으로 바꿔봐</button></div>` : ''}
     ${guide ? `<details class="guide"><summary>자세 팁</summary><ul>${guide.map((g) => `<li>${esc(g)}</li>`).join('')}</ul><a href="${videoLink(ex.name)}" target="_blank" rel="noopener">▶ 영상으로 보기</a></details>` : ''}
     ${e.sets.length ? `<ol class="sets">${e.sets.map((x, j) => `<li><span>${x.type !== 'n' ? `<b class="tag t-${x.type}">${SET_TYPES[x.type]}</b> ` : ''}${fmtSet(ex, x)}${x.rpe ? ` <span class="muted">@${x.rpe}</span>` : ''}${x.pr ? ' <b class="tag t-pr">PR</b>' : ''}</span>
@@ -258,6 +260,7 @@ function entryCard(wo, e, i) {
     ${ex.kind === 't'
       ? `<div class="row2"><button data-act="addSet" data-i="${i}">✓ 기록만</button><button class="primary" data-act="runTimed" data-i="${i}">${d.r}초 시작</button></div>`
       : `<button class="primary add" data-act="addSet" data-i="${i}">✓ 세트 완료</button>`}
+    <input class="exnote" data-change="entryNote" data-i="${i}" value="${esc(e.note ?? '')}" placeholder="이 종목 메모 (어깨 아팠음, 무게 가벼웠음…)" aria-label="${esc(ex.name)} 메모">
   </section>`;
 }
 
@@ -290,7 +293,7 @@ function workoutView(wo) {
     ${setupGuide(wo)}
     ${cards}
     <button class="big ghost" data-act="addEntry">+ 종목 추가</button>
-    <textarea data-change="woNote" placeholder="메모 (컨디션, 특이사항)">${esc(wo.note)}</textarea>
+    <textarea data-change="woNote" placeholder="오늘 전체 메모 (컨디션, 잠, 식사…)">${esc(wo.note)}</textarea>
     ${wo.pending
     ? '<button class="big ghost" data-act="discard">닫기</button>'
     : `<button class="big tint" data-act="finish">운동 끝내기</button>
@@ -539,6 +542,7 @@ export const workoutActions = {
     openPicker((id) => { wo.entries.push({ exerciseId: id, sets: [] }); commit(); }, wo.entries.map((e) => e.exerciseId));
   },
   woNote(_, el) { active().note = el.value; commit(); },
+  entryNote({ i }, el) { const e = active().entries[i], v = el.value.trim(); if (v) e.note = v; else delete e.note; commit(); },
   finish() {
     const s = store.state;
     const wo = active();

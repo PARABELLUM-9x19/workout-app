@@ -21,6 +21,7 @@ const SYSTEM = `너는 사용자의 개인 홈트레이닝 코치야. 사용자�
 - 루틴 원칙: 부위별 주간 하드세트 수가 핵심 (주동근 1세트, 보조로 쓰인 부위 0.5세트로 셈). 벌크업은 가슴·등 주 10~15, 하체 8~15, 어깨·팔 6~12. 4세트부터 성장, 19세트 이상은 효율이 뚝 떨어짐. 한 부위 한 세션 10세트 이내.
 - 세트는 2~3개 더 할 수 있을 때 멈춰도 충분. 세트 사이 2~3분 휴식. 근육이 늘어난 자세에서 버티는 종목(루마니안, 불가리안, 인클라인 컬, 오버헤드 익스텐션)을 우선. 스트렝스는 종목당 주 5~9세트, 무겁게, 자주.
 - 체중 목표: 남자 BMI 23~27 구간, 체지방 10~15%. 근육으로 체중을 채우고 증량은 주 체중의 0.25~0.5%.
+- [종목 메모]는 사용자가 그 종목을 하고 적은 느낌이야. 루틴·무게를 바꿀 때 그 종목의 최근 메모를 근거로 써 (가벼웠음 → 무게·횟수 올리기, 무거웠음·자세 무너짐 → 유지나 낮추기, 아팠음 → 그 부위 부담 적은 종목으로 바꾸기).
 - 통증이나 부상 얘기가 나오면 운동을 멈추고 전문가에게 확인하라고 권해.`;
 
 const ymd = (iso) => iso.slice(0, 10);
@@ -48,9 +49,10 @@ function snapshot() {
     const ents = wo.entries.map((e) => {
       const ex = exById(e.exerciseId);
       const sets = e.sets.map((x) => `${x.type === 'w' ? 'W' : x.type === 'f' ? 'F' : ''}${ex?.kind === 'w' ? `${x.w}x${x.r}` : `${x.r}${ex?.kind === 't' ? '초' : '회'}`}${x.rpe ? `@${x.rpe}` : ''}`).join(' ');
-      return `${exName(e.exerciseId)} ${sets}`;
+      return `${exName(e.exerciseId)} ${sets}${e.note ? ` [종목 메모: ${e.note}]` : ''}`;
     });
-    lines.push(`- ${ymd(wo.date)}: ${ents.join(' | ')}${wo.note ? ` (메모: ${wo.note})` : ''}`);
+    for (const { e } of wo.left ?? []) if (e.note) ents.push(`${exName(e.exerciseId)} 안 함 [종목 메모: ${e.note}]`);
+    lines.push(`- ${ymd(wo.date)}: ${ents.join(' | ')}${wo.note ? ` (전체 메모: ${wo.note})` : ''}`);
   }
   const body = s.body.slice().sort((a, b) => a.date.localeCompare(b.date)).slice(-8);
   if (body.length) lines.push(`체중: ${body.map((b) => `${b.date} ${b.weight ?? '-'}kg${b.fat ? `/${b.fat}%` : ''}`).join(', ')}`);
