@@ -41,6 +41,8 @@ b { font-weight: 700; }
 .card > h3 { margin-bottom: 8px; }
 .card.glow { border-color: rgba(46,230,166,.35); }
 .card.done { border-color: rgba(63,174,106,.35); }
+.done-today .eyebrow { color: var(--acc-2); font-weight: 700; margin-bottom: 4px; }
+.done-today p:last-child { margin: 0; }
 .card.ex { padding: 16px; }
 .card.ex.complete { border-color: rgba(34,197,94,.35); }
 .card.ex.complete h3::after { content: " ✓"; color: var(--ok); }
