@@ -31,7 +31,8 @@
       "Bash(git clean *)",
       "Bash(git branch -D *)",
       "Bash(gh api -X DELETE *)",
-      "Bash(gh api --method DELETE *)"
+      "Bash(gh api --method DELETE *)",
+      "Read(./js/vendor/**)"
     ]
   },
   "hooks": {
@@ -40,7 +41,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/test-gate.mjs\"",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/done-gate.mjs\"",
             "timeout": 120
           }
         ]
