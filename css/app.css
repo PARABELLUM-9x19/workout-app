@@ -283,6 +283,14 @@ button[disabled], textarea[disabled] { opacity: .5; }
 .focusnav i { width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
 .focusnav i.ok { background: #22c55e; }
 .focusnav i.cur { background: var(--acc); transform: scale(1.4); }
+.woleft { text-align: center; font-size: .9rem; margin: 0 0 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.woleft b { color: var(--fg); font-size: 1.05rem; } .woleft.ok { color: var(--ok); }
+.setprog { display: flex; align-items: center; gap: 10px; margin: 8px 0 6px; flex-wrap: wrap; }
+.setprog .pips { display: flex; gap: 6px; }
+.setprog .pips i { width: 22px; height: 8px; border-radius: 4px; background: var(--line2); }
+.setprog .pips i.on { background: var(--acc); } .setprog .pips i.next { box-shadow: inset 0 0 0 1.5px var(--acc); background: transparent; }
+.setprog b { padding: 3px 10px; border-radius: 999px; font-size: .85rem; background: var(--acc-soft); color: var(--acc); }
+.setprog b.last { background: rgba(255,181,71,.16); color: var(--warn); } .setprog b.ok { background: rgba(47,202,115,.15); color: var(--ok); }
 /* interval */
 .iv { text-align: center; padding: 28px 16px; }
 .iv .phase { font-size: 1.1rem; font-weight: 500; color: var(--muted); }
