@@ -92,16 +92,29 @@ export function toUnit(qty, from, to) {
   if (CONV[to]?.[0] === from) return qty * CONV[to][1];
   return null; // 바꿀 수 없음 (개 ↔ g 등)
 }
-export function changeStock(pantry, name, delta, unit, newId = () => Math.random().toString(36).slice(2)) {
+// exp: 소비기한 YYYY-MM-DD (선택). 같은 재료에 더 넣으면 더 이른 기한을 남김 (먼저 먹어야 할 것 기준)
+export function changeStock(pantry, name, delta, unit, newId = () => Math.random().toString(36).slice(2), exp) {
   const r = (x) => Math.round(x * 1000) / 1000;
   const item = pantry.find((x) => norm(x.name) === norm(name) && toUnit(delta, unit, x.unit) != null);
   if (item) {
     item.qty = r(item.qty + toUnit(delta, unit, item.unit));
     if (item.qty <= 0) pantry.splice(pantry.indexOf(item), 1);
+    else if (exp && delta > 0 && (!item.exp || exp < item.exp)) item.exp = exp;
     return pantry;
   }
-  if (delta > 0) pantry.push({ id: newId(), name: String(name).trim(), qty: r(delta), unit: unit || '개' });
+  if (delta > 0) pantry.push({ id: newId(), name: String(name).trim(), qty: r(delta), unit: unit || '개', ...(exp ? { exp } : {}) });
   return pantry;
+}
+
+// 소비기한까지 남은 날 (오늘이면 0, 지났으면 음수, 기한 없으면 null)
+export function expDays(exp, todayStr) {
+  if (!exp) return null;
+  return Math.round((Date.parse(exp) - Date.parse(todayStr)) / 86400000);
+}
+// 레시피 추천에 먼저 쓰라고 보낼 재료: 기한이 오늘~n일 남은 것 (지난 건 먹으면 안 되니 뺌), 급한 순
+export function expiringSoon(pantry = [], todayStr, n = 3) {
+  return pantry.map((x) => ({ x, d: expDays(x.exp, todayStr) })).filter(({ d }) => d != null && d >= 0 && d <= n)
+    .sort((a, b) => a.d - b.d).map(({ x, d }) => ({ name: x.name, exp: x.exp, days: d }));
 }
 export const stockOf = (pantry, name) => pantry.find((x) => norm(x.name) === norm(name));
 
@@ -113,7 +126,7 @@ export function applyNote(state, res, newId, at = {}) {
   for (const x of res.pantry ?? []) {
     const q = Number(x.qty);
     if (!x.name || !q) continue;
-    changeStock(state.pantry, x.name, q, x.unit, newId);
+    changeStock(state.pantry, x.name, q, x.unit, newId, x.exp);
     done.pantry.push({ name: x.name, qty: q, unit: x.unit });
   }
   for (const m0 of res.meals ?? []) {
@@ -127,6 +140,13 @@ export function applyNote(state, res, newId, at = {}) {
 export function undoNote(state, done, newId) {
   for (const x of [...done.pantry].reverse()) changeStock(state.pantry, x.name, -x.qty, x.unit, newId);
   state.meals = state.meals.filter((m) => !done.meals.includes(m.id));
+}
+
+// 레시피 대체 재료 한 줄: "닭가슴살 100g → 두부 150g (−40kcal · 단백질 −9g)"
+export function swapText(s) {
+  const sign = (n) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '±0');
+  const d = [s.kcal != null && `${sign(Math.round(+s.kcal))}kcal`, s.p != null && `단백질 ${sign(Math.round(+s.p * 10) / 10)}g`].filter(Boolean);
+  return `${s.from} → ${s.to}${d.length ? ` (${d.join(' · ')})` : ''}`;
 }
 
 // 레시피 "만들었어": 쓴 재료만큼 재고에서 빼고, 모자랐던 건 알려줌

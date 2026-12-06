@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mealAt, mealProtein } from '../js/nutrition.js';
+import { mealAt, mealProtein, swapText, changeStock, expDays, expiringSoon, applyNote } from '../js/nutrition.js';
 
 test('mealAt: 시각으로 끼니', () => {
   assert.equal(mealAt(new Date(2026, 11, 6, 7, 30)), '아침');
@@ -40,4 +40,34 @@ test('mealMenus: 같은 메뉴 이름은 묶고 재료 변형은 최신 순', as
   ]);
   assert.deepEqual(menus.map((m) => m.name), ['그릭요거트 쉐이크', '스크램블']);
   assert.deepEqual(menus[0].variants, ['그릭 150, 바나나 반개', '그릭 100, 블루베리 20']);
+});
+
+test('swapText: 대체 재료와 칼로리·단백질 변화', () => {
+  assert.equal(swapText({ from: '닭가슴살 100g', to: '두부 150g', kcal: -40, p: -9 }), '닭가슴살 100g → 두부 150g (−40kcal · 단백질 −9g)');
+  assert.equal(swapText({ from: '우유', to: '두유', kcal: 10, p: 0 }), '우유 → 두유 (+10kcal · 단백질 ±0g)');
+  assert.equal(swapText({ from: '파', to: '양파' }), '파 → 양파');
+});
+
+test('소비기한: 넣을 때 기록, 더 넣으면 이른 기한 유지, 소비해도 기한 그대로', () => {
+  let n = 0; const id = () => `i${n++}`;
+  const p = [];
+  changeStock(p, '우유', 1, 'L', id, '2026-12-10');
+  changeStock(p, '우유', 1, 'L', id, '2026-12-08');
+  changeStock(p, '우유', 1, 'L', id, '2026-12-20');
+  assert.equal(p[0].exp, '2026-12-08');
+  changeStock(p, '우유', -0.5, 'L', id);
+  assert.deepEqual(p, [{ id: 'i0', name: '우유', qty: 2.5, unit: 'L', exp: '2026-12-08' }]);
+  changeStock(p, '계란', 10, '개', id);
+  assert.equal('exp' in p[1], false);
+  // 말로 적기 "계란 이제 5개 남음" → −5, 기한은 건드리지 않음
+  const st = { pantry: [{ id: 'e', name: '계란', qty: 10, unit: '개', exp: '2026-12-15' }] };
+  applyNote(st, { pantry: [{ name: '계란', qty: -5, unit: '개' }, { name: '두부', qty: 1, unit: '모', exp: '2026-12-09' }] }, id);
+  assert.deepEqual(st.pantry.map((x) => [x.name, x.qty, x.exp]), [['계란', 5, '2026-12-15'], ['두부', 1, '2026-12-09']]);
+});
+
+test('expiringSoon: 오늘~3일, 지난 건 빼고 급한 순', () => {
+  assert.equal(expDays('2026-12-09', '2026-12-06'), 3);
+  assert.equal(expDays(undefined, '2026-12-06'), null);
+  const p = [{ name: 'a', exp: '2026-12-05' }, { name: 'b', exp: '2026-12-09' }, { name: 'c', exp: '2026-12-06' }, { name: 'd', exp: '2026-12-10' }, { name: 'e' }];
+  assert.deepEqual(expiringSoon(p, '2026-12-06'), [{ name: 'c', exp: '2026-12-06', days: 0 }, { name: 'b', exp: '2026-12-09', days: 3 }]);
 });
