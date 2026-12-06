@@ -2,6 +2,7 @@
 // 토큰은 이 기기 localStorage에만 (백업 파일에도 안 들어감)
 import { store, render, toast, refresh } from './store.js';
 import { save } from './db.js';
+import { check } from './single.js';
 import { toJSON, parseBackup } from './backup.js';
 import { mergeStates } from './merge.js';
 import { applyNote } from './nutrition.js';
@@ -46,6 +47,7 @@ async function getRemote() {
 }
 
 async function push(sha) {
+  if (!check()) return; // 기다리는 사이 다른 창이 주인이 됨
   const s = store.state;
   const at = s.savedAt;
   const text = toJSON(s);
@@ -66,7 +68,7 @@ function take(remote) {
 
 // 양쪽 비교: 원격만 바뀜 → 받기, 폰만 바뀜 → 올리기, 둘 다 → 물어보기
 export async function sync(manual = false) {
-  if (!syncOn() || status.busy || !navigator.onLine) return;
+  if (!syncOn() || status.busy || !navigator.onLine || !check()) return;
   status.busy = true;
   try {
     if (refresh()) render(); // 다른 창이 더 최신을 저장했으면 그걸로 (오래된 기록으로 덮어쓰지 않게)
@@ -165,7 +167,7 @@ async function syncAi() {
 }
 
 let timer = 0;
-export const scheduleSync = () => { if (syncOn()) { clearTimeout(timer); timer = setTimeout(sync, 4000); } };
+export const scheduleSync = () => { if (syncOn() && check()) { clearTimeout(timer); timer = setTimeout(sync, 4000); } };
 
 // 연결: 레포가 비공개인지, 토큰으로 접근 되는지 확인
 export async function connect(repoName, tk) {

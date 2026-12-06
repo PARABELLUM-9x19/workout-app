@@ -20,6 +20,9 @@
     <button data-act="timerAdd" data-d="-15">−15</button><button data-act="timerAdd" data-d="15">+15</button><button data-act="timerSkip">건너뛰기</button>
   </div>
   <div id="toast" role="status"></div>
+  <div id="away" role="alertdialog" aria-modal="true" aria-labelledby="awayT" hidden>
+    <div class="card"><h2 id="awayT">다른 창에서 열렸어</h2><p class="muted">기록이 꼬이지 않게 여기선 저장을 멈췄어. 읽기 전용이야.</p><button class="primary">여기서 계속하기</button></div>
+  </div>
   <nav>
     <a href="#today"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/></svg><span>운동</span></a><a href="#history"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span>기록</span></a><a href="#routines"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg><span>루틴</span></a><a href="#diet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 21V3c-2 1.5-3 4-3 8h3"/></svg><span>식단</span></a><a href="#stats"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>통계</span></a><a href="#coach"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M9 10h.01M12 10h.01M15 10h.01"/></svg><span>AI 코치</span></a><a href="#me"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>나</span></a>
   </nav>

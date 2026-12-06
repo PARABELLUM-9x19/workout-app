@@ -1,7 +1,8 @@
 // 진입점: 화면 전환과 이벤트 연결
 import { store, setRender, setAfterCommit, toast, foldOpen, refresh } from './store.js';
 import { sync, scheduleSync } from './sync.js';
-import { KEY } from './db.js';
+import { KEY, load } from './db.js';
+import { claim, check, setOnLost } from './single.js';
 import { writeRemindMeta } from './remind.js';
 import { pickerOpen, pickerView, pickerActions } from './views/picker.js';
 import { todayView, workoutActions, afterRender } from './views/workout.js';
@@ -79,13 +80,23 @@ document.addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerT
 }
 
 window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
+// 새로 연 창이 주인. 이전 창은 가림막 띄우고 저장·동기화 멈춤 → '여기서 계속하기' 누르면 최신 기록 불러와서 다시 주인
+claim();
+const $away = document.getElementById('away');
+setOnLost(() => { $away.hidden = false; document.body.classList.add('away'); });
+$away.querySelector('button').addEventListener('click', () => {
+  claim();
+  store.state = load();
+  $away.hidden = true; document.body.classList.remove('away');
+  render(); sync();
+});
 render();
 
 // 기록 동기화: 열 때, 다시 볼 때, 바뀐 뒤 4초
 setAfterCommit(() => { scheduleSync(); writeRemindMeta(store.state).catch(() => {}); });
 writeRemindMeta(store.state).catch(() => {});
 sync();
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (refresh()) render(); sync(); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && check()) { if (refresh()) render(); sync(); } });
 window.addEventListener('storage', (e) => { if (e.key === KEY && refresh()) render(); }); // 다른 창에서 저장함
 window.addEventListener('online', () => sync());
 
