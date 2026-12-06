@@ -27,10 +27,10 @@
 모두 `id`, `type`을 그대로 넣고, 숫자는 숫자로. kcal 정수, 단백질·탄수·지방(p·c·f) g 소수 1자리.
 
 - `photo`:
-  `{ "items": [{ "name", "serving", "kcal", "p", "c", "f", "confidence": "high|mid|low" }], "note": "추정 근거나 주의 한 줄" }`
+  `{ "items": [{ "name", "serving", "kcal", "p", "c", "f", "water", "confidence": "high|mid|low" }], "note": "추정 근거나 주의 한 줄" }`
   음식이 안 보이면 `items: []`와 `note`에 이유.
 - `note`:
-  `{ "reply": "반영한 내용 한 줄 (반말)", "pantry": [{ "name", "qty", "unit" }], "meals": [{ "name", "serving", "kcal", "p", "c", "f", "slot", "date" }] }`
+  `{ "reply": "반영한 내용 한 줄 (반말)", "pantry": [{ "name", "qty", "unit" }], "meals": [{ "name", "serving", "kcal", "p", "c", "f", "water", "slot", "date" }] }`
   `pantry`의 qty는 **변화량**(산 것 +, 먹거나 쓴 것 −). "이제 5개 남음"처럼 남은 양을 말하면 보낸 `pantry`와 비교해 차이를 넣는다.
   재고 이름은 보낸 `pantry`에 있는 이름을 그대로 쓴다(새 재료는 짧은 일반 이름). 단위는 개·g·kg·팩·봉·ml·L·장·줌 중에서.
   먹은 것은 `meals`에도 넣는다(시간이 없으면 slot은 문장으로 짐작, 모르면 "간식"). 장보기만이면 `meals: []`.
@@ -51,5 +51,7 @@
   읽는 순서: WebFetch로 링크 → 안 되면 `https://www.instagram.com/p/<코드>/embed/captioned/` (릴스도 같은 코드) → 그래도 안 되면 요청의 `text`.
   레시피가 아닌 게시물(운동 영상 등)이거나 캡션을 못 읽으면 `failed`에 짧은 이유(반말, 예: "캡션을 못 읽었어. 캡션 복사해서 링크랑 같이 붙여넣어줘", "레시피 게시물이 아니야").
   모든 링크는 `recipes` 아니면 `failed` 중 하나에 꼭 들어가야 함. 앱은 결과를 받으면 레시피북에 바로 넣음(같은 source면 건너뜀).
+
+`water`: 그 음식(1인분)에 든 수분 ml 정수 추정. 재료별로 수분을 따져 합산(국물은 국물 양, 과일·채소·우유·요거트는 무게의 80~90%, 밥 60%, 고기 60%, 견과·기름·파우더는 0에 가깝게). 앱은 이 값을 하루 물 목표에서 빼서 마실 물을 보여준다. 없으면 앱이 이름·kcal로 대략 추정.
 
 영양값은 식약처 식품영양성분 DB·일반 평균값 기준으로 추정. 사진은 정확하지 않으니 confidence를 솔직하게.
