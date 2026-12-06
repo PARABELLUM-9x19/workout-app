@@ -3,7 +3,7 @@ import { DEFAULT_SET, SET_TYPES, BARBELL, START_WEIGHT } from '../config.js';
 import { store, commit, render, esc, exById, exName, active, unit, fmtDate, fmtDur, clock, toast, bar, go, fmtSet, fmtTarget, today as todayKey } from '../store.js';
 import { uid, canDo } from '../db.js';
 import { lastSets, checkPR, progression, plates, weeklySummary, workoutVolume, workoutSets, dayStreak, doneToday, plateaus, deloadAdvice } from '../stats.js';
-import { dumbbellOptions, nearest, stepWeight, sideText, changeText, dumbbellSvg, plateLegend } from '../dumbbell.js';
+import { dumbbellOptions, dbCount, nearest, stepWeight, sideText, changeText, dumbbellSvg, plateLegend } from '../dumbbell.js';
 import { recommendToday } from '../recommend.js';
 import { openPicker } from './picker.js';
 import { GUIDES, videoLink } from '../guides.js';
@@ -161,11 +161,12 @@ function setupGuide(wo) {
     const ex = exById(e.exerciseId);
     if (!usesDb(ex)) continue;
     const opt = nearest(opts, draftFor(wo, e).w);
-    rows.push(`<div class="dbrow"><div class="row small"><span>${esc(ex.name)} <b>${opt.w}kg</b></span><span class="${prev && prev.w !== opt.w ? 'accent' : 'muted'}">${prev ? changeText(prev, opt) : sideText(opt)}</span></div>${dumbbellSvg(opt, 48)}</div>`);
+    const n = dbCount(ex);
+    rows.push(`<div class="dbrow"><div class="row small"><span>${esc(ex.name)} <b>${n === 2 ? `각 ${opt.w}kg ×2` : `${opt.w}kg ×1`}</b></span><span class="${prev && prev.w !== opt.w ? 'accent' : 'muted'}">${prev ? changeText(prev, opt) : sideText(opt)}</span></div>${dumbbellSvg(opt, 48, n)}</div>`);
     prev = opt;
   }
   if (!rows.length) return '';
-  return `<details class="card" ${wo.entries.some((e) => e.sets.length) ? '' : 'open'}><summary><b>덤벨 세팅 순서</b> <span class="muted small">덤벨 1개 무게, 두 개 똑같이 · 원판은 한쪽 기준</span></summary>${plateLegend(store.state.settings.db)}${rows.join('')}</details>`;
+  return `<details class="card" ${wo.entries.some((e) => e.sets.length) ? '' : 'open'}><summary><b>덤벨 세팅 순서</b> <span class="muted small">×2는 두 개 똑같이 · 원판은 한쪽 기준</span></summary>${plateLegend(store.state.settings.db)}${rows.join('')}</details>`;
 }
 
 // 워밍업 추천: 작업 무게의 50%×8, 75%×4 (덤벨이면 실제 맞출 수 있는 무게)
@@ -209,7 +210,8 @@ function entryCard(wo, e, i) {
   let setup = '';
   if (usesDb(ex)) {
     const opt = nearest(dbOpts(), Number(d.w));
-    setup = `<div class="setup">${dumbbellSvg(opt)}<p>한쪽에 ${sideText(opt)}${opt.w !== Number(d.w) ? ` <span class="warn">(${opt.w}kg로 맞춰짐)</span>` : ''}</p></div>`;
+    const n = dbCount(ex);
+    setup = `<div class="setup">${dumbbellSvg(opt, 64, n)}<p><b>${n === 2 ? `양손 각각 ${opt.w}kg` : `한 개 ${opt.w}kg`}</b> · 한쪽에 ${sideText(opt)}${n === 2 ? ', 두 개 똑같이' : ''}${opt.w !== Number(d.w) ? ` <span class="warn">(${opt.w}kg로 맞춰짐)</span>` : ''}</p></div>`;
   } else if (BARBELL.has(ex.name)) {
     const pl = plates(Number(d.w), s.settings.bar);
     if (pl) setup = `<p class="setup">원판 한쪽: ${pl.length ? pl.join(' + ') : '빈 봉'}</p>`;
