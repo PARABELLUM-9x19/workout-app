@@ -40,6 +40,24 @@ export function waterTarget(state, day) {
 }
 export const waterOn = (state, day) => (state.water ?? []).filter((x) => x.date === day).reduce((n, x) => n + x.ml, 0);
 
+// 음식 수분: 물 목표(체중×33ml)는 음식 포함 총 수분이라, 먹은 음식마다 든 수분만큼 덜 마셔도 됨
+// 기록할 때 음식마다 water(ml, 1인분)를 저장. 값이 없으면 이름으로 종류를 보고 kcal당 수분으로 대략 추정
+const WATER_PER_KCAL = [
+  [/국|탕(?!수)|찌개|국밥|냉면|짬뽕|라면|우동|칼국수|수프|스프|죽/, 0.8], // 국물 음식
+  [/우유|두유|주스|스무디|쉐이크|셰이크/, 1.3],
+  [/요거트|요구르트/, 0.8],
+  [/과일|사과|바나나|배|귤|오렌지|딸기|포도|수박|참외|멜론|블루베리|토마토|키위|채소|샐러드|브로콜리|오이|양배추|상추|김치/, 2],
+  [/아몬드|견과|땅콩|호두|기름|오일|올리브유|버터|파우더|육포|시리얼|과자|초콜릿|그래놀라/, 0.02],
+];
+const hasWater = (m) => m.water != null && m.water !== '' && Number.isFinite(+m.water);
+export function estWater(m) { // 1인분 수분 ml
+  if (hasWater(m)) return Math.round(+m.water);
+  const r = WATER_PER_KCAL.find(([re]) => re.test(m.name ?? ''))?.[1] ?? 0.4; // 밥·고기·빵 등은 kcal당 0.4ml쯤
+  return Math.round((m.kcal || 0) * r);
+}
+export const mealWater = (m) => estWater(m) * (m.qty ?? 1);
+export const foodWaterOn = (state, day) => Math.round(mealsOn(state, day).reduce((n, m) => n + mealWater(m), 0) / 10) * 10;
+
 export const mealsOn = (state, day) => (state.meals ?? []).filter((m) => m.date === day);
 
 export function dayTotals(meals) {
@@ -60,7 +78,7 @@ export function frequentFoods(state, n = 8, now = new Date()) {
     c.n++; c.food = m;
     count.set(m.name, c);
   }
-  return [...count.values()].sort((a, b) => b.n - a.n).slice(0, n).map(({ food: { name, serving, kcal, p, c, f } }) => ({ name, serving, kcal, p, c, f }));
+  return [...count.values()].sort((a, b) => b.n - a.n).slice(0, n).map(({ food: { name, serving, kcal, p, c, f, water } }) => ({ name, serving, kcal, p, c, f, water }));
 }
 
 // ---------- 냉장고 재고 ----------
@@ -100,7 +118,7 @@ export function applyNote(state, res, newId, at = {}) {
   for (const m0 of res.meals ?? []) {
     const m = { ...m0, ...at };
     const id = newId();
-    state.meals.push({ id, date: m.date, slot: m.slot || '간식', qty: 1, name: m.name, serving: m.serving ?? '', kcal: +m.kcal || 0, p: +m.p || 0, c: +m.c || 0, f: +m.f || 0, ai: true });
+    state.meals.push({ id, date: m.date, slot: m.slot || '간식', qty: 1, name: m.name, serving: m.serving ?? '', kcal: +m.kcal || 0, p: +m.p || 0, c: +m.c || 0, f: +m.f || 0, water: estWater(m), ai: true });
     done.meals.push(id);
   }
   return done;

@@ -2,7 +2,7 @@
 import { store, commit, render, esc, toast, go, today, fmtDate } from '../store.js';
 import { uid } from '../db.js';
 import { FOODS, foodFromRow } from '../foods.js';
-import { nutritionTargets, mealMenus, mealAt, mealProtein, mealsOn, dayTotals, waterTarget, waterOn, workedOn, frequentFoods, changeStock, undoNote, cookRecipe } from '../nutrition.js';
+import { nutritionTargets, mealMenus, mealAt, mealProtein, mealsOn, dayTotals, waterTarget, waterOn, foodWaterOn, estWater, mealWater, workedOn, frequentFoods, changeStock, undoNote, cookRecipe } from '../nutrition.js';
 import { sendAiRequest, syncOn, sync } from '../sync.js';
 import { resize } from '../photos.js';
 import { extractUrls, newUrls, importRequests } from '../share.js';
@@ -42,7 +42,7 @@ export function dietView() {
     ${SLOTS.map((slot) => { const ms = meals.filter((m) => m.slot === slot); const t = dayTotals(ms); return `<section class="card meal">
       <div class="row"><h3>${slot} ${ms.length ? `<span class="muted small">${t.kcal}kcal · 단백질 ${Math.round(t.p)}g</span>` : ''}</h3>
         <button class="chip" data-act="dietOpenAdd" data-slot="${slot}">+ 추가</button></div>
-      ${ms.map((m) => `<div class="food-row"><div><span>${esc(m.name)}</span><span class="small muted">${esc(m.serving ?? '')}${m.qty !== 1 ? ` × ${m.qty}` : ''} · ${Math.round(m.kcal * m.qty)}kcal · 단 ${n1(m.p * m.qty)}g</span></div>
+      ${ms.map((m) => `<div class="food-row"><div><span>${esc(m.name)}</span><span class="small muted">${esc(m.serving ?? '')}${m.qty !== 1 ? ` × ${m.qty}` : ''} · ${Math.round(m.kcal * m.qty)}kcal · 단 ${n1(m.p * m.qty)}g · 수분 ${Math.round(mealWater(m))}ml</span></div>
         <span class="qty"><button class="icon" data-act="dietQty" data-id="${m.id}" data-d="-0.5" aria-label="줄이기">−</button><button class="icon" data-act="dietQty" data-id="${m.id}" data-d="0.5" aria-label="늘리기">+</button><button class="icon" data-act="dietRm" data-id="${m.id}" aria-label="삭제">✕</button></span></div>`).join('')}
     </section>`; }).join('')}
     ${photoResults()}
@@ -97,13 +97,15 @@ function talkCard() {
 // ---------- 물 ----------
 function waterCard(d) {
   const s = store.state;
-  const ml = waterOn(s, d), tg = waterTarget(s, d);
+  const ml = waterOn(s, d), total = waterTarget(s, d), food = foodWaterOn(s, d);
+  const tg = Math.max(500, Math.round((total - food) / 50) * 50); // 마셔야 할 물 = 총 수분 목표 − 음식 수분
   const cups = Math.min(8, Math.round((ml / tg) * 8));
-  return `<section class="card water"><div class="row"><span class="small muted">물</span><span class="small muted">목표 ${(tg / 1000).toFixed(1)}L${workedOn(s, d) ? ' · 운동한 날 +0.5L' : ''}</span></div>
+  return `<section class="card water"><div class="row"><span class="small muted">마실 물</span><span class="small muted">총 ${(total / 1000).toFixed(1)}L${workedOn(s, d) ? ' (운동한 날 +0.5L)' : ''} − 음식 약 ${food.toLocaleString()}ml</span></div>
     <div class="row"><p class="hero">${ml.toLocaleString()}<small> / ${tg.toLocaleString()}ml</small></p>
       <span class="drops" aria-label="${cups}/8">${Array.from({ length: 8 }, (_, i) => `<i class="${i < cups ? 'on' : ''}"></i>`).join('')}</span></div>
     <div class="bar water-bar"><i style="width:${Math.min(100, (ml / tg) * 100)}%"></i></div>
     <div class="water-btns">${[150, 250, 500].map((v) => `<button class="tint" data-act="water" data-ml="${v}">+${v}</button>`).join('')}<button class="icon" data-act="waterUndo" aria-label="마지막 기록 취소" ${ml ? '' : 'disabled'}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button></div>
+    <p class="small muted">총 목표(체중×33ml)는 음식 수분까지 친 양이야. 먹은 음식마다 든 수분(국물·과일은 많고 고기·견과는 적음)을 빼고 남은 만큼만 마시면 돼.</p>
   </section>`;
 }
 
@@ -199,8 +201,8 @@ export function pantryView() {
 const recipeOf = (src, i) => (src === 'book' ? store.state.recipes[i] : store.state.aiReqs.find((r) => r.id === src)?.result?.recipes?.[i]);
 
 // ---------- 음식 추가 화면 ----------
-const enc = (f) => esc(JSON.stringify({ name: f.name, serving: f.serving ?? '', kcal: f.kcal, p: f.p, c: f.c, f: f.f }));
-const row = (f, mine) => `<button class="pick" data-act="dietAdd" data-food="${enc(f)}">${esc(f.name)}${mine ? ' <span class="tag">내 메뉴</span>' : ''}<span class="muted small">${esc(f.serving ?? '')} · ${Math.round(f.kcal)}kcal · 단 ${f.p} 탄 ${f.c} 지 ${f.f}</span></button>`;
+const enc = (f) => esc(JSON.stringify({ name: f.name, serving: f.serving ?? '', kcal: f.kcal, p: f.p, c: f.c, f: f.f, water: estWater(f) }));
+const row = (f, mine) => `<button class="pick" data-act="dietAdd" data-food="${enc(f)}">${esc(f.name)}${mine ? ' <span class="tag">내 메뉴</span>' : ''}<span class="muted small">${esc(f.serving ?? '')} · ${Math.round(f.kcal)}kcal · 단 ${f.p} 탄 ${f.c} 지 ${f.f} · 수분 ${estWater(f)}ml</span></button>`;
 
 function results() {
   const s = store.state;
@@ -234,6 +236,7 @@ export function dietAddView(slot) {
     <form class="card" data-submit="dietManual"><h3>직접 입력</h3>
       <div class="row2"><input name="name" placeholder="이름" required><input name="serving" placeholder="분량 (예: 1팩)"></div>
       <div class="grid4"><input name="kcal" inputmode="decimal" placeholder="kcal" required><input name="p" inputmode="decimal" placeholder="단백질g"><input name="c" inputmode="decimal" placeholder="탄수g"><input name="f" inputmode="decimal" placeholder="지방g"></div>
+      <input name="water" inputmode="decimal" placeholder="수분ml (선택, 비우면 종류로 추정)" style="margin-top:8px">
       <label class="check"><input type="checkbox" name="save" checked> 내 메뉴로 저장 (다음부터 검색됨)</label>
       <button class="primary big">추가</button></form>`;
 }
@@ -250,7 +253,7 @@ function menuPicker() {
 function addMeal(food) {
   const s = store.state;
   s.meals ??= [];
-  s.meals.push({ id: uid(), date: day(), slot: ui.slot, qty: 1, ...food });
+  s.meals.push({ id: uid(), date: day(), slot: ui.slot, qty: 1, ...food, water: estWater(food) });
   ui.q = '';
   toast(`${food.name} 추가`);
   go('#diet');
@@ -266,6 +269,7 @@ export const dietActions = {
   dietManual(_, f) {
     const num = (k) => Math.max(0, Number(f.get(k)) || 0);
     const food = { name: String(f.get('name')).trim(), serving: String(f.get('serving') || '').trim(), kcal: num('kcal'), p: num('p'), c: num('c'), f: num('f') };
+    if (String(f.get('water') ?? '').trim()) food.water = num('water');
     if (!food.name) return toast('이름을 넣어줘');
     const s = store.state;
     if (f.get('save')) { s.foods ??= []; s.foods = s.foods.filter((x) => x.name !== food.name); s.foods.push({ id: uid(), ...food }); }
@@ -372,7 +376,7 @@ export const dietActions = {
   aiDismiss({ id }) { const r = store.state.aiReqs.find((x) => x.id === id); r.applied = true; commit(); },
   aiApply({ id }) {
     const r = store.state.aiReqs.find((x) => x.id === id);
-    for (const x of r.result.items) store.state.meals.push({ id: uid(), date: r.date, slot: r.slot, qty: 1, name: x.name, serving: x.serving ?? '', kcal: +x.kcal || 0, p: +x.p || 0, c: +x.c || 0, f: +x.f || 0, ai: true });
+    for (const x of r.result.items) store.state.meals.push({ id: uid(), date: r.date, slot: r.slot, qty: 1, name: x.name, serving: x.serving ?? '', kcal: +x.kcal || 0, p: +x.p || 0, c: +x.c || 0, f: +x.f || 0, water: estWater(x), ai: true });
     r.applied = true;
     toast(`${r.slot}에 ${r.result.items.length}개 추가`);
     commit();

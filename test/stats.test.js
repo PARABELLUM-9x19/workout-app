@@ -354,3 +354,15 @@ test('물 목표: 체중×33ml, 운동한 날 +500, 기록 합계', () => {
   assert.equal(waterTarget({ body: [], workouts: [] }, '2026-12-05'), 2000);
   assert.equal(waterOn(st, '2026-12-05'), 750);
 });
+
+import { mealWater, foodWaterOn } from '../js/nutrition.js';
+test('음식 수분: water 값 우선, 없으면 종류별 kcal 비율로 추정', () => {
+  assert.equal(mealWater({ name: '아무거나', kcal: 500, water: 120, qty: 2 }), 240);
+  assert.equal(mealWater({ name: '된장찌개 (밥 제외)', kcal: 150 }), 120);
+  assert.equal(mealWater({ name: '사과', kcal: 104 }), 208);
+  assert.equal(mealWater({ name: '닭가슴살 (익힌)', kcal: 165 }), 66);
+  assert.ok(mealWater({ name: '아몬드', kcal: 164 }) < 5);
+  assert.ok(mealWater({ name: '탕수육', kcal: 600 }) < 300);
+  const st = { meals: [{ date: '2026-12-05', name: '사과', kcal: 104, qty: 1 }, { date: '2026-12-05', name: '흰쌀밥', kcal: 315, qty: 1 }, { date: '2026-12-04', name: '우유', kcal: 130 }] };
+  assert.equal(foodWaterOn(st, '2026-12-05'), 330);
+});
