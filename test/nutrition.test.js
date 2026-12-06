@@ -13,6 +13,7 @@ test('mealProtein: 아침 가볍게, 저녁은 남은 거 전부', () => {
   assert.equal(mealProtein(126, 80, '점심'), 38);
   assert.equal(mealProtein(126, 70, '저녁'), 70);
   assert.equal(mealProtein(126, 10, '아침'), 10);
+  assert.equal(mealProtein(126, 100, '간식'), 19);
 });
 
 test('applyNote: 끼니 화면에서 적은 건 그 끼니·날짜로 고정', async () => {
