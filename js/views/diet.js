@@ -2,7 +2,7 @@
 import { store, commit, render, esc, toast, go, today, fmtDate } from '../store.js';
 import { uid } from '../db.js';
 import { FOODS, foodFromRow } from '../foods.js';
-import { nutritionTargets, mealMenus, mealAt, mealProtein, mealsOn, dayTotals, waterTarget, waterOn, foodWaterOn, estWater, mealWater, workedOn, frequentFoods, changeStock, undoNote, cookRecipe } from '../nutrition.js';
+import { nutritionTargets, mealMenus, mealAt, mealProtein, mealsOn, dayTotals, waterTarget, waterOn, foodWaterOn, estWater, mealWater, workedOn, frequentFoods, changeStock, undoNote, cookRecipe, swapText, expDays, expiringSoon } from '../nutrition.js';
 import { sendAiRequest, syncOn, sync } from '../sync.js';
 import { resize } from '../photos.js';
 import { extractUrls, newUrls, importRequests } from '../share.js';
@@ -121,6 +121,7 @@ function recipeCard(r, i, src) {
   return `<section class="card"><div class="row"><h3>${esc(r.title)}</h3><span class="small muted">${r.minutes ? `${r.minutes}분` : ''}</span></div>
     <p class="small muted">1인분 ${Math.round(r.kcal)}kcal · 단 ${r.p}g · 탄 ${r.c}g · 지 ${r.f}g</p>
     ${(r.uses ?? []).length ? `<p class="small">쓰는 재료: ${r.uses.map((u) => `${esc(u.name)} ${fmtQ(u)}`).join(', ')}</p>` : ''}
+    ${(r.swaps ?? []).length ? `<p class="small">대체: ${r.swaps.map((x) => esc(swapText(x))).join(', ')}</p>` : ''}
     ${missing.length ? `<p class="small warn">없는 재료: ${missing.map((u) => esc(typeof u === 'string' ? u : `${u.name} ${fmtQ(u)}`)).join(', ')} <button class="link" data-act="shopFrom" data-src="${src}" data-i="${i}">장보기에 추가</button></p>` : ''}
     ${r.tags?.length ? `<div class="chips wrap">${r.tags.map((t) => `<span class="rchip">${esc(t)}</span>`).join('')}</div>` : ''}
     ${r.source ? `<p class="small"><a href="${esc(r.source)}" target="_blank" rel="noopener">원본 보기</a></p>` : ''}
@@ -182,16 +183,26 @@ export function queueImport(text, onlyInsta = false) {
 
 // ---------- 냉장고·장보기 ----------
 const stepOf = (u) => ({ g: 100, ml: 100, kg: 0.5, L: 0.5 })[u] ?? 1;
+// 소비기한 표시: 지남·오늘·3일 이내는 빨갛게
+const expTag = (d) => (d == null ? '' : d < 0 ? `<span class="small warn">기한 ${-d}일 지남</span>` : d === 0 ? '<span class="small warn">오늘까지</span>' : d <= 3 ? `<span class="small warn">D-${d}</span>` : `<span class="small muted">D-${d}</span>`);
+const plusDays = (n) => { const d = new Date(); d.setDate(d.getDate() + n); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+
 export function pantryView() {
   const s = store.state;
-  const pantry = (s.pantry ?? []).slice().sort((a, b) => a.name.localeCompare(b.name));
+  const t = today();
+  // 기한 급한 것 먼저, 기한 없는 건 이름순으로 뒤에
+  const pantry = (s.pantry ?? []).map((x) => ({ x, d: expDays(x.exp, t) })).sort((a, b) => (a.d ?? 1e9) - (b.d ?? 1e9) || a.x.name.localeCompare(b.x.name));
   const shop = s.shop ?? [];
   const unitSel = `<select name="unit">${UNITS.map((u) => `<option>${u}</option>`).join('')}</select>`;
+  const urgent = pantry.filter(({ d }) => d != null && d <= 3).length;
   return `<div class="row"><h1 class="hello">냉장고</h1><button class="icon" data-act="dietBack" aria-label="닫기">✕</button></div>
     <section class="card"><div class="row"><h3>재고 ${pantry.length}</h3><a class="small" href="#recipes">레시피북 ›</a></div>
-      ${pantry.map((x) => `<div class="food-row"><div><span>${esc(x.name)}</span><span class="small muted">${fmtQ(x)}</span></div>
-        <span class="qty"><button class="icon" data-act="stock" data-id="${x.id}" data-d="-${stepOf(x.unit)}" aria-label="줄이기">−</button><button class="icon" data-act="stock" data-id="${x.id}" data-d="${stepOf(x.unit)}" aria-label="늘리기">+</button></span></div>`).join('') || '<p class="muted small">비어 있어. 아래에서 넣거나 식단 탭 ‘말로 적기’에 장본 걸 적어줘.</p>'}
-      <form data-submit="stockAdd" class="grid3"><input name="name" placeholder="재료" required><input name="qty" inputmode="decimal" placeholder="양" required>${unitSel}<button class="primary">넣기</button></form></section>
+      ${urgent ? `<p class="small warn">기한 임박·지난 재료 ${urgent}개. 레시피 추천 때 임박한 걸 먼저 써.</p>` : ''}
+      ${pantry.map(({ x, d }) => `<div class="food-row"><div><span>${esc(x.name)} ${expTag(d)}</span><span class="small muted">${fmtQ(x)}</span>
+          <input type="date" class="exp-date" data-change="stockExp" data-id="${x.id}" value="${x.exp ?? ''}" aria-label="${esc(x.name)} 소비기한"></div>
+        <span class="qty"><button class="icon" data-act="stock" data-id="${x.id}" data-d="-${stepOf(x.unit)}" aria-label="줄이기">−</button><button class="icon" data-act="stock" data-id="${x.id}" data-d="${stepOf(x.unit)}" aria-label="늘리기">+</button><button class="chip" data-act="stockDone" data-id="${x.id}">다 먹음</button></span></div>`).join('') || '<p class="muted small">비어 있어. 아래에서 넣거나 식단 탭 ‘말로 적기’에 장본 걸 적어줘.</p>'}
+      <form data-submit="stockAdd" class="grid3"><input name="name" placeholder="재료" required><input name="qty" inputmode="decimal" placeholder="양" required>${unitSel}<button class="primary">넣기</button>
+        <div class="full exp-row"><label class="small muted">기한 <input type="date" name="exp" aria-label="소비기한(선택)"></label>${[3, 7, 14].map((n) => `<button type="button" class="chip" data-act="expQuick" data-n="${n}">+${n === 7 ? '1주' : n === 14 ? '2주' : `${n}일`}</button>`).join('')}</div></form></section>
     <section class="card"><h3>장보기 ${shop.filter((x) => !x.done).length}</h3>
       ${shop.map((x) => `<div class="food-row ${x.done ? 'done' : ''}"><div><span>${esc(x.name)}</span><span class="small muted">${x.qty ? fmtQ(x) : ''}</span></div>
         <span class="qty">${x.done ? '' : `<button class="chip" data-act="shopBought" data-id="${x.id}">샀어</button>`}<button class="icon" data-act="shopRm" data-id="${x.id}" aria-label="삭제">✕</button></span></div>`).join('') || '<p class="muted small">레시피에 없는 재료가 있으면 여기로 넘어와.</p>'}
@@ -343,7 +354,8 @@ export const dietActions = {
     if (!(store.state.pantry ?? []).length) return toast('냉장고 재고가 비어 있어. 장본 걸 먼저 적어줘');
     const now = new Date(), meal = pickedMeal();
     const leftP = tg ? Math.max(0, Math.round(tg.p - tot.p)) : 0;
-    const req = { id: uid(), type: 'recipe', createdAt: now.toISOString(), goal: store.state.settings.goal, pantry: store.state.pantry,
+    const soon = expiringSoon(store.state.pantry, today());
+    const req = { id: uid(), type: 'recipe', createdAt: now.toISOString(), goal: store.state.settings.goal, pantry: store.state.pantry, ...(soon.length ? { soon } : {}),
       meal, time: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`,
       left: tg ? { kcal: Math.max(0, tg.kcal - tot.kcal), p: leftP, goalP: tg.p, mealP: mealProtein(tg.p, leftP, meal) } : null };
     try {
@@ -356,7 +368,10 @@ export const dietActions = {
   aiSeen({ id }) { store.state.aiReqs.find((x) => x.id === id).seen = true; commit(); },
   aiUndo({ id }) { const r = store.state.aiReqs.find((x) => x.id === id); if (r.done) undoNote(store.state, r.done, uid); r.seen = true; toast('되돌렸어'); commit(); },
   stock({ id, d }) { const x = store.state.pantry.find((y) => y.id === id); changeStock(store.state.pantry, x.name, Number(d), x.unit, uid); commit(); },
-  stockAdd(_, f) { changeStock((store.state.pantry ??= []), String(f.get('name')).trim(), Number(f.get('qty')) || 1, f.get('unit'), uid); commit(); },
+  stockAdd(_, f) { changeStock((store.state.pantry ??= []), String(f.get('name')).trim(), Number(f.get('qty')) || 1, f.get('unit'), uid, f.get('exp') || undefined); commit(); },
+  stockExp({ id }, el) { const x = store.state.pantry.find((y) => y.id === id); if (el.value) x.exp = el.value; else delete x.exp; commit(); },
+  stockDone({ id }) { const x = store.state.pantry.find((y) => y.id === id); store.state.pantry = store.state.pantry.filter((y) => y.id !== id); toast(`${x.name} 다 먹음`); commit(); },
+  expQuick({ n }, el) { el.form.exp.value = plusDays(Number(n)); },
   shopAdd(_, f) { (store.state.shop ??= []).push({ id: uid(), name: String(f.get('name')).trim(), qty: Number(f.get('qty')) || 0, unit: f.get('unit') }); commit(); },
   shopRm({ id }) { store.state.shop = store.state.shop.filter((x) => x.id !== id); commit(); },
   shopBought({ id }) {
