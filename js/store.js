@@ -4,6 +4,14 @@ import { load, save } from './db.js';
 export const store = { state: load() };
 let renderFn = () => {};
 export const setRender = (fn) => (renderFn = fn);
+// 같은 폰에 앱이 두 군데(설치 앱 + 브라우저 탭 등) 떠 있으면, 오래 켜둔 쪽이 예전 기록을 그대로 저장·동기화해서
+// 다른 쪽이 넣은 기록을 지워버림. 저장된 게 더 최신이면 그걸로 바꿔 끼움
+export function refresh() {
+  const disk = load();
+  if ((disk.savedAt || '') <= (store.state.savedAt || '')) return false;
+  store.state = disk;
+  return true;
+}
 // 글자 입력 중엔 다시 그리지 않음 (동기화 등이 그리면 입력칸이 새로 생겨 키보드가 닫히고 화면이 밀려 엉뚱한 버튼이 눌림).
 // 입력이 끝나면 그 뒤에 그림. 바로 그리면 막 누른 버튼이 사라져 클릭이 안 먹으니 잠깐 기다림
 let deferred = false;

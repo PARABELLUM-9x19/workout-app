@@ -1,7 +1,7 @@
 // 로컬 우선 저장: 브라우저 localStorage에 JSON 하나로 보관.
 import { DEFAULT_EXERCISES, DEFAULT_SETTINGS } from './config.js';
 
-const KEY = 'workout-app/v1';
+export const KEY = 'workout-app/v1';
 
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 

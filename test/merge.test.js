@@ -45,3 +45,16 @@ test('사진 삭제 목록은 합집합', () => {
   const m = mergeStates(st({}), st({ photoDeleted: ['p1'] }), st({ photoDeleted: ['p2'] }));
   assert.deepEqual(m.photoDeleted.sort(), ['p1', 'p2']);
 });
+
+test('두 기기가 같은 AI 결과를 각자 반영해도 합치면 한 번만 (요청 id로 만든 id)', async () => {
+  const { applyNote } = await import('../js/nutrition.js');
+  const res = { meals: [{ name: '갈비찜', kcal: 630, slot: '점심', date: '2026-12-06' }, { name: '파워에이드', kcal: 60, slot: '점심', date: '2026-12-06' }] };
+  const base = st({ meals: [{ id: 'bf', name: '쉐이크', date: '2026-12-06', slot: '아침' }] });
+  const apply = (s, at) => { let n = 0; applyNote(s, res, () => `req1-${n++}`); s.savedAt = at; return s; };
+  const local = apply(structuredClone(base), '2026-12-06T09:27:00Z');
+  const remote = apply(structuredClone(base), '2026-12-06T09:10:00Z');
+  const out = mergeStates(base, local, remote);
+  assert.deepEqual(out.meals.map((m) => m.id), ['bf', 'req1-0', 'req1-1']);
+  apply(out, 'x'); // 같은 기기에서 또 반영돼도 안 늘어남
+  assert.equal(out.meals.length, 3);
+});

@@ -1,6 +1,7 @@
 // 진입점: 화면 전환과 이벤트 연결
-import { store, setRender, setAfterCommit, toast, foldOpen } from './store.js';
+import { store, setRender, setAfterCommit, toast, foldOpen, refresh } from './store.js';
 import { sync, scheduleSync } from './sync.js';
+import { KEY } from './db.js';
 import { writeRemindMeta } from './remind.js';
 import { pickerOpen, pickerView, pickerActions } from './views/picker.js';
 import { todayView, workoutActions, afterRender } from './views/workout.js';
@@ -84,7 +85,8 @@ render();
 setAfterCommit(() => { scheduleSync(); writeRemindMeta(store.state).catch(() => {}); });
 writeRemindMeta(store.state).catch(() => {});
 sync();
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (refresh()) render(); sync(); } });
+window.addEventListener('storage', (e) => { if (e.key === KEY && refresh()) render(); }); // 다른 창에서 저장함
 window.addEventListener('online', () => sync());
 
 // 브라우저가 저장 공간을 임의로 비우지 않게 요청
