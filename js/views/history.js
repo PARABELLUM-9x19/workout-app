@@ -74,7 +74,7 @@ export function historyView() {
       ${wo.cardio ? cardioBody(wo) : ''}
       ${wo.entries.map((e) => `<p>${esc(exName(e.exerciseId))} <span class="muted small">${e.sets.map((x) => `${x.type === 'w' ? 'W' : ''}${fmtSet(exById(e.exerciseId), x, true)}${x.pr ? ' PR' : ''}`).join(', ')}</span></p>${e.note ? `<p class="note small">${esc(e.note)}</p>` : ''}`).join('')}
       ${(wo.left ?? []).filter(({ e }) => e.note).map(({ e }) => `<p>${esc(exName(e.exerciseId))} <span class="muted small">안 함</span></p><p class="note small">${esc(e.note)}</p>`).join('')}
-      <p class="muted small">${wo.end ? `${fmtDur(new Date(wo.end) - new Date(wo.date))}${wo.entries.length ? ' · ' : ''}` : ''}${wo.entries.length ? `${wo.entries.reduce((n, e) => n + working(e.sets).length, 0)}세트` : ''}${workoutVolume(wo) ? ` · 볼륨 ${workoutVolume(wo).toLocaleString()}${unit()}` : ''}</p>
+      <p class="muted small">${wo.warmup === 'done' ? '워밍업 ✓ · ' : ''}${wo.end ? `${fmtDur(new Date(wo.end) - new Date(wo.date))}${wo.entries.length ? ' · ' : ''}` : ''}${wo.entries.length ? `${wo.entries.reduce((n, e) => n + working(e.sets).length, 0)}세트` : ''}${workoutVolume(wo) ? ` · 볼륨 ${workoutVolume(wo).toLocaleString()}${unit()}` : ''}</p>
       ${wo.note ? `<p class="note">${esc(wo.note)}</p>` : ''}
     </section>`).join('') || `<p class="muted">${view.sel ? '이 날은 운동 기록이 없어.' : '이 달엔 기록이 없어.'}</p>`}`;
 }

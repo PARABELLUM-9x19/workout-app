@@ -11,7 +11,7 @@ export function setupForm(title, intro) {
   const radio = (name, vals, cur) => `<div class="seg">${vals.map(([v, label]) => `<label><input type="radio" name="${name}" value="${v}" ${String(v) === String(cur) ? 'checked' : ''}><span>${label}</span></label>`).join('')}</div>`;
   return `<form class="card" data-submit="genRoutines"><h3>${title}</h3>${intro ? `<p class="muted small">${intro}</p>` : ''}
     <p class="label">가지고 있는 장비 <span class="muted">(맨몸은 기본)</span></p>
-    <div class="chips wrap">${EQUIPMENT.map((e) => `<label class="chipbox"><input type="checkbox" name="eq" value="${e}" ${st.equipment.includes(e) ? 'checked' : ''}><span>${e === '덤벨' ? '조절 덤벨' : e}</span></label>`).join('')}</div>
+    <div class="chips wrap">${EQUIPMENT.map((e) => `<label class="chipbox"><input type="checkbox" name="eq" value="${e}" ${st.equipment.includes(e) ? 'checked' : ''}><span>${e === '덤벨' ? '조절 덤벨' : e === '밴드' ? '고무 밴드(풀업 밴드)' : e}</span></label>`).join('')}</div>
     <p class="label">목표 <span class="muted">(벌크업 = 근육 크게, 스트렝스 = 중량 올리기, 커팅 = 지방 빼기)</span></p>${radio('goal', Object.entries(GOALS).map(([k, v]) => [k, v]), st.goal)}
     <p class="label">구성</p>${radio('split', [['full', '매일 전신 (종목 돌려가며)'], ['split', '부위별 분할']], st.split)}
     <p class="label">주 몇 회</p>${radio('days', [2, 3, 4, 5, 6, 7].map((d) => [d, `${d}회`]), st.days)}
