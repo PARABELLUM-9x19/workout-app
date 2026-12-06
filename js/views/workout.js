@@ -135,6 +135,11 @@ function home() {
     ${new Date().getDay() === 1 && s.workouts.some((w) => w.finished && Date.now() - new Date(w.date) < 8 * 864e5) ? `<div class="group">${row('goReport', I.doc, 'blue', '지난주 리포트 나왔어', '운동한 날, 세트, 신기록, 체중, 단백질', '보기 ›')}</div>` : ''}
     ${(() => {
       const u = unfinishedToday(s); // 오늘 하다 만 운동이 있으면 다음 루틴 말고 그걸 먼저
+      if (!u && today) { // 오늘 이미 끝냄: 다음 루틴은 내일 거라 작게 미리보기만
+        const ld = rec.routine && routineLoad(s, rec.routine, s.settings.rest);
+        const next = rec.routine ? `<b>${esc(rec.routine.name)}</b> · ${rec.routine.items.length}종목 · ${ld.sets}세트 · 약 ${ld.minutes}분` : rec.exerciseIds.length ? `<b>${rec.parts.join(' + ')}</b>` : '';
+        return `<section class="card done-today"><p class="eyebrow">오늘 운동 끝 ✓</p>${next ? `<p class="muted small">내일 운동: ${next}</p>` : ''}</section>`;
+      }
       if (!u) return `<section class="card hero-card"><p class="eyebrow">오늘 할 운동</p>${recCard}</section>`;
       const name = s.routines.find((r) => r.id === u.routineId)?.name;
       return `<section class="card hero-card"><p class="eyebrow">오늘 덜 한 운동</p><p class="big-title">${esc(name ?? '오늘 운동')}</p>
