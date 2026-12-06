@@ -22,6 +22,8 @@ const SPLITS = {
   5: { name: '밀기·당기기·하체 3분할', days: [['밀기', '밀기'], ['당기기', '당기기'], ['하체', '하체']] },
   6: { name: '밀기·당기기·하체 3분할', days: [['밀기', '밀기'], ['당기기', '당기기'], ['하체', '하체']] },
 };
+// 매일 전신 벌크업: 종목 수와 상관없이 그날 꼭 넣는 종목 [패턴, 우선 종목]. 전신 A 이두는 전신 C 인클라인 컬과 그립을 바꿔 해머컬
+const EXTRA = { F1: [['bi', '해머컬'], ['calf', '덤벨 카프 레이즈']] };
 const FULL = { name: '매일 전신 (종목 로테이션)', days: [['전신 A', 'F1'], ['전신 B', 'F2'], ['전신 C', 'F3']] };
 const COUNT = { 20: 4, 30: 5, 45: 6, 60: 7 }; // 시간당 종목 수
 const ISO = new Set(['side', 'rear', 'bi', 'tri', 'calf', 'core']);
@@ -35,11 +37,11 @@ function dose(goal, ex, pattern) {
 }
 
 // 세부 근육별 주간 세트 목표 (주동근 1, 보조근 0.5로 셈).
-// 벌크업: 근육량이 가장 많이 느는 가슴·등 10~15, 하체 8~15, 어깨 너비(측면) 8~15, 팔 6~12. 전면 어깨는 프레스로 이미 채워짐
+// 벌크업: 근육량이 가장 많이 느는 가슴·등 10~15, 하체 8~15, 어깨 너비(측면) 8~15, 이두 6~15·삼두 6~12, 종아리 0~5. 전면 어깨는 프레스로 이미 채워짐
 // 스트렝스·커팅: 큰 근육 6~12만 챙기고 나머지는 무리 안 함
 const BIG = { 가슴: [6, 12], 등: [6, 12], 대퇴사두: [6, 12], 햄스트링: [4, 12], 둔근: [0, 12] };
 export const VOLUME_TARGET = {
-  근비대: { 가슴: [10, 15], 등: [10, 15], 대퇴사두: [8, 15], 둔근: [6, 15], 햄스트링: [6, 12], 전면어깨: [0, 12], 측면어깨: [8, 15], 후면어깨: [4, 12], 이두: [6, 12], 삼두: [6, 12], 종아리: [0, 8], 코어: [0, 12] },
+  근비대: { 가슴: [10, 15], 등: [10, 15], 대퇴사두: [8, 15], 둔근: [6, 15], 햄스트링: [6, 12], 전면어깨: [0, 12], 측면어깨: [8, 15], 후면어깨: [4, 12], 이두: [6, 15], 삼두: [6, 12], 종아리: [0, 5], 코어: [0, 12] },
   근력: { ...BIG, 전면어깨: [0, 10], 측면어깨: [0, 8], 후면어깨: [0, 8], 이두: [0, 8], 삼두: [0, 8], 종아리: [0, 6], 코어: [0, 10] },
 };
 VOLUME_TARGET.체력 = VOLUME_TARGET.근력;
@@ -134,7 +136,7 @@ export function generateRoutines(exercises, { equipment, goal, days, minutes, sp
   const used = new Set();
   // 무게를 올릴 수 있는 덤벨 종목을 먼저, 체력 목표면 맨몸 먼저. 이미 다른 날 쓴 종목은 뒤로.
   let prev = new Set(); // 매일 전신: 바로 전날 종목은 피하고, 그 전 종목은 살짝만 뒤로
-  const rank = (e) => (full ? (prev.has(e.id) ? 10 : used.has(e.id) ? 0.8 : 0) : (used.has(e.id) ? 10 : 0)) + (goal === '체력' ? (e.kind === 'w' ? 1 : 0) : (e.kind === 'w' ? 0 : 1)) - (e.needs?.includes('벤치') ? 0.5 : 0) - (goal === '근비대' && STRETCH.has(e.name) ? 0.3 : 0) - (e.needs?.includes('복근롤러') ? 1.5 : 0); // 벤치·롤러 있으면 그 종목 우선 (가동범위·강도 큼)
+  const rank = (e) => (full ? (prev.has(e.id) ? 10 : used.has(e.id) ? 0.8 : 0) : (used.has(e.id) ? 10 : 0)) + (goal === '체력' ? (e.kind === 'w' ? 1 : 0) : (e.kind === 'w' ? 0 : 1)) - (e.needs?.includes('벤치') && !ISO.has(e.pattern) ? 0.5 : 0) - (goal === '근비대' && STRETCH.has(e.name) ? 0.3 : 0) - (e.needs?.includes('복근롤러') ? 1.5 : 0); // 벤치·롤러 있으면 그 종목 우선 (가동범위·강도 큼)
   const routines = split.days.map(([name, key]) => {
     const n = COUNT[minutes] ?? 5;
     const items = [];
@@ -146,6 +148,11 @@ export function generateRoutines(exercises, { equipment, goal, days, minutes, sp
         if (pick) { today.add(pick.id); used.add(pick.id); items.push({ exerciseId: pick.id, ...doseFor(pick, pattern) }); break; }
       }
     }
+    for (const [pattern, nm] of (full && goal === '근비대' && EXTRA[key]) || []) {
+      const ok = avail.filter((x) => x.pattern === pattern && !today.has(x.id));
+      const e = ok.find((x) => x.name === nm) ?? ok.sort((a, b) => rank(a) - rank(b))[0];
+      if (e) { today.add(e.id); used.add(e.id); items.push({ exerciseId: e.id, ...doseFor(e, pattern) }); }
+    }
     if (goal === '체력') {
       const c = avail.find((e) => e.pattern === 'cardio' && !today.has(e.id));
       if (c) items.push({ exerciseId: c.id, ...doseFor(c, 'cardio') });
@@ -156,7 +163,7 @@ export function generateRoutines(exercises, { equipment, goal, days, minutes, sp
   const byId = Object.fromEntries(exercises.map((e) => [e.id, e]));
   if (routines.length) balance(routines, byId, days, goal, minutes, avail, rank);
   const eq = equipment.length ? equipment.join('·') : '맨몸';
-  const reason = `${eq}로 할 수 있는 운동만 골랐어. ${full ? `매일 전신으로 하되 전신 ${split.days.map((d) => d[0].slice(-1)).join('→')} 순서로 종목을 바꿔 돌려,` : `주 ${days}회라 ${split.name},`} ${GOAL_NAME[goal] ?? goal} 목표라 ${goal === '근력' ? '무겁게 적은 횟수' : goal === '체력' ? '가볍게 많은 횟수' : '중간 무게로 10~12회'}. 근육을 12개로 쪼개서 ${goal === '근비대' ? '가슴·등 주 10~15세트, 하체 8~15, 어깨 옆쪽 8~15, 팔 6~12' : '큰 근육 주 6~12세트'}(보조로 쓰인 근육은 반 세트로 셈)에 맞춰 세트·종목을 채웠어.${goal === '근비대' ? ' 근육이 늘어난 자세에서 버티는 종목을 우선 골랐어.' : ''} 매 세트 2~3개 더 할 수 있을 때 멈춰. 세트 사이는 2~3분 쉬어야 질 높은 세트가 나와.`;
+  const reason = `${eq}로 할 수 있는 운동만 골랐어. ${full ? `매일 전신으로 하되 전신 ${split.days.map((d) => d[0].slice(-1)).join('→')} 순서로 종목을 바꿔 돌려,` : `주 ${days}회라 ${split.name},`} ${GOAL_NAME[goal] ?? goal} 목표라 ${goal === '근력' ? '무겁게 적은 횟수' : goal === '체력' ? '가볍게 많은 횟수' : '중간 무게로 10~12회'}. 근육을 12개로 쪼개서 ${goal === '근비대' ? '가슴·등 주 10~15세트, 하체 8~15, 어깨 옆쪽 8~15, 이두 6~15·삼두 6~12' : '큰 근육 주 6~12세트'}(보조로 쓰인 근육은 반 세트로 셈)에 맞춰 세트·종목을 채웠어.${goal === '근비대' ? ' 근육이 늘어난 자세에서 버티는 종목을 우선 골랐어.' : ''} 매 세트 2~3개 더 할 수 있을 때 멈춰. 세트 사이는 2~3분 쉬어야 질 높은 세트가 나와.`;
   return { routines, reason, avail: avail.length };
 }
 
