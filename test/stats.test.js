@@ -366,3 +366,28 @@ test('음식 수분: water 값 우선, 없으면 종류별 kcal 비율로 추정
   const st = { meals: [{ date: '2026-12-05', name: '사과', kcal: 104, qty: 1 }, { date: '2026-12-05', name: '흰쌀밥', kcal: 315, qty: 1 }, { date: '2026-12-04', name: '우유', kcal: 130 }] };
   assert.equal(foodWaterOn(st, '2026-12-05'), 330);
 });
+
+test('실수로 끝낸 운동: 남은 세트 세고, 끝내면 빈 종목 보관, 이어서 하면 원래 순서로 되살림', async () => {
+  const { setsLeft, finishWorkout, resumeWorkout } = await import('../js/stats.js');
+  const wo = { id: 'x', date: '2026-12-06T09:37:53Z', finished: false, entries: [
+    { exerciseId: 'a', target: { sets: 2, reps: 10 }, sets: [{ w: 12, r: 10, type: 'n' }, { w: 16, r: 10, type: 'n' }] },
+    { exerciseId: 'b', target: { sets: 2, reps: 10 }, sets: [{ w: 8, r: 8, type: 'w' }, { w: 16, r: 10, type: 'n' }] },
+    { exerciseId: 'c', target: { sets: 2, reps: 10 }, sets: [] },
+    { exerciseId: 'd', target: { sets: 4, reps: 12 }, sets: [] },
+  ] };
+  assert.equal(setsLeft(wo), 7); // 워밍업은 안 셈
+  finishWorkout(wo, new Date('2026-12-06T09:44:41Z'));
+  assert.equal(wo.finished, true);
+  assert.deepEqual(wo.entries.map((e) => e.exerciseId), ['a', 'b']);
+  assert.equal(wo.left.length, 2);
+  resumeWorkout(wo);
+  assert.equal(wo.finished, false);
+  assert.equal(wo.end, undefined);
+  assert.equal(wo.left, undefined);
+  assert.deepEqual(wo.entries.map((e) => e.exerciseId), ['a', 'b', 'c', 'd']);
+  // 지난 기록 수정 후 끝내기는 보관 안 함
+  const ed = { entries: [{ exerciseId: 'a', sets: [{ w: 1, r: 1, type: 'n' }] }, { exerciseId: 'b', sets: [] }], orig: {} };
+  finishWorkout(ed);
+  assert.equal(ed.left, undefined);
+  assert.equal(ed.orig, undefined);
+});

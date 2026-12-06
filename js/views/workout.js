@@ -2,7 +2,7 @@
 import { DEFAULT_SET, SET_TYPES, BARBELL, START_WEIGHT } from '../config.js';
 import { store, commit, render, esc, exById, exName, active, unit, fmtDate, fmtDur, clock, toast, bar, go, fmtSet, fmtTarget, today as todayKey } from '../store.js';
 import { uid, canDo } from '../db.js';
-import { lastSets, checkPR, progression, plates, weeklySummary, workoutVolume, workoutSets, dayStreak, doneToday, plateaus, deloadAdvice } from '../stats.js';
+import { setsLeft, finishWorkout, resumeWorkout, lastSets, checkPR, progression, plates, weeklySummary, workoutVolume, workoutSets, dayStreak, doneToday, plateaus, deloadAdvice } from '../stats.js';
 import { dumbbellOptions, dbCount, nearest, stepWeight, sideText, changeText, dumbbellSvg, plateLegend } from '../dumbbell.js';
 import { recommendToday } from '../recommend.js';
 import { openPicker } from './picker.js';
@@ -150,7 +150,8 @@ function summaryCard(wo) {
   const vol = workoutVolume(wo);
   return `<section class="card done"><div class="row"><p class="eyebrow">운동 완료</p><button class="icon" data-act="closeSummary" aria-label="닫기">✕</button></div>
     <div class="stats3"><div><b>${fmtDur(new Date(wo.end) - new Date(wo.date))}</b><span>시간</span></div><div><b>${workoutSets(wo)}</b><span>세트</span></div><div><b>${vol ? vol.toLocaleString() : wo.entries.length}</b><span>${vol ? `볼륨 ${unit()}` : '종목'}</span></div></div>
-    ${prs.length ? `<p>기록 갱신 ${prs.length}개 · ${[...new Set(prs)].map(esc).join(', ')}</p>` : ''}</section>`;
+    ${prs.length ? `<p>기록 갱신 ${prs.length}개 · ${[...new Set(prs)].map(esc).join(', ')}</p>` : ''}
+    ${wo.left?.length ? `<div class="row"><span class="small muted">안 한 종목 ${wo.left.length}개 남았어</span><button class="ghost" data-act="resume" data-id="${wo.id}">이어서 하기</button></div>` : ''}</section>`;
 }
 
 // ---------- 운동 중 화면 ----------
@@ -534,18 +535,28 @@ export const workoutActions = {
   finish() {
     const s = store.state;
     const wo = active();
-    wo.entries = wo.entries.filter((e) => e.sets.length);
-    if (!wo.entries.length) {
+    const left = wo.orig ? 0 : setsLeft(wo);
+    if (left && wo.entries.some((e) => e.sets.length) && !confirm(`아직 ${left}세트 남았어. 운동 끝낼까?`)) return;
+    if (!wo.entries.some((e) => e.sets.length)) {
       if (!confirm(wo.orig ? '세트를 다 지웠어. 이 기록을 삭제할까?' : '기록한 세트가 없어. 이 운동을 지울까?')) return;
       s.workouts = s.workouts.filter((w) => w !== wo);
     } else {
-      wo.finished = true;
-      wo.end ??= new Date().toISOString();
-      delete wo.orig;
+      finishWorkout(wo);
       summaryId = wo.id;
     }
     timer.end = 0;
     clearDrafts();
+    commit();
+    window.scrollTo(0, 0);
+  },
+  // 실수로 끝냈을 때: 빠진 종목 되살려서 운동 중으로
+  resume({ id }) {
+    if (active()) return toast('진행 중인 운동이 있어');
+    const wo = store.state.workouts.find((w) => w.id === id);
+    if (!wo) return;
+    resumeWorkout(wo);
+    summaryId = null;
+    focus.i = Math.max(0, wo.entries.findIndex((e) => e.target && e.sets.filter((x) => x.type !== 'w').length < e.target.sets));
     commit();
     window.scrollTo(0, 0);
   },
