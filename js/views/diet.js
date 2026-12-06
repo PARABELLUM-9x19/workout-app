@@ -2,13 +2,14 @@
 import { store, commit, render, esc, toast, go, today, fmtDate } from '../store.js';
 import { uid } from '../db.js';
 import { FOODS, foodFromRow } from '../foods.js';
-import { nutritionTargets, mealsOn, dayTotals, waterTarget, waterOn, workedOn, frequentFoods, changeStock, undoNote, cookRecipe } from '../nutrition.js';
+import { nutritionTargets, mealAt, mealProtein, mealsOn, dayTotals, waterTarget, waterOn, workedOn, frequentFoods, changeStock, undoNote, cookRecipe } from '../nutrition.js';
 import { sendAiRequest, syncOn, sync } from '../sync.js';
 import { resize } from '../photos.js';
 import { extractUrls, newUrls, importRequests } from '../share.js';
 
 const SLOTS = ['아침', '점심', '저녁', '간식'];
-const ui = { day: null, q: '', rq: '', rn: 20, fav: false };
+const ui = { day: null, q: '', rq: '', rn: 20, fav: false, meal: null };
+const pickedMeal = () => ui.meal ?? mealAt();
 const day = () => ui.day ?? today();
 const shift = (d, n) => { const x = new Date(`${d}T12:00:00`); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
 const n1 = (x) => Math.round(x * 10) / 10;
@@ -88,7 +89,8 @@ function talkCard() {
   const pantry = s.pantry ?? [], shop = (s.shop ?? []).filter((x) => !x.done);
   return `<form class="card" data-submit="aiNote"><div class="row"><h3>말로 적기</h3><span class="small"><a href="#pantry">냉장고 ${pantry.length} · 장보기 ${shop.length} ›</a></span></div>
     <textarea name="text" placeholder="예: 닭가슴살 2kg 샀어 / 점심에 제육덮밥 먹음 / 계란 이제 5개 남음" required></textarea>
-    <div class="row2"><button>보내기</button><button type="button" class="ghost" data-act="aiRecipe">재고로 레시피 추천</button></div>
+    <div class="row2"><button>보내기</button><button type="button" class="ghost" data-act="aiRecipe">${pickedMeal()} 레시피 추천</button></div>
+    <div class="chips">${['아침', '점심', '저녁'].map((m) => `<button type="button" class="chip ${pickedMeal() === m ? 'on' : ''}" data-act="recipeMeal" data-v="${m}">${m}</button>`).join('')}</div>
     <p class="small muted">장보기·먹은 것·남은 양을 아무렇게나 적으면 재고랑 식단에 알아서 반영해.</p></form>`;
 }
 
@@ -133,7 +135,7 @@ export function recipesView() {
   const book = s.recipes ?? [];
   return `<div class="row"><h1 class="hello">레시피</h1><button class="icon" data-act="dietBack" aria-label="닫기">✕</button></div>
     ${waiting ? '<p class="small muted">재고로 추천 요청 중이야. 예약된 분석이 돌면 여기 떠.</p>' : ''}
-    ${latest ? `<p class="label">최근 추천</p>${(latest.result?.recipes ?? []).map((r, i) => recipeCard(r, i, latest.id)).join('')}` : ''}
+    ${latest ? `<p class="label">최근 추천${latest.meal ? ` · ${latest.meal}` : ''}</p>${(latest.result?.recipes ?? []).map((r, i) => recipeCard(r, i, latest.id)).join('')}` : ''}
     ${importCard()}
     <p class="label">레시피북 ${book.length}개</p>
     ${book.length ? `<div class="chips"><button class="chip ${ui.fav ? '' : 'on'}" data-act="recipeFavOnly" data-v="">전체</button><button class="chip ${ui.fav ? 'on' : ''}" data-act="recipeFavOnly" data-v="1">★ 즐겨찾기 ${book.filter((r) => r.fav).length}</button></div>` : ''}
@@ -296,12 +298,15 @@ export const dietActions = {
     const tg = nutritionTargets(store.state);
     const tot = dayTotals(mealsOn(store.state, day()));
     if (!(store.state.pantry ?? []).length) return toast('냉장고 재고가 비어 있어. 장본 걸 먼저 적어줘');
-    const req = { id: uid(), type: 'recipe', createdAt: new Date().toISOString(), goal: store.state.settings.goal, pantry: store.state.pantry,
-      left: tg ? { kcal: Math.max(0, tg.kcal - tot.kcal), p: Math.max(0, Math.round(tg.p - tot.p)) } : null };
+    const now = new Date(), meal = pickedMeal();
+    const leftP = tg ? Math.max(0, Math.round(tg.p - tot.p)) : 0;
+    const req = { id: uid(), type: 'recipe', createdAt: now.toISOString(), goal: store.state.settings.goal, pantry: store.state.pantry,
+      meal, time: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`,
+      left: tg ? { kcal: Math.max(0, tg.kcal - tot.kcal), p: leftP, goalP: tg.p, mealP: mealProtein(tg.p, leftP, meal) } : null };
     try {
       await sendAiRequest(req);
       (store.state.aiReqs ??= []).push({ ...req, pantry: undefined, status: 'sent' });
-      toast('재고로 레시피 요청했어');
+      toast(`${meal} 레시피 요청했어`);
       go('#recipes'); commit();
     } catch (e) { toast(`요청 실패: ${e.message}`); }
   },
@@ -346,6 +351,7 @@ export const dietActions = {
     toast(all ? `저장 게시물 ${all}개 중 새로 ${n}개 넣었어` : '인스타 게시물 링크를 못 찾았어');
   },
   recipeSave({ src, i }) { const r = recipeOf(src, Number(i)); (store.state.recipes ??= []).push({ ...r, id: uid() }); toast('레시피북에 저장'); commit(); },
+  recipeMeal({ v }) { ui.meal = v; render(); },
   recipeQ(_, el) { ui.rq = el.value; ui.rn = 20; document.getElementById('bookList').innerHTML = bookList(); },
   recipeMore() { ui.rn += 20; commit(); },
   recipeFav({ i }) { const r = store.state.recipes[Number(i)]; r.fav = !r.fav || undefined; commit(); },
