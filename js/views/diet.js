@@ -383,7 +383,7 @@ export const dietActions = {
     const i = w.findLastIndex((x) => x.date === day());
     if (i >= 0) { w.splice(i, 1); commit(); }
   },
-  dietRm({ id }) { store.state.meals = store.state.meals.filter((x) => x.id !== id); commit(); },
+  dietRm({ id }) { const m = store.state.meals.find((x) => x.id === id); if (!confirm(`${m?.name ?? '이 음식'} 기록을 지울까?`)) return; store.state.meals = store.state.meals.filter((x) => x.id !== id); commit(); },
   async dietPhoto(_, el) {
     const file = el.files[0];
     el.value = '';
@@ -452,7 +452,7 @@ export const dietActions = {
     } catch (e) { toast(`요청 실패: ${e.message}`); }
   },
   aiSeen({ id }) { store.state.aiReqs.find((x) => x.id === id).seen = true; commit(); },
-  aiUndo({ id }) { const r = store.state.aiReqs.find((x) => x.id === id); if (r.done) undoNote(store.state, r.done, uid); r.seen = true; toast('되돌렸어'); commit(); },
+  aiUndo({ id }) { const r = store.state.aiReqs.find((x) => x.id === id); if (!confirm('정말 되돌릴까? 이 기록과 재고 변경이 취소돼.')) return; if (r.done) undoNote(store.state, r.done, uid); r.seen = true; toast('되돌렸어'); commit(); },
   stock({ id, d }) { const x = store.state.pantry.find((y) => y.id === id); changeStock(store.state.pantry, x.name, Number(d), x.unit, uid); commit(); },
   stockAdd(_, f) { changeStock((store.state.pantry ??= []), String(f.get('name')).trim(), Number(f.get('qty')) || 1, f.get('unit'), uid, f.get('exp') || undefined); commit(); },
   stockExp({ id }, el) { const x = store.state.pantry.find((y) => y.id === id); if (el.value) x.exp = el.value; else delete x.exp; commit(); },

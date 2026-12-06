@@ -176,7 +176,7 @@ export const meActions = {
     toast('저장됨');
     commit();
   },
-  rmBody({ id }) { store.state.body = store.state.body.filter((b) => b.id !== id); commit(); },
+  rmBody({ id }) { if (!confirm('이 몸 기록을 지울까?')) return; store.state.body = store.state.body.filter((b) => b.id !== id); commit(); },
   async remindHour(_, el) {
     const st = store.state.settings;
     st.remindHour = el.value === '' ? null : Number(el.value);
