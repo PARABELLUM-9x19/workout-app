@@ -140,7 +140,9 @@ function home() {
       ${bodyMap(rec.recovery)}
       <div class="chips wrap">${rec.recovery.map((r) => `<span class="rchip"><i style="background:${recColor(r.pct)}"></i>${r.part} ${r.pct}%</span>`).join('')}</div></section>
     ${s.routines.length ? `<div class="group"><div class="ghead">내 루틴<span class="small muted">${s.routines.length}개</span></div>${s.routines.map((r, i) => row('startRoutine', esc((r.name.match(/[A-Z]\b/) ?? [String(i + 1)])[0]), ['blue', 'violet', 'green', 'orange'][i % 4], esc(r.name), `${r.items.length}종목 · ${r.items.reduce((n, x) => n + x.sets, 0)}세트`, '›', `data-id="${r.id}"`)).join('')}</div>` : ''}
-    <div class="group">${row('startEmpty', I.plus, 'gray', '빈 운동 시작', '종목을 직접 골라서', '›')}${row('goInterval', I.timer, 'gray', '인터벌 타이머', '타바타·서킷', '›')}</div>`;
+    <div class="group">${row('startEmpty', I.plus, 'gray', '빈 운동 시작', '종목을 직접 골라서', '›')}${row('goInterval', I.timer, 'gray', '인터벌 타이머', '타바타·서킷', '›')}
+      ${(() => { const n = (s.aiReqs ?? []).filter((r) => r.type === 'cardio_capture' && r.status === 'sent').length;
+        return `<label class="lrow"><span class="ic gray">${I.pulse}</span><span class="tx">자전거·러닝 캡처로 기록<small>${n ? `캡처 ${n}개 읽는 중` : '운동 앱 화면 캡처 올리면 거리·시간 읽어서 저장'}</small></span><span class="end">›</span><input type="file" accept="image/*" data-change="cardioShot" hidden></label>`; })()}</div>`;
 }
 
 function summaryCard(wo) {

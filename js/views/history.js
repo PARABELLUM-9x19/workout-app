@@ -1,8 +1,40 @@
 // 기록 탭: 달력, 연속 기록, 운동 목록 (수정·삭제)
 import { store, commit, esc, exName, exById, active, unit, fmtDate, fmtDur, go, toast, fmtSet } from '../store.js';
 import { workoutVolume, weekStreak, working } from '../stats.js';
+import { uid } from '../db.js';
+import { syncOn, sendAiRequest } from '../sync.js';
+import { resize } from '../photos.js';
+import { SPORTS, cardioLine, setCardio, latestWeight } from '../cardio.js';
 
-const view = { y: new Date().getFullYear(), m: new Date().getMonth(), sel: null }; // sel: 고른 날짜(일)
+const view = { y: new Date().getFullYear(), m: new Date().getMonth(), sel: null, edit: null }; // sel: 고른 날짜(일), edit: 고치는 유산소 기록
+
+// 유산소 캡처 요청: 읽는 중·못 읽음
+function capturePending(s) {
+  const list = (s.aiReqs ?? []).filter((r) => r.type === 'cardio_capture' && !r.seen && (r.status !== 'done' || !r.woId));
+  return list.map((r) => `<section class="card"><div class="row"><b>${r.status === 'sent' ? '운동 캡처 읽는 중…' : '캡처를 못 읽었어'}</b>
+      ${r.status === 'sent' ? '' : `<button class="icon" data-act="cardioSeen" data-id="${r.id}" aria-label="닫기">✕</button>`}</div>
+    <p class="muted small">${r.status === 'sent' ? '3시간마다(아침 7시~밤 10시) 읽어서 기록에 넣어. 끝나면 달력에 바로 떠' : esc(r.result?.note || '거리나 시간이 안 보여. 요약 화면으로 다시 캡처해줘')}</p></section>`).join('');
+}
+
+const pad2 = (n) => String(n).padStart(2, '0');
+const hms = (sec) => `${Math.floor(sec / 3600)}:${pad2(Math.floor((sec % 3600) / 60))}:${pad2(sec % 60)}`;
+function cardioBody(wo) {
+  const c = wo.cardio;
+  if (view.edit === wo.id) {
+    const d = new Date(wo.date); const day = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+    return `<form data-submit="cardioSave" data-id="${wo.id}" class="cardio-edit">
+      <label>종류 <select name="sport">${SPORTS.map((x) => `<option ${x === c.sport ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
+      <label>날짜 <input type="date" name="date" value="${day}"></label>
+      <label>거리(km) <input type="number" name="km" step="0.01" inputmode="decimal" value="${c.km || ''}"></label>
+      <label>시간(시:분:초) <input name="t" inputmode="numeric" value="${hms(c.sec || 0)}"></label>
+      <label>상승 고도(m) <input type="number" name="elev" inputmode="numeric" value="${c.elev ?? ''}"></label>
+      <div class="row2"><button type="button" class="ghost" data-act="cardioEdit" data-id="">취소</button><button>저장</button></div></form>`;
+  }
+  const sp = c.splits?.length ? `<details><summary class="small muted">구간 ${c.splits.length}개</summary>${c.splits.map((x, i) => `<p class="small">${i + 1}. ${x.km ? `${x.km}km ` : ''}${hms(x.sec)}${x.km && x.sec ? ` · ${Math.round((x.km / (x.sec / 3600)) * 10) / 10}km/h` : ''}</p>`).join('')}</details>` : '';
+  return `<p>${esc(cardioLine(c))}</p>
+    ${c.kcal ? '' : '<p class="muted small">체중을 기록하면 소모 칼로리도 추정해줘</p>'}
+    ${c.appKcal ? `<p class="muted small">앱 표시 ${c.appKcal}kcal${c.hr ? ` · 평균 심박 ${c.hr}` : ''}</p>` : c.hr ? `<p class="muted small">평균 심박 ${c.hr}</p>` : ''}${sp}`;
+}
 
 function calendar(days) {
   const first = new Date(view.y, view.m, 1);
@@ -22,7 +54,7 @@ export function historyView() {
   const days = new Set(inMonth.map((w) => new Date(w.date).getDate()));
   const shown = view.sel ? inMonth.filter((w) => new Date(w.date).getDate() === view.sel) : inMonth;
   const dayMeals = view.sel ? (s.meals ?? []).filter((m) => m.date === `${view.y}-${String(view.m + 1).padStart(2, '0')}-${String(view.sel).padStart(2, '0')}`) : [];
-  const routineName = (id) => (id === 'mini' ? '5분 미니' : id === 'interval' ? '인터벌' : s.routines.find((r) => r.id === id)?.name);
+  const routineName = (id, wo) => (id === 'mini' ? '5분 미니' : id === 'interval' ? '인터벌' : id === 'cardio' ? wo.cardio.sport : s.routines.find((r) => r.id === id)?.name);
   const streak = weekStreak(s);
   return `<h1 class="hello">기록</h1>
     <section class="card">
@@ -32,11 +64,13 @@ export function historyView() {
       ${calendar(days)}
       <p class="muted small">총 ${s.workouts.filter((w) => w.finished).length}회${streak ? ` · ${streak}주 연속` : ''}</p>
     </section>
+    ${capturePending(s)}
     ${view.sel ? `<div class="row"><p class="label">${view.m + 1}월 ${view.sel}일${dayMeals.length ? ` · 식단 ${Math.round(dayMeals.reduce((n, m) => n + m.kcal * (m.qty ?? 1), 0))}kcal, 단백질 ${Math.round(dayMeals.reduce((n, m) => n + m.p * (m.qty ?? 1), 0))}g` : ''}</p><button class="chip" data-act="calDay" data-d="${view.sel}">전체 보기</button></div>` : ''}
     ${shown.map((wo) => `<section class="card">
-      <div class="row"><h3>${fmtDate(wo.date)}${routineName(wo.routineId) ? ` <span class="muted small">${esc(routineName(wo.routineId))}</span>` : ''}</h3>
-        <span>${wo.entries.length ? `<button class="icon" data-act="editWorkout" data-id="${wo.id}" aria-label="수정"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg></button>` : ''}
+      <div class="row"><h3>${fmtDate(wo.date)}${routineName(wo.routineId, wo) ? ` <span class="muted small">${esc(routineName(wo.routineId, wo))}</span>` : ''}</h3>
+        <span>${wo.cardio ? `<button class="icon" data-act="cardioEdit" data-id="${wo.id}" aria-label="고치기"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg></button>` : ''}${wo.entries.length ? `<button class="icon" data-act="editWorkout" data-id="${wo.id}" aria-label="수정"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg></button>` : ''}
         <button class="icon" data-act="rmWorkout" data-id="${wo.id}" aria-label="삭제">✕</button></span></div>
+      ${wo.cardio ? cardioBody(wo) : ''}
       ${wo.entries.map((e) => `<p>${esc(exName(e.exerciseId))} <span class="muted small">${e.sets.map((x) => `${x.type === 'w' ? 'W' : ''}${fmtSet(exById(e.exerciseId), x, true)}${x.pr ? ' PR' : ''}`).join(', ')}</span></p>`).join('')}
       <p class="muted small">${wo.end ? `${fmtDur(new Date(wo.end) - new Date(wo.date))}${wo.entries.length ? ' · ' : ''}` : ''}${wo.entries.length ? `${wo.entries.reduce((n, e) => n + working(e.sets).length, 0)}세트` : ''}${workoutVolume(wo) ? ` · 볼륨 ${workoutVolume(wo).toLocaleString()}${unit()}` : ''}</p>
       ${wo.note ? `<p class="note">${esc(wo.note)}</p>` : ''}
@@ -44,6 +78,28 @@ export function historyView() {
 }
 
 export const historyActions = {
+  async cardioShot(_, el) {
+    const file = el.files[0];
+    el.value = '';
+    if (!file) return;
+    if (!syncOn()) return toast('나 탭에서 자동 동기화를 먼저 연결해줘 (캡처는 내 비공개 레포로 보내져)');
+    const req = { id: uid(), type: 'cardio_capture', createdAt: new Date().toISOString() };
+    toast('캡처 보내는 중…');
+    try {
+      await sendAiRequest(req, await resize(file, 1600)); // 숫자 읽어야 해서 식단 사진보다 크게. 앱엔 저장 안 함
+      (store.state.aiReqs ??= []).push({ ...req, status: 'sent' });
+      toast('보냈어. 읽으면 기록에 들어가');
+      go('#history'); commit();
+    } catch (e) { toast(`보내기 실패: ${e.message}`); }
+  },
+  cardioSeen({ id }) { store.state.aiReqs.find((x) => x.id === id).seen = true; commit(); },
+  cardioEdit({ id }) { view.edit = id || null; commit(); },
+  cardioSave({ id }, f) {
+    const wo = store.state.workouts.find((w) => w.id === id);
+    const [h, m, sec] = String(f.get('t')).split(':').map(Number).reverse().concat([0, 0, 0]).slice(0, 3).reverse().map((x) => x || 0);
+    setCardio(wo, { sport: f.get('sport'), km: Number(f.get('km')) || 0, sec: h * 3600 + m * 60 + sec, elev: f.get('elev') === '' ? null : Number(f.get('elev')), date: f.get('date') || undefined }, latestWeight(store.state));
+    view.edit = null; toast('고쳤어'); commit();
+  },
   calDay({ d }) { view.sel = view.sel === Number(d) ? null : Number(d); commit(); },
   month({ d }) {
     const t = new Date(view.y, view.m + Number(d), 1);
