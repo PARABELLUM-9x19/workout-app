@@ -1,0 +1,222 @@
+// 재료 단위 영양 계산 (순수 함수): 재료 조정 화면에서 −/＋로 양을 바꾸면 합계를 바로 다시 계산
+// 영양표: 생재료 100g당 평균 근사값 [이름, 별칭, kcal, 단백질, 탄수, 지방, 수분%, 단위 무게(g)]
+// 더 구체적인 이름이 위에 와야 함 (첫 번째로 맞는 걸 씀. 예: 계란흰자 → 흰자, 닭가슴살 소시지 → 소시지)
+const T = [
+  ['닭가슴살 소시지', ['소시지', '비엔나'], 140, 15, 5, 6, 65, { 개: 70 }],
+  ['달걀 흰자', ['흰자'], 48, 10.5, 0.7, 0.1, 88, { 개: 33 }],
+  ['달걀', ['계란', '달걀', '메추리알'], 145, 12.4, 0.7, 10, 76, { 개: 50 }],
+  ['닭가슴살', ['닭가슴살', '닭가슴', '닭안심'], 109, 23, 0, 1.2, 75, { 팩: 100, 개: 100, 덩이: 100 }],
+  ['닭다리살', ['닭다리', '닭정육', '닭고기', '닭'], 160, 18, 0, 10, 72, { 개: 100 }],
+  ['소고기 등심', ['등심', '채끝', '차돌', '갈비살', '부채살'], 280, 17, 0, 23, 58, {}],
+  ['소고기', ['소고기', '쇠고기', '우둔', '홍두깨', '양지', '사태', '다짐육', '다진고기'], 170, 20, 0, 10, 68, {}],
+  ['삼겹살', ['삼겹', '대패', '오겹'], 330, 17, 0, 29, 52, {}],
+  ['돼지 목살', ['목살', '항정'], 230, 17, 0, 18, 64, {}],
+  ['돼지 안심', ['안심', '등심(돼지)'], 115, 22, 0, 2.5, 73, {}],
+  ['돼지고기', ['돼지', '앞다리', '뒷다리', '제육', '불고기'], 180, 19, 0, 11, 68, {}],
+  ['베이컨', ['베이컨'], 400, 13, 1, 38, 40, { 장: 15, 줄: 15 }],
+  ['햄', ['햄', '스팸'], 300, 13, 3, 26, 55, { 장: 20 }],
+  ['연어', ['연어'], 200, 20, 0, 13, 66, {}],
+  ['참치캔', ['참치'], 120, 25, 0, 2, 70, { 캔: 100, 개: 100 }],
+  ['고등어', ['고등어'], 200, 19, 0, 13, 66, {}],
+  ['새우', ['새우', '칵테일새우'], 85, 19, 0, 0.6, 79, { 마리: 15, 개: 15 }],
+  ['오징어', ['오징어', '한치', '낙지', '쭈꾸미', '주꾸미'], 85, 18, 1, 1, 80, { 마리: 250 }],
+  ['맛살', ['맛살', '게살'], 95, 8, 14, 0.5, 75, { 개: 20 }],
+  ['어묵', ['어묵', '오뎅'], 135, 9, 15, 4, 70, { 장: 30 }],
+  ['연두부', ['연두부', '순두부'], 50, 5, 2, 2.7, 89, { 팩: 250, 개: 250 }],
+  ['두부', ['두부'], 84, 9, 2, 5, 85, { 모: 300, 팩: 300 }],
+  ['그릭요거트', ['그릭'], 97, 9, 4, 5, 81, { 컵: 100, 개: 100 }],
+  ['요거트', ['요거트', '요구르트'], 65, 3.5, 6, 3, 85, { 컵: 100, 개: 85 }],
+  ['아몬드 우유', ['아몬드우유', '아몬드브리즈', '오트밀크', '귀리우유'], 18, 0.5, 2, 1.2, 96, { 컵: 200, 팩: 190 }],
+  ['저지방 우유', ['저지방'], 46, 3.4, 5, 1.2, 90, { 컵: 200, 팩: 200 }],
+  ['두유', ['두유'], 58, 3.2, 4.7, 2.6, 88, { 컵: 200, 팩: 190, 개: 190 }],
+  ['우유', ['우유'], 65, 3.2, 4.8, 3.7, 88, { 컵: 200, 팩: 200 }],
+  ['코티지 치즈', ['코티지', '리코타'], 98, 11, 3.4, 4.3, 79, {}],
+  ['모짜렐라', ['모짜렐라', '모차렐라', '피자치즈'], 280, 22, 3, 20, 50, { 줌: 20 }],
+  ['치즈', ['치즈', '파마산'], 310, 18, 2, 25, 45, { 장: 20 }],
+  ['프로틴 파우더', ['프로틴', '단백질파우더', '단백질보충제', '보충제', '웨이'], 390, 78, 10, 5, 5, { 스쿱: 30, 개: 30 }],
+  ['현미밥', ['현미밥', '잡곡밥', '곤약밥'], 148, 3.1, 31, 1.1, 60, { 공기: 210, 개: 210 }],
+  ['밥', ['밥', '햇반'], 150, 2.7, 33, 0.3, 60, { 공기: 210, 개: 210 }],
+  ['쌀', ['쌀', '현미'], 360, 6.7, 79, 0.6, 12, { 컵: 160 }],
+  ['오트밀', ['오트', '귀리', '오트밀'], 380, 13, 67, 7, 10, {}],
+  ['통밀빵', ['통밀빵', '호밀빵', '깜빠뉴'], 250, 10, 45, 3.5, 35, { 장: 35 }],
+  ['또띠아', ['또띠아', '토르티야', '랩'], 300, 8, 50, 7, 30, { 장: 40, 개: 40 }],
+  ['베이글', ['베이글'], 260, 10, 51, 1.5, 33, { 개: 100 }],
+  ['식빵', ['식빵', '빵'], 270, 9, 49, 4, 35, { 장: 35, 개: 35 }],
+  ['고구마', ['고구마'], 130, 1.4, 31, 0.2, 66, { 개: 150 }],
+  ['감자', ['감자'], 75, 2, 17, 0.1, 80, { 개: 150 }],
+  ['바나나', ['바나나'], 90, 1.1, 23, 0.3, 75, { 개: 100 }],
+  ['파스타면', ['파스타', '스파게티', '펜네', '면(건)'], 370, 13, 75, 1.5, 10, { 인분: 100 }],
+  ['우동면', ['우동', '칼국수', '생면'], 105, 2.6, 22, 0.4, 75, { 개: 200, 봉: 200 }],
+  ['당면', ['당면'], 350, 0.1, 86, 0.1, 13, {}],
+  ['떡', ['떡'], 230, 4, 51, 0.5, 45, {}],
+  ['양파', ['양파'], 37, 1, 8.5, 0.1, 90, { 개: 200 }],
+  ['대파', ['파', '쪽파'], 30, 1.5, 6, 0.3, 90, { 대: 100, 개: 100 }],
+  ['마늘', ['마늘'], 125, 6, 27, 0.2, 60, { 쪽: 5, 개: 5, 톨: 5 }],
+  ['생강', ['생강'], 80, 1.8, 18, 0.8, 79, { 쪽: 5 }],
+  ['양배추', ['양배추'], 30, 1.3, 6, 0.1, 92, {}],
+  ['브로콜리', ['브로콜리'], 34, 2.8, 7, 0.4, 89, { 개: 300, 송이: 300 }],
+  ['시금치', ['시금치'], 27, 2.9, 3.6, 0.4, 91, {}],
+  ['버섯', ['버섯', '느타리', '새송이', '양송이', '표고', '팽이'], 30, 3, 5, 0.3, 90, { 개: 50, 봉: 150 }],
+  ['당근', ['당근'], 35, 0.9, 8, 0.2, 89, { 개: 150 }],
+  ['애호박', ['호박'], 25, 1.2, 5, 0.2, 93, { 개: 300 }],
+  ['오이', ['오이'], 15, 0.7, 3, 0.1, 95, { 개: 200 }],
+  ['방울토마토', ['방울'], 25, 1, 5, 0.2, 92, { 개: 15 }],
+  ['토마토', ['토마토'], 18, 0.9, 3.9, 0.2, 94, { 개: 150 }],
+  ['파프리카', ['파프리카', '피망'], 30, 1, 6, 0.3, 92, { 개: 150 }],
+  ['고추', ['고추', '청양'], 30, 2, 6, 0.4, 90, { 개: 10 }],
+  ['콩나물', ['콩나물', '숙주'], 25, 3, 4, 0.5, 92, { 봉: 300 }],
+  ['김치', ['김치'], 30, 2, 5, 0.5, 88, {}],
+  ['잎채소', ['상추', '양상추', '샐러드', '채소', '로메인', '케일', '깻잎', '부추', '루꼴라', '청경채', '배추'], 18, 1.5, 3, 0.2, 93, { 장: 5, 줌: 30 }],
+  ['아보카도', ['아보카도'], 160, 2, 8.5, 15, 73, { 개: 140 }],
+  ['사과', ['사과'], 52, 0.3, 14, 0.2, 85, { 개: 200 }],
+  ['베리', ['블루베리', '딸기', '베리'], 57, 0.7, 14, 0.3, 84, { 줌: 50 }],
+  ['키위', ['키위'], 60, 1, 14, 0.5, 83, { 개: 80 }],
+  ['땅콩버터', ['땅콩버터', '피넛버터'], 590, 25, 20, 50, 1, { 큰술: 16 }],
+  ['견과', ['아몬드', '견과', '호두', '땅콩', '캐슈', '피스타치오'], 600, 20, 20, 52, 4, { 줌: 20, 개: 1.2 }],
+  ['버터', ['버터'], 717, 0.9, 0.1, 81, 16, { 큰술: 14 }],
+  ['식용유', ['올리브유', '오일', '기름', '참기름', '들기름', '식용유', '카놀라', '아보카도유'], 884, 0, 0, 100, 0, { 큰술: 13, 작은술: 4.5 }],
+  ['마요네즈', ['마요'], 680, 1, 1, 75, 15, { 큰술: 14 }],
+  ['간장', ['간장'], 60, 6, 8, 0, 70, { 큰술: 18, 작은술: 6 }],
+  ['고추장', ['고추장'], 220, 4, 45, 2, 40, { 큰술: 18 }],
+  ['된장', ['된장', '쌈장'], 190, 12, 20, 6, 50, { 큰술: 18 }],
+  ['고춧가루', ['고춧가루'], 300, 12, 55, 6, 10, { 큰술: 7, 작은술: 2.5 }],
+  ['굴소스', ['굴소스'], 120, 2, 25, 0.3, 60, { 큰술: 18 }],
+  ['케첩', ['케첩', '케찹'], 110, 1.5, 26, 0.2, 68, { 큰술: 17 }],
+  ['알룰로스', ['알룰로스', '스테비아', '에리스리톨', '스위트너', '제로슈가'], 20, 0, 5, 0, 30, { 큰술: 15 }],
+  ['꿀', ['꿀', '올리고당', '물엿', '조청', '메이플', '시럽'], 300, 0.3, 80, 0, 20, { 큰술: 20, 작은술: 7 }],
+  ['설탕', ['설탕'], 387, 0, 100, 0, 0, { 큰술: 12, 작은술: 4 }],
+  ['맛술', ['맛술', '미림', '청주', '소주'], 230, 0.3, 40, 0, 50, { 큰술: 15 }],
+  ['식초', ['식초', '레몬즙'], 20, 0, 1, 0, 94, { 큰술: 15 }],
+  ['참깨', ['깨'], 570, 18, 26, 50, 5, { 큰술: 8 }],
+  ['밀가루', ['밀가루', '부침가루', '튀김가루', '전분', '빵가루'], 350, 8, 75, 1, 12, { 큰술: 9, 컵: 120 }],
+  ['김', ['김'], 400, 40, 40, 3, 3, { 장: 2 }],
+  ['육수', ['육수', '다시', '스톡', '치킨스톡'], 5, 0.5, 0.5, 0.2, 98, { 개: 5 }],
+  ['소금·후추', ['소금', '후추', '허브', '파슬리', '바질', '오레가노', '시나몬', '계피', '카레가루', '굴림'], 0, 0, 0, 0, 0, {}],
+  ['물', ['물', '얼음'], 0, 0, 0, 0, 100, { 컵: 200 }],
+];
+export const INGREDIENTS = T.map(([name, alias, kcal, p, c, f, w, units]) => ({ name, alias, kcal, p, c, f, w, units }));
+
+// 단위 → g (재료별 값이 없을 때)
+const UNIT_G = { g: 1, ml: 1, cc: 1, kg: 1000, L: 1000, l: 1000, 큰술: 15, T: 15, 밥숟가락: 15, 작은술: 5, t: 5, 티스푼: 5, 컵: 200, 스쿱: 30, 줌: 20, 개: 50, 장: 20, 팩: 200, 봉: 100, 캔: 100, 쪽: 5, 공기: 210, 모: 300, 꼬집: 0.5, 대: 100, 인분: 150 };
+
+const norm = (s) => String(s ?? '').replace(/[\s()·]/g, '').toLowerCase();
+export function findIngr(name) {
+  const n = norm(name);
+  if (!n) return null;
+  return INGREDIENTS.find((x) => norm(x.name) === n) ?? INGREDIENTS.find((x) => x.alias.some((a) => n.includes(norm(a)))) ?? null;
+}
+// 양 → g. 모르는 단위면 개(50g)로 침
+export function gramsOf(qty, unit, ing) {
+  const q = Number(qty) || 0;
+  return q * (ing?.units?.[unit] ?? UNIT_G[unit] ?? 50);
+}
+
+// 재료 한 줄: { name, qty, unit, per } — per는 "qty 1"당 영양 { kcal, p, c, f, w }. 없으면 영양 모름(0으로 계산)
+export function perUnit(ing, unit) {
+  if (!ing) return null;
+  const g = gramsOf(1, unit, ing) / 100;
+  return { kcal: ing.kcal * g, p: ing.p * g, c: ing.c * g, f: ing.f * g, w: ing.w * g };
+}
+// mine: 라벨 값으로 넣은 내 재료 [{ name, unit, per1: { kcal, p, c, f, w } }] (그 단위 1당 영양). 같은 이름·단위면 표보다 먼저
+export const myIngrOf = (mine, name, unit) => mine.find((x) => norm(x.name) === norm(name) && (!unit || x.unit === unit));
+export function item(name, qty, unit, mine = []) {
+  const my = myIngrOf(mine, name, unit);
+  return { name: String(name).trim(), qty: Number(qty) || 0, unit: unit || 'g', per: my ? { ...my.per1 } : perUnit(findIngr(name), unit || 'g') };
+}
+// 라벨 값(기준 양 base·단위 unit 당 kcal·p·c·f) → 내 재료
+export function labelIngr({ name, base, unit, kcal, p, c, f, w }) {
+  const b = Number(base) || (unit === 'g' || unit === 'ml' ? 100 : 1);
+  const d = (x) => (Number(x) || 0) / b;
+  return { name: String(name).trim(), unit, per1: { kcal: d(kcal), p: d(p), c: d(c), f: d(f), w: w != null && w !== '' ? d(w) : (unit === 'ml' ? 0.9 : d(kcal) * 0.4) } };
+}
+
+const KEYS = ['kcal', 'p', 'c', 'f', 'w'];
+export function totals(items) {
+  const t = { kcal: 0, p: 0, c: 0, f: 0, w: 0 };
+  for (const x of items) if (x.per) for (const k of KEYS) t[k] += x.per[k] * x.qty;
+  return { kcal: Math.round(t.kcal), p: Math.round(t.p * 10) / 10, c: Math.round(t.c * 10) / 10, f: Math.round(t.f * 10) / 10, w: Math.round(t.w) };
+}
+
+// 레시피 → 재료 줄. 레시피 합계(1인분 kcal·p·c·f)가 처음 열었을 때 그대로 나오게 맞춤:
+// 표에 있는 재료는 표 값, 없는 재료는 (레시피 합계 − 표 재료 합)을 무게 비율로 나눠 가짐.
+// 모르는 재료가 없으면 표 재료를 레시피 합계에 맞춰 비례 조정. 그 뒤로는 양에 비례해서 바뀜
+export function recipeItems(recipe, uses = recipe.uses ?? []) {
+  const rows = uses.map((u) => ({ ...item(u.name, u.qty, u.unit), g: gramsOf(u.qty, u.unit, findIngr(u.name)) }));
+  const known = rows.filter((x) => x.per), unknown = rows.filter((x) => !x.per && x.qty > 0);
+  const unkG = unknown.reduce((n, x) => n + x.g, 0);
+  for (const k of ['kcal', 'p', 'c', 'f']) {
+    const want = Number(recipe[k]);
+    if (!Number.isFinite(want)) continue;
+    const have = known.reduce((n, x) => n + x.per[k] * x.qty, 0);
+    for (const x of unknown) x.per ??= { kcal: 0, p: 0, c: 0, f: 0, w: 0 };
+    if (unkG > 0 && have <= want) {
+      for (const x of unknown) x.per[k] = ((want - have) * (x.g / unkG)) / x.qty;
+    } else if (have > 0) { // 표 재료만으로 이미 넘치면 표 재료를 줄여 맞춤 (모르는 재료는 0)
+      for (const x of known) x.per = { ...x.per, [k]: x.per[k] * (want / have) };
+    }
+  }
+  for (const x of unknown) { x.per.w = (x.g * 0.6) / x.qty; x.est = true; } // 모르는 재료 수분은 무게의 60%로
+  return rows.map(({ g, ...x }) => x);
+}
+// 레시피의 내 버전(mine = [{name, qty, unit}]) → 재료 줄. 원본에 있던 재료는 원본에서 맞춘 영양을 그대로 씀
+export function mineItems(recipe, mine, my = []) {
+  const base = recipeItems(recipe);
+  return mine.map((u) => { const o = base.find((x) => x.name === u.name && x.unit === u.unit); return o ? { ...o, qty: Number(u.qty) || 0 } : item(u.name, u.qty, u.unit, my); });
+}
+
+// −/＋ 한 번에 바뀌는 양
+export const stepOf = (unit) => ({ g: 10, ml: 10, cc: 10, kg: 0.1, L: 0.1, l: 0.1 })[unit] ?? 0.5;
+
+// 재료 추가할 때 처음 단위 (없으면 g)
+const DEF_UNIT = { 달걀: '개', '달걀 흰자': '개', '닭가슴살 소시지': '개', 바나나: '개', 사과: '개', 키위: '개', 고구마: '개', 감자: '개', 아보카도: '개', 베이글: '개', 식빵: '장', 통밀빵: '장', 또띠아: '장', '프로틴 파우더': '스쿱', 밥: '공기', 현미밥: '공기', 우유: 'ml', '저지방 우유': 'ml', 두유: 'ml', '아몬드 우유': 'ml', 물: 'ml', 식용유: '큰술', 간장: '큰술', 고추장: '큰술', 꿀: '큰술', 땅콩버터: '큰술', 마늘: '쪽', 김: '장', 치즈: '장', 참치캔: '캔' };
+// 재료 검색 (조정 화면에서 재료 추가): 냉장고 재고 먼저, 그다음 영양표
+export function searchIngr(q, pantry = [], mine = []) {
+  const m = matcher(q);
+  const fromMine = mine.filter((x) => m(x.name)).map((x) => ({ name: x.name, unit: x.unit, mine: true }));
+  const fromPantry = pantry.filter((x) => m(x.name)).map((x) => ({ name: x.name, unit: x.unit === 'kg' ? 'g' : x.unit === 'L' ? 'ml' : x.unit, pantry: true }));
+  const starts = (x) => (norm(x.name).startsWith(norm(q)) || chosung(norm(x.name)).startsWith(norm(q)) ? 0 : 1);
+  const fromTable = INGREDIENTS.filter((x) => !fromPantry.some((y) => findIngr(y.name) === x) && (m(x.name) || x.alias.some(m))).sort((a, b) => starts(a) - starts(b) || a.name.length - b.name.length).map((x) => ({ name: x.name, unit: DEF_UNIT[x.name] ?? 'g' }));
+  return [...fromMine, ...fromPantry.filter((x) => !fromMine.some((y) => norm(y.name) === norm(x.name))), ...fromTable];
+}
+
+// ---------- 검색: 초성 + 여러 단어 ----------
+const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+export const chosung = (s) => [...String(s ?? '')].map((ch) => { const c = ch.charCodeAt(0) - 0xac00; return c >= 0 && c < 11172 ? CHO[Math.floor(c / 588)] : ch; }).join('');
+const isCho = (s) => /^[ㄱ-ㅎ]+$/.test(s);
+// 단어 하나가 글에 맞는지: 초성만 쓴 단어면 초성끼리, 아니면 글자 포함
+export function matcher(word) {
+  const w = norm(word);
+  if (!w) return () => true;
+  return (text) => { const t = norm(text); return isCho(w) ? chosung(t).includes(w) : t.includes(w); };
+}
+// 레시피 검색: 띄어쓴 단어마다 제목·재료·태그에서 찾음. 많이 맞은 것 → 즐겨찾기 → 가진 재료로 만들 수 있는 비율 순
+// 반환: [{ r, i, hits, have }]
+export function searchRecipes(book, q, pantry = []) {
+  const words = String(q ?? '').trim().split(/[\s,]+/).filter(Boolean);
+  const inPantry = (name) => pantry.some((x) => { const a = norm(x.name), b = norm(name); return a && b && (a.includes(b) || b.includes(a)); });
+  return book.map((r, i) => {
+    const fields = [r.title, ...(r.tags ?? []), ...(r.uses ?? []).map((u) => u.name)];
+    const hits = words.filter((w) => fields.some(matcher(w))).length;
+    const uses = (r.uses ?? []).filter((u) => Number(u.qty) > 0);
+    const have = uses.length ? uses.filter((u) => inPantry(u.name)).length / uses.length : 0;
+    return { r, i, hits, have };
+  }).filter((x) => !words.length || x.hits > 0)
+    .sort((a, b) => b.hits - a.hits || !!b.r.fav - !!a.r.fav || b.have - a.have);
+}
+
+// 먹은 재료만큼 냉장고에서 뺌. 이름이 같거나 영양표에서 같은 재료면(계란=달걀) 같은 걸로 봄.
+// 단위가 달라도(두부 1모 ↔ 200g) 무게로 바꿔서 뺌. 0 이하면 목록에서 지움. 뺀 재료 이름 반환
+export function deductPantry(pantry, uses) {
+  const out = [];
+  for (const u of uses) {
+    const ing = findIngr(u.name);
+    const x = pantry.find((y) => norm(y.name) === norm(u.name)) ?? (ing && pantry.find((y) => findIngr(y.name) === ing));
+    if (!x || !(Number(u.qty) > 0)) continue;
+    const g1 = gramsOf(1, x.unit, findIngr(x.name));
+    const d = x.unit === u.unit ? Number(u.qty) : gramsOf(u.qty, u.unit, ing) / g1;
+    x.qty = Math.round((x.qty - d) * 1000) / 1000;
+    if (x.qty <= 0) pantry.splice(pantry.indexOf(x), 1);
+    out.push(x.name);
+  }
+  return out;
+}

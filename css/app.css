@@ -395,3 +395,34 @@ button[data-act=recipeFav][aria-pressed=true] { color: var(--acc); border-color:
 .exp-row input { width: auto; max-width: 140px; padding: 6px 8px; }
 .exp-date { width: auto; max-width: 150px; margin-top: 4px; padding: 4px 6px; font-size: .8rem; }
 .exp-row .chip { padding: 6px 10px; margin: 0; }
+
+/* 식단 목록 한 칸: 윗줄 음식 이름, 아래 kcal·단백질, 재료는 작게 두 줄까지 */
+.pick.food { flex-direction: column; align-items: stretch; gap: 3px; padding: 14px 18px; }
+.pk-name { font-weight: 600; font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick.food .pk-name .tag { font-weight: 600; }
+.pk-nut { font-size: .85rem; color: var(--sub, var(--muted)); font-variant-numeric: tabular-nums; }
+.pk-sub { font-size: .78rem; color: var(--muted); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.food-row .pk-name { font-size: .95rem; }
+
+/* 음식 추가: 재료로 만들기 / 사진 */
+.add-ways { margin: 10px 0 4px; }
+.add-ways > * { margin: 0; text-align: center; padding: 14px 10px; border-radius: 14px; }
+.tint-label { display: block; background: var(--acc-soft); color: var(--acc); border-color: transparent; }
+
+/* 재료 조정 화면 */
+.build-sum { position: sticky; top: 8px; z-index: 2; padding: 14px 18px; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
+.build-sum .hero { font-size: 1.7rem; font-weight: 600; margin: 0 0 6px; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.build-sum .hero small { font-size: .8rem; color: var(--muted); }
+.sum-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; font-size: .78rem; color: var(--muted); }
+.sum-row b { display: block; font-size: 1.05rem; color: var(--fg); font-weight: 600; font-variant-numeric: tabular-nums; }
+.ing { padding: 10px 0; border-top: 1px solid var(--line); }
+.ing:first-child { border-top: 0; }
+.ing.off { opacity: .45; }
+.ing-top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.ing-top > span:first-child { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ing-top .small { flex-shrink: 0; }
+.ing-ctl { display: grid; grid-template-columns: 48px 1fr 48px 40px; gap: 6px; align-items: center; margin-top: 6px; }
+.ing-ctl .icon[data-hold] { min-height: 44px; font-size: 1.3rem; color: var(--fg); background: var(--field); border-radius: 12px; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+.ing-q { display: flex; align-items: baseline; justify-content: center; gap: 4px; background: var(--field); border-radius: 12px; padding: 0 10px; }
+.ing-q input { width: 100%; min-width: 0; margin: 0; padding: 10px 0; background: transparent; border: 0; text-align: right; font-size: 1.1rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.ing-q span { color: var(--muted); font-size: .85rem; min-width: 2.2em; }
