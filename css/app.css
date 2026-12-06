@@ -85,6 +85,7 @@ button.link { background: none; border: 0; padding: 0; color: var(--acc); font-w
 .chips { display: flex; gap: 8px; overflow-x: auto; margin-bottom: 12px; scrollbar-width: none; }
 .chips::-webkit-scrollbar { display: none; }
 .chips.wrap { flex-wrap: wrap; overflow: visible; }
+.row2 + .chips { margin-top: 14px; } /* 버튼 줄 바로 아래 칩(말로 적기) 붙지 않게 */
 .chip, .chipbox span { white-space: nowrap; padding: 8px 14px; border-radius: 999px; font-size: .9rem; font-weight: 500; background: var(--field); border: 1px solid var(--line); color: var(--fg); }
 .chip.on, .chipbox input:checked + span { background: var(--acc); border-color: var(--acc); color: var(--on-acc); }
 .chipbox { display: inline-block; color: var(--fg); }
