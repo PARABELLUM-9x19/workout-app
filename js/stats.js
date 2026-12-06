@@ -15,6 +15,8 @@ export const workoutVolume = (wo) => wo.entries.reduce((s, e) => s + setsVolume(
 export const workoutSets = (wo) => wo.entries.reduce((n, e) => n + working(e.sets).length, 0);
 // 목표까지 남은 본세트 수 (끝내기 전 확인용)
 export const setsLeft = (wo) => wo.entries.reduce((n, e) => n + (e.target ? Math.max(0, e.target.sets - working(e.sets).length) : 0), 0);
+// 목표 세트를 아직 다 못 채운 종목 수
+export const exLeft = (wo) => wo.entries.filter((e) => e.target && working(e.sets).length < e.target.sets).length;
 // 끝내기: 세트 없는 종목은 빼되 자리(i)와 함께 left에 보관 → 실수로 끝냈으면 resumeWorkout으로 되살림
 export function finishWorkout(wo, now = new Date()) {
   const left = wo.entries.map((e, i) => (e.sets.length ? null : { i, e })).filter(Boolean);

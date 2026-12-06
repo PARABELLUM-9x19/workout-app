@@ -414,3 +414,18 @@ test('종목 메모: 마지막으로 한 세션 것만, 안 한 종목 메모도
   assert.equal(lastNote(s, 's').note, '무릎 아파서 뺌');
   assert.equal(parseBackup(toJSON(s)).workouts[1].entries[0].note, '무게 가벼웠음');
 });
+
+test('남은 세트·종목: 워밍업 빼고 목표 있는 종목만 셈', async () => {
+  const { setsLeft, exLeft } = await import('../js/stats.js');
+  const wo = { entries: [
+    { target: { sets: 4 }, sets: [{ type: 'w' }, { type: 'n' }, { type: 'n' }, { type: 'n' }] },
+    { target: { sets: 3 }, sets: [] },
+    { target: { sets: 2 }, sets: [{ type: 'n' }, { type: 'n' }, { type: 'n' }] },
+    { sets: [{ type: 'n' }] },
+  ] };
+  assert.equal(setsLeft(wo), 4);
+  assert.equal(exLeft(wo), 2);
+  wo.entries[0].sets.push({ type: 'n' }); wo.entries[1].sets.push(...[1, 2, 3].map(() => ({ type: 'n' })));
+  assert.equal(setsLeft(wo), 0);
+  assert.equal(exLeft(wo), 0);
+});

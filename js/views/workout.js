@@ -2,7 +2,7 @@
 import { DEFAULT_SET, SET_TYPES, BARBELL, START_WEIGHT } from '../config.js';
 import { store, commit, render, esc, exById, exName, active, unit, fmtDate, fmtDur, clock, toast, bar, go, fmtSet, fmtTarget, today as todayKey } from '../store.js';
 import { uid, canDo } from '../db.js';
-import { setsLeft, finishWorkout, resumeWorkout, unfinishedToday, lastSets, lastNote, checkPR, progression, plates, weeklySummary, workoutVolume, workoutSets, dayStreak, doneToday, plateaus, deloadAdvice } from '../stats.js';
+import { setsLeft, exLeft, finishWorkout, resumeWorkout, unfinishedToday, lastSets, lastNote, checkPR, progression, plates, weeklySummary, workoutVolume, workoutSets, dayStreak, doneToday, plateaus, deloadAdvice } from '../stats.js';
 import { dumbbellOptions, dbCount, nearest, stepWeight, sideText, changeText, dumbbellSvg, plateLegend } from '../dumbbell.js';
 import { recommendToday } from '../recommend.js';
 import { openPicker } from './picker.js';
@@ -210,6 +210,22 @@ function swapList(wo, e, i) {
   return `<div class="tip">바꿀 종목${e.sets.some((x) => x.type !== 'w') ? ' <span class="muted small">(이미 한 세트는 원래 종목으로 남고 새 종목은 아래에 추가돼)</span>' : ''}<div class="chips wrap" style="margin:8px 0 0">${alts.map((x) => `<button class="chip" data-act="swapTo" data-i="${i}" data-id="${x.id}">${esc(x.name)}</button>`).join('')}<button class="chip" data-act="swapPick" data-i="${i}">다른 종목…</button></div></div>`;
 }
 
+// 종목 카드 세트 진행: 한 세트마다 칸 하나(한 건 채움, 다음 세트 테두리) + 남은 세트 문구
+function setProgress(target, done) {
+  const left = Math.max(0, target - done);
+  const pips = Array.from({ length: Math.max(target, done) }, (_, j) => `<i class="${j < done ? 'on' : j === done ? 'next' : ''}"></i>`).join('');
+  const [cls, txt] = !left ? ['ok', '완료 ✓'] : left === 1 ? ['last', '마지막 세트'] : ['', `${left}세트 남음`];
+  return `<div class="setprog"><span class="pips" aria-hidden="true">${pips}</span><b class="${cls}">${txt}</b><span class="muted small">${done}/${target}</span></div>`;
+}
+
+// 오늘 운동 전체 남은 세트·종목 (목표 있는 종목만)
+function workoutLeft(wo) {
+  if (!wo.entries.some((e) => e.target)) return '';
+  const sets = setsLeft(wo);
+  if (!sets) return `<p class="woleft ok">오늘 목표 세트 다 끝냈어 ✓ <span class="muted">아래 운동 끝내기 눌러</span></p>`;
+  return `<p class="woleft">남은 세트 <b>${sets}</b> · 종목 <b>${exLeft(wo)}</b></p>`;
+}
+
 function entryCard(wo, e, i) {
   const s = store.state;
   const stuck = stuckIds;
@@ -247,7 +263,8 @@ function entryCard(wo, e, i) {
       <button class="icon ${swapI === i ? 'on' : ''}" data-act="swapOpen" data-i="${i}" aria-label="종목 바꾸기"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg></button>
       <button class="icon" data-act="rmEntry" data-i="${i}" aria-label="종목 빼기">✕</button></span></div>
     ${swapI === i ? swapList(wo, e, i) : ''}
-    <p class="muted small">${e.target ? `목표 ${fmtTarget(ex, e.target)} · <b>${done}/${e.target.sets}</b>` : ''}${prev ? `${e.target ? ' · ' : ''}지난번 ${prev.map((x) => `${x.type === 'w' ? 'W' : ''}${fmtSet(ex, x, true)}`).join(', ')}` : ''}</p>
+    <p class="muted small">${e.target ? `목표 ${fmtTarget(ex, e.target)}` : ''}${prev ? `${e.target ? ' · ' : ''}지난번 ${prev.map((x) => `${x.type === 'w' ? 'W' : ''}${fmtSet(ex, x, true)}`).join(', ')}` : ''}</p>
+    ${e.target ? setProgress(e.target.sets, done) : ''}
     ${ex.note ? `<p class="note">${esc(ex.note)}</p>` : ''}
     ${prevNote ? `<p class="note">지난번 메모 <span class="muted small">${fmtDate(prevNote.date)}</span><br>${esc(prevNote.note)}</p>` : ''}
     ${!e.sets.length && stuck.has(e.exerciseId) ? `<div class="tip">최근 3번 기록이 제자리야. 오늘은 자세·가동범위에 집중하거나 <button class="link" data-act="swapOpen" data-i="${i}">비슷한 종목으로 바꿔봐</button></div>` : ''}
@@ -299,6 +316,7 @@ function workoutView(wo) {
     ${wo.pending ? planChooser(wo) : ''}
     <div class="row2 modebar"><button class="chip ${focus.on ? '' : 'on'}" data-act="setFocus" data-v="0">전체 보기</button><button class="chip ${focus.on ? 'on' : ''}" data-act="setFocus" data-v="1">한 종목씩</button></div>
     ${setupGuide(wo)}
+    ${workoutLeft(wo)}
     ${cards}
     <button class="big ghost" data-act="addEntry">+ 종목 추가</button>
     <textarea data-change="woNote" placeholder="오늘 전체 메모 (컨디션, 잠, 식사…)">${esc(wo.note)}</textarea>
