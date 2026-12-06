@@ -87,8 +87,8 @@ export function changeStock(pantry, name, delta, unit, newId = () => Math.random
 export const stockOf = (pantry, name) => pantry.find((x) => norm(x.name) === norm(name));
 
 // 말로 적은 메모의 AI 결과 반영: { pantry: [{ name, qty(+/-), unit }], meals: [{ name, serving, kcal, p, c, f, slot, date }] }
-// 되돌릴 수 있게 무엇을 했는지 돌려줌
-export function applyNote(state, res, newId) {
+// 되돌릴 수 있게 무엇을 했는지 돌려줌. at = { slot, date }: 끼니 추가 화면에서 적은 건 그 끼니·날짜로 고정
+export function applyNote(state, res, newId, at = {}) {
   state.pantry ??= []; state.meals ??= [];
   const done = { pantry: [], meals: [] };
   for (const x of res.pantry ?? []) {
@@ -97,7 +97,8 @@ export function applyNote(state, res, newId) {
     changeStock(state.pantry, x.name, q, x.unit, newId);
     done.pantry.push({ name: x.name, qty: q, unit: x.unit });
   }
-  for (const m of res.meals ?? []) {
+  for (const m0 of res.meals ?? []) {
+    const m = { ...m0, ...at };
     const id = newId();
     state.meals.push({ id, date: m.date, slot: m.slot || '간식', qty: 1, name: m.name, serving: m.serving ?? '', kcal: +m.kcal || 0, p: +m.p || 0, c: +m.c || 0, f: +m.f || 0, ai: true });
     done.meals.push(id);
@@ -122,4 +123,18 @@ export function cookRecipe(state, recipe, newId) {
     if (have && haveQ != null) changeStock(state.pantry, u.name, -Math.min(need, haveQ), u.unit, newId);
   }
   return short;
+}
+
+// 끼니 화면에서 말로 적은 한 끼들을 메뉴 이름으로 묶음 (같은 메뉴, 재료·양만 조금씩 다른 변형). 최신 순
+export function mealMenus(aiReqs = []) {
+  const by = new Map();
+  for (const r of [...aiReqs].reverse()) {
+    const name = r.type === 'note' && r.slot && r.status === 'done' && r.result?.meals?.[0]?.name;
+    if (!name) continue;
+    const k = norm(name);
+    if (!by.has(k)) by.set(k, { name, variants: [] });
+    const v = by.get(k).variants;
+    if (!v.some((x) => norm(x) === norm(r.text))) v.push(r.text);
+  }
+  return [...by.values()];
 }
