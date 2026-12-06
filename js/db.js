@@ -20,7 +20,8 @@ export function emptyState() {
     water: [], // { id, date: 'YYYY-MM-DD', ml, at }
     foods: [], // 내가 등록한 메뉴 { id, name, serving, kcal, p, c, f }
     aiReqs: [], // AI 요청 { id, type: photo|recipe, createdAt, status: sent|done|error, ..., result }
-    recipes: [], // 레시피북
+    recipes: [], // 레시피북 { ..., uses, mine?: 내 버전 재료 [{name, qty, unit}] }
+    myIngr: [], // 라벨 값으로 넣은 내 재료 { id, name, unit, per1: { kcal, p, c, f, w } } (그 단위 1당)
     settings: { ...DEFAULT_SETTINGS },
     lastBackup: null,
   };
@@ -68,6 +69,7 @@ export function migrate(s) {
     s.aiReqs ??= []; s.recipes ??= [];
     s.version = 6;
   }
+  s.myIngr ??= [];
   s.water ??= []; // 물 기록 (버전 안 올림: 예전 앱도 백업을 읽을 수 있게)
   s.settings = { ...DEFAULT_SETTINGS, ...s.settings };
   return s;
