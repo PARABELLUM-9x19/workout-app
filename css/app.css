@@ -382,7 +382,12 @@ button.tint { background: var(--acc-soft); border-color: transparent; color: var
 .tip { border: 0; border-left: 0; background: var(--surface2); border-radius: 16px; }
 .water .hero { font-size: 2.2rem; font-weight: 800; letter-spacing: -0.02em; margin: 2px 0 10px; font-variant-numeric: tabular-nums; line-height: 1.1; }
 .water .hero small { font-size: .85rem; font-weight: 600; color: var(--muted); margin-left: 2px; }
-.water-bar i { background: var(--blue); }
+.water-bar { display: flex; }
+.water-bar i { background: var(--blue); border-radius: 0; }
+.water-bar i.food { background: rgba(71,149,255,.4); }
+.water-legend { display: flex; gap: 14px; margin-top: 8px; color: var(--muted); }
+.water-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 99px; background: var(--blue); margin-right: 5px; }
+.water-legend i.food, .drops i.food { background: rgba(71,149,255,.4); }
 .drops { display: flex; gap: 4px; }
 .drops i { width: 8px; height: 14px; border-radius: 4px 4px 5px 5px; background: rgba(71,149,255,.18); }
 .drops i.on { background: var(--blue); }
