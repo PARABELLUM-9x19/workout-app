@@ -1,7 +1,8 @@
 // 진입점: 화면 전환과 이벤트 연결
-import { store, setRender, setAfterCommit, toast, foldOpen, refresh } from './store.js';
+import { store, setRender, setAfterCommit, toast, foldOpen, refresh, commit, today } from './store.js';
 import { sync, scheduleSync } from './sync.js';
 import { KEY, load } from './db.js';
+import { rotate } from './rotate.js';
 import { claim, check, setOnLost } from './single.js';
 import { writeRemindMeta } from './remind.js';
 import { pickerOpen, pickerView, pickerActions } from './views/picker.js';
@@ -90,13 +91,16 @@ $away.querySelector('button').addEventListener('click', () => {
   $away.hidden = true; document.body.classList.remove('away');
   render(); sync();
 });
+// 4주마다 고립 종목 교체 (열 때, 다시 볼 때)
+const rotateNow = () => rotate(store.state, today()) && commit();
 render();
+rotateNow();
 
 // 기록 동기화: 열 때, 다시 볼 때, 바뀐 뒤 4초
 setAfterCommit(() => { scheduleSync(); writeRemindMeta(store.state).catch(() => {}); });
 writeRemindMeta(store.state).catch(() => {});
 sync();
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && check()) { if (refresh()) render(); sync(); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && check()) { if (refresh()) render(); rotateNow(); sync(); } });
 window.addEventListener('storage', (e) => { if (e.key === KEY && refresh()) render(); }); // 다른 창에서 저장함
 window.addEventListener('online', () => sync());
 

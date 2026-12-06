@@ -1,6 +1,6 @@
 // 내 장비·목표 입력 폼 (첫 실행 온보딩, 루틴 추천에서 공용)
 import { EQUIPMENT, GOALS } from '../config.js';
-import { store, commit, esc, exName, fmtTarget, exById, toast, go } from '../store.js';
+import { store, commit, esc, exName, fmtTarget, exById, toast, go, today as todayKey } from '../store.js';
 import { uid } from '../db.js';
 import { generateRoutines } from '../generator.js';
 
@@ -42,6 +42,7 @@ export const setupActions = {
     const tag = GOALS[s.settings.goal]?.replace(/ \S+$/, '') ?? s.settings.goal;
     for (const r of preview.routines) s.routines.push({ id: uid(), name: `${r.name} · ${tag}`, items: r.items });
     s.settings.onboarded = true;
+    s.settings.rotatedAt = todayKey(); delete s.settings.rotateNote; // 새 루틴은 오늘부터 4주 셈
     toast(`루틴 ${preview.routines.length}개 저장됨`);
     preview = null;
     go('#today');
