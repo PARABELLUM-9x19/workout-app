@@ -102,14 +102,18 @@ function talkCard() {
 function waterCard(d) {
   const s = store.state;
   const ml = waterOn(s, d), total = waterTarget(s, d), food = foodWaterOn(s, d);
-  const tg = Math.max(500, Math.round((total - food) / 50) * 50); // 마셔야 할 물 = 총 수분 목표 − 음식 수분
-  const cups = Math.min(8, Math.round((ml / tg) * 8));
-  return `<section class="card water"><div class="row"><span class="small muted">마실 물</span><span class="small muted">총 ${(total / 1000).toFixed(1)}L${workedOn(s, d) ? ' (운동한 날 +0.5L)' : ''} − 음식 약 ${food.toLocaleString()}ml</span></div>
-    <div class="row"><p class="hero">${ml.toLocaleString()}<small> / ${tg.toLocaleString()}ml</small></p>
-      <span class="drops" aria-label="${cups}/8">${Array.from({ length: 8 }, (_, i) => `<i class="${i < cups ? 'on' : ''}"></i>`).join('')}</span></div>
-    <div class="bar water-bar"><i style="width:${Math.min(100, (ml / tg) * 100)}%"></i></div>
+  const got = food + ml; // 게이지 전체 = 총 수분 목표, 음식 수분이 먼저 차 있고 마신 물이 그 위로 쌓임
+  const pct = (v) => Math.min(100, (v / total) * 100);
+  const fp = pct(food), dp = Math.min(100 - fp, pct(ml));
+  const fc = Math.min(8, Math.round((food / total) * 8)), cups = Math.min(8, Math.round((got / total) * 8));
+  const left = Math.max(0, total - got);
+  return `<section class="card water"><div class="row"><span class="small muted">수분</span><span class="small muted">총 ${(total / 1000).toFixed(1)}L${workedOn(s, d) ? ' (운동한 날 +0.5L)' : ''}${left ? ` · 마실 물 ${left.toLocaleString()}ml 남음` : ' · 다 채웠어'}</span></div>
+    <div class="row"><p class="hero">${got.toLocaleString()}<small> / ${total.toLocaleString()}ml</small></p>
+      <span class="drops" aria-label="${cups}/8">${Array.from({ length: 8 }, (_, i) => `<i class="${i < fc ? 'food' : i < cups ? 'on' : ''}"></i>`).join('')}</span></div>
+    <div class="bar water-bar"><i class="food" style="width:${fp}%"></i><i style="width:${dp}%"></i></div>
+    <div class="water-legend small"><span><i class="food"></i>음식 ${food.toLocaleString()}ml</span><span><i></i>마신 물 ${ml.toLocaleString()}ml</span></div>
     <div class="water-btns">${[150, 250, 500].map((v) => `<button class="tint" data-act="water" data-ml="${v}">+${v}</button>`).join('')}<button class="icon" data-act="waterUndo" aria-label="마지막 기록 취소" ${ml ? '' : 'disabled'}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button></div>
-    <p class="small muted">총 목표(체중×33ml)는 음식 수분까지 친 양이야. 먹은 음식마다 든 수분(국물·과일은 많고 고기·견과는 적음)을 빼고 남은 만큼만 마시면 돼.</p>
+    <p class="small muted">총 목표(체중×33ml)는 음식 수분까지 친 양이야. 먹은 음식마다 든 수분(국물·과일은 많고 고기·견과는 적음)이 먼저 차고, 마신 물이 그 위로 채워져.</p>
   </section>`;
 }
 
