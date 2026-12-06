@@ -4,6 +4,7 @@ import { store, render, esc, unit, fmtDate, lineChart, bar, exById, fmtSet } fro
 import { exerciseHistory, weeklySummary, partSets, muscleSets, workoutVolume, prBoard, monthSummary } from '../stats.js';
 import { bodyCard, bodyActions } from './bodycard.js';
 import { weeklyReport } from '../report.js';
+import { cardioMonth } from '../cardio.js';
 
 let statsEx = null;
 export const reportUi = { offset: 0 };
@@ -32,6 +33,13 @@ export function statsView() {
       <div class="row"><span>세트</span><span><b>${m0.sets}</b> ${delta(m0.sets, m1.sets)}</span></div>
       <div class="row"><span>볼륨</span><span><b>${m0.volume.toLocaleString()}${unit()}</b> ${delta(m0.volume, m1.volume)}</span></div>
       ${m0.days > m1.days ? '<p class="small">지난달보다 더 자주 했어</p>' : ''}</section>` : ''}
+    ${(() => { const c0 = cardioMonth(s, 0), c1 = cardioMonth(s, 1); if (!c0.count && !c1.count) return '';
+      return `<section class="card"><h3>${m0.month}월 유산소</h3><p class="muted small">운동 앱 캡처로 넣은 자전거·러닝. 칼로리는 체중 기반 추정</p>
+      <div class="row"><span>횟수</span><span><b>${c0.count}회</b></span></div>
+      <div class="row"><span>거리</span><span><b>${c0.km}km</b> ${delta(c0.km, c1.km)}</span></div>
+      <div class="row"><span>시간</span><span><b>${Math.floor(c0.sec / 3600)}시간 ${Math.floor((c0.sec % 3600) / 60)}분</b></span></div>
+      ${c0.elev ? `<div class="row"><span>상승 고도</span><span><b>${c0.elev}m</b></span></div>` : ''}
+      ${c0.kcal ? `<div class="row"><span>소모 칼로리(추정)</span><span><b>${c0.kcal.toLocaleString()}kcal</b></span></div>` : ''}</section>`; })()}
     ${prs.length ? `<section class="card"><h3>최고 기록</h3><ul class="prlist">${prs.map((x) => `<li><span>${esc(x.ex.name)}<br><span class="muted small">${fmtDate(x.date)}</span></span><b class="small">${prLabel(x)}</b></li>`).join('')}</ul></section>` : ''}
     <section class="card"><h3>최근 7일 부위 균형</h3><p class="muted small">주 8~15세트 권장, 19세트부터 효율 뚝. 보조 근육은 반 세트로 셈</p>
       ${MUSCLES.map((m) => { const z = volumeZone(mus[m]); return `<div class="kv"><span>${m}</span>${bar((mus[m] / 20) * 100, z.cls)}<span class="small">${mus[m]} ${z.label}</span></div>`; }).join('')}

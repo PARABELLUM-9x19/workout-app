@@ -229,6 +229,7 @@ export function recovery(state, now = new Date()) {
   for (const wo of state.workouts) {
     if (!wo.finished) continue;
     const t = new Date(wo.end ?? wo.date).getTime();
+    if (['자전거', '러닝'].includes(wo.cardio?.sport) && (!last['하체'] || t > last['하체'])) last['하체'] = t; // 자전거·러닝은 하체 피로로 셈
     for (const e of wo.entries) {
       const p = part[e.exerciseId];
       if (working(e.sets).length && (!last[p] || t > last[p])) last[p] = t;
@@ -237,7 +238,7 @@ export function recovery(state, now = new Date()) {
   return PARTS.map((p) => {
     if (!last[p]) return { part: p, pct: 100, hours: null };
     const hours = (now - last[p]) / HOUR;
-    return { part: p, pct: Math.min(100, Math.round((hours / need(p)) * 100)), hours: Math.round(hours) };
+    return { part: p, pct: Math.max(0, Math.min(100, Math.round((hours / need(p)) * 100))), hours: Math.max(0, Math.round(hours)) };
   });
 }
 
