@@ -1,4 +1,4 @@
-# 득근 (workout-app)
+# 핏로그 (workout-app)
 
 빌드 없는 vanilla JS PWA. localStorage 저장. 테스트: `npm test` (node --test). main 머지 → GitHub Pages 자동 배포, 배포 시 `sw.js` VERSION 올리기.
 사용자는 반말, 짧은 보고 선호. 작은 변경은 PR → 바로 머지·배포.

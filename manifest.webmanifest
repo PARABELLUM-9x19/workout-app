@@ -1,6 +1,6 @@
 {
-  "name": "득근 - 홈트 기록",
-  "short_name": "득근",
+  "name": "핏로그 - 홈트 기록",
+  "short_name": "핏로그",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#0f1012",
