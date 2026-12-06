@@ -1,5 +1,6 @@
 // 로컬 우선 저장: 브라우저 localStorage에 JSON 하나로 보관.
 import { DEFAULT_EXERCISES, DEFAULT_SETTINGS } from './config.js';
+import { check } from './single.js';
 
 export const KEY = 'workout-app/v1';
 
@@ -84,6 +85,7 @@ export function load() {
 }
 
 export function save(state) {
+  if (!check()) return; // 다른 창이 주인이면 저장 안 함 (single.js)
   state.savedAt = new Date().toISOString();
   localStorage.setItem(KEY, JSON.stringify(state));
 }

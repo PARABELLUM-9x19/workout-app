@@ -236,6 +236,14 @@ nav a.on { color: var(--acc); }
 }
 #toast.show { transform: translate(-50%, 0); }
 
+/* 다른 창이 주인일 때 가림막 (single.js) */
+#away { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(10,11,13,.78); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+#away[hidden] { display: none; }
+#away .card { width: 100%; max-width: 360px; text-align: center; }
+#away h2 { margin: 4px 0 8px; font-size: 1.25rem; }
+#away button { width: 100%; margin-top: 14px; }
+body.away { overflow: hidden; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
