@@ -1,5 +1,5 @@
 // 진입점: 화면 전환과 이벤트 연결
-import { store, setRender, setAfterCommit, toast } from './store.js';
+import { store, setRender, setAfterCommit, toast, foldOpen } from './store.js';
 import { sync, scheduleSync } from './sync.js';
 import { writeRemindMeta } from './remind.js';
 import { pickerOpen, pickerView, pickerActions } from './views/picker.js';
@@ -40,6 +40,8 @@ document.addEventListener('click', (ev) => {
   const el = ev.target.closest('button[data-act]');
   if (el) { ev.preventDefault(); run(el.dataset.act, el); }
 });
+// 접은 묶음 펼침 상태 기억 (toggle은 버블링 안 돼서 capture)
+document.addEventListener('toggle', (ev) => { const k = ev.target.dataset?.fold; if (k) foldOpen[ev.target.open ? 'add' : 'delete'](k); }, true);
 document.addEventListener('input', (ev) => { if (ev.target.dataset.input) run(ev.target.dataset.input, ev.target); });
 document.addEventListener('change', (ev) => { if (ev.target.dataset.change) run(ev.target.dataset.change, ev.target); });
 document.addEventListener('submit', (ev) => {

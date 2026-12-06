@@ -1,5 +1,5 @@
 // 식단 탭: 하루 칼로리·단백질·탄수·지방 합계 vs 목표, 끼니별 기록, 음식 추가(검색·자주 먹은 것·직접 입력)
-import { store, commit, render, esc, toast, go, today, fmtDate } from '../store.js';
+import { store, commit, render, esc, toast, go, today, fmtDate, aiFold } from '../store.js';
 import { uid } from '../db.js';
 import { FOODS, foodFromRow } from '../foods.js';
 import { nutritionTargets, mealMenus, mealAt, mealProtein, mealsOn, dayTotals, waterTarget, waterOn, foodWaterOn, estWater, mealWater, workedOn, frequentFoods, changeStock, undoNote, swapText, expDays, expiringSoon } from '../nutrition.js';
@@ -46,18 +46,21 @@ export function dietView() {
       ${ms.map((m) => `<div class="food-row"><div><span class="pk-name">${esc(m.name)}${m.qty !== 1 ? ` <span class="muted">× ${m.qty}</span>` : ''}</span><span class="pk-nut">${Math.round(m.kcal * m.qty)}kcal · 단백질 ${n1(m.p * m.qty)}g · 수분 ${Math.round(mealWater(m))}ml</span>${m.serving ? `<span class="pk-sub">${esc(m.serving)}</span>` : ''}</div>
         <span class="qty"><button class="icon" data-act="dietQty" data-id="${m.id}" data-d="-0.5" aria-label="줄이기">−</button><button class="icon" data-act="dietQty" data-id="${m.id}" data-d="0.5" aria-label="늘리기">+</button><button class="icon" data-act="dietRm" data-id="${m.id}" aria-label="삭제">✕</button></span></div>`).join('')}
     </section>`; }).join('')}
-    ${photoResults()}
-    ${noteResults()}
+    ${aiResults()}
     ${talkCard()}
     <p class="muted small">기본 음식표는 평균 근사값이야. 포장 제품은 라벨 값을 직접 넣으면 정확해.</p>`;
 }
 
 // ---------- AI: 사진 분석 결과 ----------
 const reqs = (type) => (store.state.aiReqs ?? []).filter((r) => r.type === type);
+// 사진·말로 적기 결과를 한 묶음으로 접어 둠
+function aiResults() {
+  const list = [...reqs('photo').filter((r) => !r.applied), ...reqs('note').filter((r) => !r.seen)];
+  const wait = list.filter((r) => r.status === 'sent').length;
+  return aiFold('diet', 'AI 반영 내역', [...photoResults(), ...noteResults()], { wait, fresh: list.length - wait });
+}
 function photoResults() {
-  const list = reqs('photo').filter((r) => !r.applied);
-  if (!list.length) return '';
-  return list.map((r) => {
+  return reqs('photo').filter((r) => !r.applied).map((r) => {
     if (r.status === 'sent') return `<section class="card"><div class="row"><b>사진 분석 대기 중</b><span class="status warn"><i></i>${r.slot}</span></div><p class="small muted">예약된 분석이 돌면 결과가 와 (보통 1시간 안). 앱을 열 때마다 확인해.</p><div class="row2"><button class="ghost" data-act="aiRefresh">지금 확인</button><button class="ghost" data-act="aiDismiss" data-id="${r.id}">취소</button></div></section>`;
     if (r.status === 'error' || !r.result?.items?.length) return `<section class="card"><b>사진 분석 실패</b><p class="small muted">${esc(r.result?.note || '결과를 못 읽었어. 다시 찍거나 직접 입력해줘.')}</p><button class="ghost" data-act="aiDismiss" data-id="${r.id}">닫기</button></section>`;
     const items = r.result.items;
@@ -67,7 +70,7 @@ function photoResults() {
       ${items.map((x) => `<div class="food-row"><div><span>${esc(x.name)}</span><span class="small muted">${esc(x.serving ?? '')} · ${Math.round(x.kcal)}kcal · 단 ${x.p}g${x.confidence ? ` · 확신 ${({ high: '높음', mid: '보통', low: '낮음' })[x.confidence] ?? x.confidence}` : ''}</span></div></div>`).join('')}
       ${r.result.note ? `<p class="small muted">${esc(r.result.note)}</p>` : ''}
       <div class="row2"><button class="ghost" data-act="aiDismiss" data-id="${r.id}">버리기</button><button class="primary" data-act="aiApply" data-id="${r.id}">${r.slot}에 다 추가</button></div></section>`;
-  }).join('');
+  });
 }
 
 // ---------- 말로 적기: 장보기·먹은 것·남은 것 → AI가 재고·식단에 반영 ----------
@@ -82,7 +85,7 @@ function noteResults() {
       ${d.pantry.length ? `<p class="small muted">재고: ${d.pantry.map((x) => `${esc(x.name)} ${x.qty > 0 ? '+' : ''}${fmtQ(x)}`).join(', ')}</p>` : ''}
       ${d.meals.length ? `<p class="small muted">식단: ${(r.result.meals ?? []).map((m) => `${esc(m.name)} ${Math.round(m.kcal)}kcal`).join(', ')}</p>` : ''}
       <div class="row2"><button class="ghost" data-act="aiUndo" data-id="${r.id}">되돌리기</button><button data-act="aiSeen" data-id="${r.id}">확인</button></div></section>`;
-  }).join('');
+  });
 }
 
 function talkCard() {

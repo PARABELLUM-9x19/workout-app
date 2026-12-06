@@ -10,6 +10,12 @@ export const setAfterCommit = (fn) => (afterCommit = fn);
 export const commit = () => { save(store.state); renderFn(); afterCommit(); };
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+// AI 처리 카드 묶음: 평소엔 접고 건수·대기·확인 안 한 것만 보여줌. 펼친 상태는 다시 그려도 유지 (app.js toggle)
+export const foldOpen = new Set();
+export function aiFold(key, title, cards, { wait = 0, fresh = 0 } = {}) {
+  if (!cards.length) return '';
+  return `<details class="card ai-fold" data-fold="${key}" ${foldOpen.has(key) ? 'open' : ''}><summary><b>${title} ${cards.length}건</b>${wait ? `<span class="status warn"><i></i>대기 ${wait}</span>` : ''}${fresh ? `<span class="tag new">새 ${fresh}</span>` : ''}</summary>${cards.join('')}</details>`;
+}
 export const exById = (id) => store.state.exercises.find((e) => e.id === id);
 export const exName = (id) => exById(id)?.name ?? '(삭제된 종목)';
 export const active = () => store.state.workouts.find((w) => !w.finished);
