@@ -1,5 +1,5 @@
 // 기록 탭: 달력, 연속 기록, 운동 목록 (수정·삭제)
-import { store, commit, esc, exName, exById, active, unit, fmtDate, fmtDur, go, toast, fmtSet } from '../store.js';
+import { store, commit, esc, aiFold, exName, exById, active, unit, fmtDate, fmtDur, go, toast, fmtSet } from '../store.js';
 import { workoutVolume, weekStreak, working } from '../stats.js';
 import { uid } from '../db.js';
 import { syncOn, sendAiRequest } from '../sync.js';
@@ -11,9 +11,10 @@ const view = { y: new Date().getFullYear(), m: new Date().getMonth(), sel: null,
 // 유산소 캡처 요청: 읽는 중·못 읽음
 function capturePending(s) {
   const list = (s.aiReqs ?? []).filter((r) => r.type === 'cardio_capture' && !r.seen && (r.status !== 'done' || !r.woId));
-  return list.map((r) => `<section class="card"><div class="row"><b>${r.status === 'sent' ? '운동 캡처 읽는 중…' : '캡처를 못 읽었어'}</b>
+  const wait = list.filter((r) => r.status === 'sent').length;
+  return aiFold('cardio', '운동 캡처', list.map((r) => `<section class="card"><div class="row"><b>${r.status === 'sent' ? '운동 캡처 읽는 중…' : '캡처를 못 읽었어'}</b>
       ${r.status === 'sent' ? '' : `<button class="icon" data-act="cardioSeen" data-id="${r.id}" aria-label="닫기">✕</button>`}</div>
-    <p class="muted small">${r.status === 'sent' ? '3시간마다(아침 7시~밤 10시) 읽어서 기록에 넣어. 끝나면 달력에 바로 떠' : esc(r.result?.note || '거리나 시간이 안 보여. 요약 화면으로 다시 캡처해줘')}</p></section>`).join('');
+    <p class="muted small">${r.status === 'sent' ? '3시간마다(아침 7시~밤 10시) 읽어서 기록에 넣어. 끝나면 달력에 바로 떠' : esc(r.result?.note || '거리나 시간이 안 보여. 요약 화면으로 다시 캡처해줘')}</p></section>`), { wait, fresh: list.length - wait });
 }
 
 const pad2 = (n) => String(n).padStart(2, '0');

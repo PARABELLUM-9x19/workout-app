@@ -145,6 +145,11 @@ details summary { cursor: pointer; list-style: none; padding: 6px 0; }
 details summary::-webkit-details-marker { display: none; }
 details summary::after { content: "›"; display: inline-block; margin-left: 6px; transition: transform .2s; }
 details[open] summary::after { transform: rotate(90deg); }
+.ai-fold summary { display: flex; align-items: center; gap: 10px; padding: 0; }
+.ai-fold summary b { flex: 1; }
+.ai-fold summary::after { margin-left: 0; color: var(--muted); }
+.ai-fold .tag.new { background: var(--acc-soft); color: var(--acc); }
+.ai-fold > .card { background: none; border-radius: 0; padding: 14px 0 0; margin: 14px 0 0; border-top: 1px solid var(--line); }
 
 /* 달력·표·차트 */
 .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; text-align: center; margin: 14px 0; font-size: .92rem; }
