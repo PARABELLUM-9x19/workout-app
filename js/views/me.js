@@ -45,6 +45,7 @@ export function meView() {
   const half = db.plates.find((p) => p.w === 0.5);
   const preset = Object.entries(DB_PRESETS).find(([, ps]) => ps.every((x) => db.plates.some((p) => p.w === x.w && p.n === x.n)))?.[0] ?? '';
   return `<h1 class="hello">나</h1>
+    <div class="group"><a class="lrow" href="#history"><span class="ic gray"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg></span><span class="tx">기록<small>지난 운동, 달력</small></span><span class="end">›</span></a><a class="lrow" href="#stats"><span class="ic gray"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span><span class="tx">통계<small>세트, 신기록, 주간 리포트</small></span><span class="end">›</span></a><a class="lrow" href="#coach"><span class="ic gray"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M9 10h.01M12 10h.01M15 10h.01"/></svg></span><span class="tx">AI 코치<small>물어보기, 메모 반영</small></span><span class="end">›</span></a><a class="lrow" href="#routines"><span class="ic gray"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg></span><span class="tx">루틴 설정<small>앱이 알아서 돌리는 종목 묶음</small></span><span class="end">›</span></a></div>
     <form class="card" data-submit="addBody"><h3>신체 기록</h3>
       <input type="date" name="date" value="${today()}" aria-label="날짜">
       <div class="row2"><input name="weight" inputmode="decimal" placeholder="체중 kg">

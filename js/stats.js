@@ -371,3 +371,21 @@ export function deloadAdvice(state, now = new Date()) {
   if (stuck.length < 2 && weeks < 7) return null;
   return { weeks, stuck };
 }
+
+// 세트 자동 조절: 최근 7일 실제 세트가 부위별 성장 구간(10~20)을 벗어나면 그 부위 첫 종목 ±1세트
+// 최근 7일에 4번 이상 운동했을 때만 (기록이 적으면 루틴 그대로)
+export function adjustSets(state, items, now = new Date()) {
+  const since = now - 7 * 24 * HOUR;
+  if (state.workouts.filter((w) => w.finished && new Date(w.date) >= since).length < 4) return items;
+  const week = partSets(state, 7, now);
+  const ex = exMap(state);
+  const seen = new Set();
+  return items.map((it) => {
+    const p = ex[it.exerciseId]?.part;
+    if (!(p in week) || seen.has(p)) return it;
+    seen.add(p);
+    if (week[p] < 10) return { ...it, sets: it.sets + 1, adj: 1 };
+    if (week[p] > 20 && it.sets > 1) return { ...it, sets: it.sets - 1, adj: -1 };
+    return it;
+  });
+}

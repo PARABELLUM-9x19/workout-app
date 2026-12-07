@@ -24,7 +24,7 @@ const routes = {
   today: todayView, history: historyView, routines: routinesView, routine: routineEditView,
   stats: statsView, coach: coachView, me: meView, exercises: exercisesView, exercise: exerciseView, interval: intervalView, diet: dietView, dietadd: dietAddView, recipes: recipesView, pantry: pantryView, build: buildView,
 };
-const tabOf = { dietadd: 'diet', build: 'diet', recipes: 'diet', pantry: 'diet', interval: 'today', routine: 'routines', exercises: 'me', exercise: 'me' };
+const tabOf = { dietadd: 'diet', build: 'diet', recipes: 'diet', pantry: 'diet', interval: 'today', routine: 'me', exercises: 'me', exercise: 'me', history: 'me', stats: 'me', coach: 'me', routines: 'me' };
 
 function render() {
   const [name, arg] = location.hash.slice(1).split('/');

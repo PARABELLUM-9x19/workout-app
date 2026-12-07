@@ -491,3 +491,4 @@ button[data-act=recipeFav][aria-pressed=true] { color: var(--acc); border-color:
 .warmup .wu-dots i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.15); }
 .warmup .wu-dots i.cur { background: var(--acc); }
 .warmup .wu-dots i.ok { background: var(--ok); }
+a.lrow { text-decoration: none; }
