@@ -102,3 +102,23 @@ test('fridge: 칸·아이콘·게이지·기한 색', async () => {
   assert.ok(isLow({ qty: 1, unit: '개' }) && isLow({ qty: 80, unit: 'g' }) && !isLow({ qty: 300, unit: 'g' }));
   assert.deepEqual([-2, 0, 1, 3, 10, null].map(expLevel), ['bad', 'bad', 'bad', 'soon', 'ok', 'none']);
 });
+
+test('editMeal: 끼니 옮기기·이름·영양·양 고치기, 빈 칸은 그대로, id 유지', async () => {
+  const { editMeal, dayTotals } = await import('../js/nutrition.js');
+  const st = { meals: [{ id: 'r-0', date: '2026-12-07', slot: '저녁', qty: 1, name: '비빔밥', serving: '', kcal: 550, p: 15, c: 90, f: 12, ai: true }] };
+  const m = editMeal(st, 'r-0', { slot: '점심', name: ' 야채비빔밥 ', kcal: '600', p: '', c: 'abc', serving: '1그릇', qty: '1.5' }, new Date('2026-12-07T13:00:00Z'));
+  assert.equal(m.id, 'r-0');
+  assert.equal(m.slot, '점심');
+  assert.equal(m.name, '야채비빔밥');
+  assert.equal(m.kcal, 600);
+  assert.equal(m.p, 15); // 빈 칸은 그대로
+  assert.equal(m.c, 90); // 숫자 아니면 그대로
+  assert.equal(m.serving, '1그릇');
+  assert.equal(m.ai, true);
+  assert.equal(m.editedAt, '2026-12-07T13:00:00.000Z');
+  assert.equal(dayTotals(st.meals).kcal, 900);
+  editMeal(st, 'r-0', { slot: '야식', name: '' }); // 없는 끼니·빈 이름은 무시
+  assert.equal(m.slot, '점심');
+  assert.equal(m.name, '야채비빔밥');
+  assert.equal(editMeal(st, 'nope', {}), null);
+});

@@ -89,7 +89,8 @@ button.link { background: none; border: 0; padding: 0; color: var(--acc); font-w
 .chips.wrap { flex-wrap: wrap; overflow: visible; }
 .chip, .chipbox span { white-space: nowrap; padding: 8px 14px; border-radius: 999px; font-size: .9rem; font-weight: 500; background: var(--field); border: 1px solid var(--line); color: var(--fg); }
 .chip.on, .chipbox input:checked + span { background: var(--acc); border-color: var(--acc); color: var(--on-acc); }
-.chipbox { display: inline-block; color: var(--fg); }
+.chipbox { display: inline-block; flex-shrink: 0; margin: 0; color: var(--fg); }
+.chipbox span { display: block; } /* inline이면 위아래 패딩이 줄 높이 밖으로 나가서 .chips(overflow) 안에서 잘림 */
 .chipbox, .seg label { position: relative; }
 .chipbox input, .seg input { position: absolute; inset: 0; width: 1px; height: 1px; margin: 0; padding: 0; border: 0; opacity: 0; pointer-events: none; }
 .seg { display: flex; background: var(--field); border: 1px solid var(--line); border-radius: 12px; padding: 4px; gap: 4px; }
@@ -351,7 +352,15 @@ button[disabled], textarea[disabled] { opacity: .5; }
 .meal .chip { padding: 6px 12px; font-size: .85rem; }
 .food-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px solid var(--line); }
 .food-row:first-of-type { margin-top: 8px; }
-.food-row > div { display: flex; flex-direction: column; min-width: 0; }
+.food-row > div, .food-row > .food-main { display: flex; flex-direction: column; min-width: 0; }
+.food-main { flex: 1; align-items: flex-start; text-align: left; background: none; border: 0; border-radius: 0; padding: 0; margin: 0; color: inherit; font: inherit; font-weight: inherit; cursor: pointer; }
+.food-main:active { background: none; transform: none; opacity: .7; }
+.food-main .pk-name { max-width: 100%; }
+.food-row.open .pk-name { color: var(--acc); }
+.food-edit { padding: 4px 0 12px; display: grid; gap: 10px; }
+.food-edit .chips, .food-edit .label { margin: 0; }
+.food-edit .grid4 { margin-top: 0; }
+.food-edit label input { width: 100%; }
 .food-row .qty { display: flex; flex-shrink: 0; }
 .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; }
 .grid4 input { min-width: 0; padding: 12px 8px; }

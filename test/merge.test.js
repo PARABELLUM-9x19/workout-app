@@ -58,3 +58,22 @@ test('두 기기가 같은 AI 결과를 각자 반영해도 합치면 한 번만
   apply(out, 'x'); // 같은 기기에서 또 반영돼도 안 늘어남
   assert.equal(out.meals.length, 3);
 });
+
+test('AI가 넣은 식단을 옮기고 고친 건 다른 기기가 같은 결과를 원래 값으로 반영해도 안 덮임', async () => {
+  const { applyNote, editMeal } = await import('../js/nutrition.js');
+  const res = { meals: [{ name: '야채비빔밥', kcal: 550, slot: '저녁', date: '2026-12-07' }, { name: '선지국', kcal: 250, slot: '저녁', date: '2026-12-07' }] };
+  const apply = (s, at) => { let n = 0; applyNote(s, res, () => `req2-${n++}`); s.savedAt = at; return s; };
+  const base = st({ meals: [] });
+  // 기기 A: 반영 후 점심으로 옮기고 kcal 고침 (먼저 저장) / 기기 B: 늦게 원래 값으로 반영 (더 최근 저장)
+  const a = apply(structuredClone(base), '2026-12-07T13:00:00Z');
+  editMeal(a, 'req2-0', { slot: '점심', kcal: '600' });
+  editMeal(a, 'req2-1', { slot: '점심' });
+  const b = apply(structuredClone(base), '2026-12-07T13:30:00Z');
+  for (const out of [mergeStates(base, a, b), mergeStates(base, b, a)]) {
+    assert.deepEqual(out.meals.map((m) => [m.id, m.slot]), [['req2-0', '점심'], ['req2-1', '점심']]);
+    assert.equal(out.meals[0].kcal, 600);
+    apply(out, 'x'); // 다시 반영돼도 늘지 않고 고친 값 유지
+    assert.equal(out.meals.length, 2);
+    assert.equal(out.meals[0].slot, '점심');
+  }
+});

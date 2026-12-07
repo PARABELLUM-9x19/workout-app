@@ -144,6 +144,22 @@ export function undoNote(state, done, newId) {
   state.meals = state.meals.filter((m) => !done.meals.includes(m.id));
 }
 
+// 반영된 식단 항목 고치기 (끼니 옮기기·이름·영양·양). id는 그대로 둬서 AI 요청(r.done.meals)과 연결 유지,
+// editedAt으로 동기화 때 고친 쪽이 이김 (다른 기기가 같은 AI 결과를 원래 값으로 다시 반영해도 안 덮임)
+const MEAL_SLOTS = ['아침', '점심', '저녁', '간식'];
+export function editMeal(state, id, v, now = new Date()) {
+  const m = (state.meals ?? []).find((x) => x.id === id);
+  if (!m) return null;
+  const num = (x, d) => (x == null || String(x).trim() === '' || !isFinite(+x) ? d : Math.max(0, +x));
+  if (MEAL_SLOTS.includes(v.slot)) m.slot = v.slot;
+  if (String(v.name ?? '').trim()) m.name = String(v.name).trim();
+  if (v.serving != null) m.serving = String(v.serving).trim();
+  for (const k of ['kcal', 'p', 'c', 'f']) m[k] = Math.round(num(v[k], m[k] || 0) * 10) / 10;
+  m.qty = Math.max(0.1, num(v.qty, m.qty ?? 1));
+  m.editedAt = now.toISOString();
+  return m;
+}
+
 // 레시피 대체 재료 한 줄: "닭가슴살 100g → 두부 150g (−40kcal · 단백질 −9g)"
 export function swapText(s) {
   const sign = (n) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '±0');

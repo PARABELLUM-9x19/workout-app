@@ -2,7 +2,7 @@
 import { store, commit, render, esc, toast, go, today, fmtDate, aiFold, foldOpen } from '../store.js';
 import { uid } from '../db.js';
 import { FOODS, foodFromRow } from '../foods.js';
-import { nutritionTargets, mealMenus, mealAt, mealProtein, mealsOn, dayTotals, waterTarget, waterOn, foodWaterOn, estWater, mealWater, workedOn, frequentFoods, aiShownOn, changeStock, undoNote, swapText, expDays, expiringSoon } from '../nutrition.js';
+import { nutritionTargets, mealMenus, mealAt, mealProtein, mealsOn, dayTotals, waterTarget, waterOn, foodWaterOn, estWater, mealWater, workedOn, frequentFoods, aiShownOn, changeStock, undoNote, swapText, expDays, expiringSoon, editMeal } from '../nutrition.js';
 import { sendAiRequest, syncOn, sync, runAiNow, aiRun } from '../sync.js';
 import { resize } from '../photos.js';
 import { SHELVES, shelfOf, fillOf, isLow, expLevel } from '../fridge.js';
@@ -10,7 +10,7 @@ import { extractUrls, newUrls, importRequests } from '../share.js';
 import { item, totals, recipeItems, mineItems, labelIngr, searchIngr, searchRecipes, matcher, stepOf as ingStep, findIngr, deductPantry, scaleUses, scaleQty, unitOpts, unitGuess, convertUnit, UNIT_LABEL } from '../ingredients.js';
 
 const SLOTS = ['아침', '점심', '저녁', '간식'];
-const ui = { serv: {}, day: null, q: '', rq: '', rn: 20, fav: false, all: false, meal: null, talk: false, b: null };
+const ui = { serv: {}, day: null, q: '', rq: '', rn: 20, fav: false, all: false, meal: null, talk: false, b: null, edit: null };
 const pickedMeal = () => ui.meal ?? mealAt();
 const day = () => ui.day ?? today();
 const shift = (d, n) => { const x = new Date(`${d}T12:00:00`); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
@@ -44,12 +44,26 @@ export function dietView() {
     ${SLOTS.map((slot) => { const ms = meals.filter((m) => m.slot === slot); const t = dayTotals(ms); return `<section class="card meal">
       <div class="row"><h3>${slot} ${ms.length ? `<span class="muted small">${t.kcal}kcal · 단백질 ${Math.round(t.p)}g</span>` : ''}</h3>
         <button class="chip" data-act="dietOpenAdd" data-slot="${slot}">+ 추가</button></div>
-      ${ms.map((m) => `<div class="food-row"><div><span class="pk-name">${esc(m.name)}${m.qty !== 1 ? ` <span class="muted">× ${m.qty}</span>` : ''}</span><span class="pk-nut">${Math.round(m.kcal * m.qty)}kcal · 단백질 ${n1(m.p * m.qty)}g · 수분 ${Math.round(mealWater(m))}ml</span>${m.serving ? `<span class="pk-sub">${esc(m.serving)}</span>` : ''}</div>
-        <span class="qty"><button class="icon" data-act="dietQty" data-id="${m.id}" data-d="-0.5" aria-label="줄이기">−</button><button class="icon" data-act="dietQty" data-id="${m.id}" data-d="0.5" aria-label="늘리기">+</button><button class="icon" data-act="dietRm" data-id="${m.id}" aria-label="삭제">✕</button></span></div>`).join('')}
+      ${ms.map((m) => `<div class="food-row ${ui.edit === m.id ? 'open' : ''}"><button class="food-main" data-act="dietEdit" data-id="${m.id}" aria-expanded="${ui.edit === m.id}"><span class="pk-name">${esc(m.name)}${m.qty !== 1 ? ` <span class="muted">× ${m.qty}</span>` : ''}</span><span class="pk-nut">${Math.round(m.kcal * m.qty)}kcal · 단백질 ${n1(m.p * m.qty)}g · 수분 ${Math.round(mealWater(m))}ml</span>${m.serving ? `<span class="pk-sub">${esc(m.serving)}</span>` : ''}</button>
+        <span class="qty"><button class="icon" data-act="dietQty" data-id="${m.id}" data-d="-0.5" aria-label="줄이기">−</button><button class="icon" data-act="dietQty" data-id="${m.id}" data-d="0.5" aria-label="늘리기">+</button><button class="icon" data-act="dietRm" data-id="${m.id}" aria-label="삭제">✕</button></span></div>${ui.edit === m.id ? mealEditor(m) : ''}`).join('')}
     </section>`; }).join('')}
     ${aiResults()}
     ${talkCard()}
     <p class="muted small">기본 음식표는 평균 근사값이야. 포장 제품은 라벨 값을 직접 넣으면 정확해.</p>`;
+}
+
+// 항목 눌러서 고치기: 끼니 옮기기 + 이름·영양·양. AI가 넣은 것도 똑같이
+function mealEditor(m) {
+  const v = (x) => (x ? Math.round(x * 10) / 10 : '');
+  return `<form class="food-edit" data-submit="dietSave" data-id="${m.id}">
+    <p class="small muted label">끼니 옮기기</p>
+    <div class="chips">${SLOTS.map((x) => `<label class="chipbox"><input type="radio" name="slot" value="${x}" ${m.slot === x ? 'checked' : ''}><span>${x}</span></label>`).join('')}</div>
+    <label>이름 <input name="name" value="${esc(m.name)}" required></label>
+    <div class="row2"><label>양 <input name="serving" value="${esc(m.serving ?? '')}" placeholder="예: 1그릇, 200g"></label><label>수량 × <input name="qty" inputmode="decimal" value="${m.qty ?? 1}"></label></div>
+    <p class="small muted label">1인분(×1) 기준 · kcal / 단백질 / 탄수 / 지방 g</p>
+    <div class="grid4"><input name="kcal" inputmode="decimal" value="${v(m.kcal)}" placeholder="kcal" aria-label="kcal"><input name="p" inputmode="decimal" value="${v(m.p)}" placeholder="단백질" aria-label="단백질 g"><input name="c" inputmode="decimal" value="${v(m.c)}" placeholder="탄수" aria-label="탄수화물 g"><input name="f" inputmode="decimal" value="${v(m.f)}" placeholder="지방" aria-label="지방 g"></div>
+    <div class="row2"><button type="button" class="ghost" data-act="dietEdit" data-id="${m.id}">닫기</button><button class="primary">저장</button></div>
+  </form>`;
 }
 
 // ---------- AI: 사진 분석 결과 ----------
@@ -78,6 +92,9 @@ function photoResults() {
 // ---------- 말로 적기: 장보기·먹은 것·남은 것 → AI가 재고·식단에 반영 ----------
 const UNITS = ['개', 'g', 'kg', '팩', '봉', 'ml', 'L', '장', '줌'];
 const fmtQ = (x) => (x.qty ? `${Math.round(x.qty * 100) / 100}${x.unit}` : '');
+// 반영 내역은 지금 기록 기준 (옮기거나 고친 값 그대로, 지운 건 빠짐)
+const noteMeals = (d) => d.meals.map((id) => (store.state.meals ?? []).find((m) => m.id === id)).filter(Boolean)
+  .map((m) => `${esc(m.name)} ${Math.round(m.kcal * (m.qty ?? 1))}kcal(${m.slot}${m.date !== day() ? ` ${m.date.slice(5)}` : ''})`).join(', ');
 function noteResults(only = () => true) {
   return dayReqs('note').filter((r) => !r.seen && only(r)).map((r) => {
     if (r.status === 'sent') return `<section class="card"><div class="row"><b>${r.slot ? `${r.slot} 계산 중` : '알아듣는 중'}</b><span class="status warn"><i></i>대기</span></div><p class="small muted">“${esc(r.text)}” · 예약된 분석이 돌면 반영돼 (08:30·13:30·22:00에 처리)</p><div class="row2"><button class="ghost" data-act="aiRefresh">${aiRun.busy ? '처리 중…' : '바로 처리'}</button><button class="ghost" data-act="aiSeen" data-id="${r.id}">취소</button></div></section>`;
@@ -85,7 +102,7 @@ function noteResults(only = () => true) {
     return `<section class="card"><div class="row"><b>반영했어</b><span class="small muted">“${esc(r.text.slice(0, 24))}${r.text.length > 24 ? '…' : ''}”</span></div>
       ${r.result?.reply ? `<p class="small">${esc(r.result.reply)}</p>` : ''}
       ${d.pantry.length ? `<p class="small muted">재고: ${d.pantry.map((x) => `${esc(x.name)} ${x.qty > 0 ? '+' : ''}${fmtQ(x)}`).join(', ')}</p>` : ''}
-      ${d.meals.length ? `<p class="small muted">식단: ${(r.result.meals ?? []).map((m) => `${esc(m.name)} ${Math.round(m.kcal)}kcal`).join(', ')}</p>` : ''}
+      ${d.meals.length ? `<p class="small muted">식단: ${noteMeals(d) || '다 지웠어'}</p>` : ''}
       <div class="row2"><button class="ghost" data-act="aiUndo" data-id="${r.id}">되돌리기</button><button data-act="aiSeen" data-id="${r.id}">확인</button></div></section>`;
   });
 }
@@ -425,6 +442,15 @@ export const dietActions = {
   dietQty({ id, d }) {
     const m = store.state.meals.find((x) => x.id === id);
     m.qty = Math.max(0.5, Math.round((m.qty + Number(d)) * 10) / 10);
+    m.editedAt = new Date().toISOString();
+    commit();
+  },
+  dietEdit({ id }) { ui.edit = ui.edit === id ? null : id; render(); },
+  dietSave({ id }, f) {
+    const m = editMeal(store.state, id, Object.fromEntries(f));
+    if (!m) return;
+    ui.edit = null;
+    toast(`${m.name} · ${m.slot}에 저장`);
     commit();
   },
   water({ ml }) { (store.state.water ??= []).push({ id: uid(), date: day(), ml: Number(ml), at: new Date().toISOString() }); commit(); },
