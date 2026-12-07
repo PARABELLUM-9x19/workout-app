@@ -563,3 +563,7 @@ a.lrow { text-decoration: none; }
 .subhead .hello { margin: 0; }
 .subhead .icon svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .subhead + * { margin-top: 14px; }
+/* 기록: 이 달 전체 한 줄 목록, 접힌 메모 */
+.daylink { width: 100%; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 12px 0; font-weight: 500; text-align: left; }
+.daylink:last-child { border-bottom: 0; }
+details.more .note { margin: 0 0 6px; }

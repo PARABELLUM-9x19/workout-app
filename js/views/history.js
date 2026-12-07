@@ -6,7 +6,7 @@ import { syncOn, sendAiRequest } from '../sync.js';
 import { resize } from '../photos.js';
 import { SPORTS, cardioLine, setCardio, latestWeight } from '../cardio.js';
 
-const view = { y: new Date().getFullYear(), m: new Date().getMonth(), sel: null, edit: null }; // sel: 고른 날짜(일), edit: 고치는 유산소 기록
+const view = { y: new Date().getFullYear(), m: new Date().getMonth(), sel: null, edit: null }; // sel: 고른 날짜(일)·'all'(이 달 전체 목록)·null(오늘, 없으면 최근 하루), edit: 고치는 유산소 기록
 
 // 유산소 캡처 요청: 읽는 중·못 읽음
 function capturePending(s) {
@@ -37,14 +37,22 @@ function cardioBody(wo) {
     ${c.appKcal ? `<p class="muted small">앱 표시 ${c.appKcal}kcal${c.hr ? ` · 평균 심박 ${c.hr}` : ''}</p>` : c.hr ? `<p class="muted small">평균 심박 ${c.hr}</p>` : ''}${sp}`;
 }
 
-function calendar(days) {
+// 메모(운동 전체·종목별·안 한 종목)는 접어두고 눌러서 펼침
+function notes(wo) {
+  const list = [...(wo.note ? [['', wo.note]] : []), ...wo.entries.filter((e) => e.note).map((e) => [exName(e.exerciseId), e.note]),
+    ...(wo.left ?? []).filter(({ e }) => e.note).map(({ e }) => [`${exName(e.exerciseId)} (안 함)`, e.note])];
+  if (!list.length) return '';
+  return `<details class="more"><summary class="small muted">메모 ${list.length}개</summary>${list.map(([n, x]) => `<p class="note small">${n ? `<b>${esc(n)}</b> ` : ''}${esc(x)}</p>`).join('')}</details>`;
+}
+
+function calendar(days, shownDay) {
   const first = new Date(view.y, view.m, 1);
   const pad = (first.getDay() + 6) % 7;
   const n = new Date(view.y, view.m + 1, 0).getDate();
   const t = new Date();
   const isToday = (d) => t.getFullYear() === view.y && t.getMonth() === view.m && t.getDate() === d;
   const cells = [...Array(pad).fill('<span></span>'),
-    ...Array.from({ length: n }, (_, i) => `<button class="${days.has(i + 1) ? 'on' : ''} ${isToday(i + 1) ? 'now' : ''} ${view.sel === i + 1 ? 'sel' : ''}" data-act="calDay" data-d="${i + 1}" aria-label="${view.m + 1}월 ${i + 1}일">${i + 1}</button>`)];
+    ...Array.from({ length: n }, (_, i) => `<button class="${days.has(i + 1) ? 'on' : ''} ${isToday(i + 1) ? 'now' : ''} ${shownDay === i + 1 ? 'sel' : ''}" data-act="calDay" data-d="${i + 1}" aria-label="${view.m + 1}월 ${i + 1}일">${i + 1}</button>`)];
   return `<div class="cal">${['월', '화', '수', '목', '금', '토', '일'].map((d) => `<b>${d}</b>`).join('')}${cells.join('')}</div>`;
 }
 
@@ -53,8 +61,13 @@ export function historyView() {
   const inMonth = s.workouts.filter((w) => { const d = new Date(w.date); return w.finished && d.getFullYear() === view.y && d.getMonth() === view.m; })
     .sort((a, b) => b.date.localeCompare(a.date));
   const days = new Set(inMonth.map((w) => new Date(w.date).getDate()));
-  const shown = view.sel ? inMonth.filter((w) => new Date(w.date).getDate() === view.sel) : inMonth;
-  const dayMeals = view.sel ? (s.meals ?? []).filter((m) => m.date === `${view.y}-${String(view.m + 1).padStart(2, '0')}-${String(view.sel).padStart(2, '0')}`) : [];
+  // 기본은 오늘 하루만 (오늘 안 했으면 이 달 가장 최근 하루). 다른 날은 달력에서 눌러서
+  const t = new Date();
+  const isThisMonth = t.getFullYear() === view.y && t.getMonth() === view.m;
+  const all = view.sel === 'all';
+  const shownDay = all ? null : view.sel ?? (isThisMonth && days.has(t.getDate()) ? t.getDate() : inMonth[0] && new Date(inMonth[0].date).getDate());
+  const shown = shownDay ? inMonth.filter((w) => new Date(w.date).getDate() === shownDay) : [];
+  const dayMeals = shownDay ? (s.meals ?? []).filter((m) => m.date === `${view.y}-${pad2(view.m + 1)}-${pad2(shownDay)}`) : [];
   const routineName = (id, wo) => (id === 'mini' ? '5분 미니' : id === 'interval' ? '인터벌' : id === 'cardio' ? wo.cardio.sport : s.routines.find((r) => r.id === id)?.name);
   const streak = weekStreak(s);
   return `<h1 class="hello">기록</h1>
@@ -62,21 +75,23 @@ export function historyView() {
       <div class="row"><button class="icon" data-act="month" data-d="-1" aria-label="이전 달"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
         <h3>${view.y}년 ${view.m + 1}월 · ${inMonth.length}회</h3>
         <button class="icon" data-act="month" data-d="1" aria-label="다음 달"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button></div>
-      ${calendar(days)}
+      ${calendar(days, shownDay)}
       <p class="muted small">총 ${s.workouts.filter((w) => w.finished).length}회${streak ? ` · ${streak}주 연속` : ''}</p>
     </section>
     ${capturePending(s)}
-    ${view.sel ? `<div class="row"><p class="label">${view.m + 1}월 ${view.sel}일${dayMeals.length ? ` · 식단 ${Math.round(dayMeals.reduce((n, m) => n + m.kcal * (m.qty ?? 1), 0))}kcal, 단백질 ${Math.round(dayMeals.reduce((n, m) => n + m.p * (m.qty ?? 1), 0))}g` : ''}</p><button class="chip" data-act="calDay" data-d="${view.sel}">전체 보기</button></div>` : ''}
+    ${all ? `<div class="row"><p class="label">${view.m + 1}월 전체 ${inMonth.length}회</p><button class="chip" data-act="calDay" data-d="all">접기</button></div>
+    <section class="card">${inMonth.map((wo) => `<button class="row daylink" data-act="calDay" data-d="${new Date(wo.date).getDate()}"><span>${fmtDate(wo.date)}${routineName(wo.routineId, wo) ? ` <span class="muted small">${esc(routineName(wo.routineId, wo))}</span>` : ''}</span><span class="muted small">${wo.cardio ? esc(cardioLine(wo.cardio)) : `${wo.entries.reduce((n, e) => n + working(e.sets).length, 0)}세트`} ›</span></button>`).join('') || '<p class="muted">이 달엔 기록이 없어.</p>'}</section>` : ''}
+    ${shownDay ? `<div class="row"><p class="label">${view.sel == null && !(isThisMonth && shownDay === t.getDate()) ? '최근 · ' : ''}${view.m + 1}월 ${shownDay}일${dayMeals.length ? ` · 식단 ${Math.round(dayMeals.reduce((n, m) => n + m.kcal * (m.qty ?? 1), 0))}kcal, 단백질 ${Math.round(dayMeals.reduce((n, m) => n + m.p * (m.qty ?? 1), 0))}g` : ''}</p>${inMonth.length > shown.length ? '<button class="chip" data-act="calDay" data-d="all">이 달 전체</button>' : ''}</div>` : ''}
     ${shown.map((wo) => `<section class="card">
       <div class="row"><h3>${fmtDate(wo.date)}${routineName(wo.routineId, wo) ? ` <span class="muted small">${esc(routineName(wo.routineId, wo))}</span>` : ''}</h3>
         <span>${wo.cardio ? `<button class="icon" data-act="cardioEdit" data-id="${wo.id}" aria-label="고치기"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg></button>` : ''}${wo.entries.length ? `<button class="icon" data-act="editWorkout" data-id="${wo.id}" aria-label="수정"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg></button>` : ''}
         <button class="icon" data-act="rmWorkout" data-id="${wo.id}" aria-label="삭제">✕</button></span></div>
       ${wo.cardio ? cardioBody(wo) : ''}
-      ${wo.entries.map((e) => `<p>${esc(exName(e.exerciseId))} <span class="muted small">${e.sets.map((x) => `${x.type === 'w' ? 'W' : ''}${fmtSet(exById(e.exerciseId), x, true)}${x.pr ? ' PR' : ''}`).join(', ')}</span></p>${e.note ? `<p class="note small">${esc(e.note)}</p>` : ''}`).join('')}
-      ${(wo.left ?? []).filter(({ e }) => e.note).map(({ e }) => `<p>${esc(exName(e.exerciseId))} <span class="muted small">안 함</span></p><p class="note small">${esc(e.note)}</p>`).join('')}
+      ${wo.entries.map((e) => `<p>${esc(exName(e.exerciseId))} <span class="muted small">${e.sets.map((x) => `${x.type === 'w' ? 'W' : ''}${fmtSet(exById(e.exerciseId), x, true)}${x.pr ? ' PR' : ''}`).join(', ')}</span></p>`).join('')}
+      ${(wo.left ?? []).filter(({ e }) => e.note).map(({ e }) => `<p>${esc(exName(e.exerciseId))} <span class="muted small">안 함</span></p>`).join('')}
       <p class="muted small">${wo.warmup === 'done' ? '워밍업 ✓ · ' : ''}${wo.end ? `${fmtDur(new Date(wo.end) - new Date(wo.date))}${wo.entries.length ? ' · ' : ''}` : ''}${wo.entries.length ? `${wo.entries.reduce((n, e) => n + working(e.sets).length, 0)}세트` : ''}${workoutVolume(wo) ? ` · 볼륨 ${workoutVolume(wo).toLocaleString()}${unit()}` : ''}</p>
-      ${wo.note ? `<p class="note">${esc(wo.note)}</p>` : ''}
-    </section>`).join('') || `<p class="muted">${view.sel ? '이 날은 운동 기록이 없어.' : '이 달엔 기록이 없어.'}</p>`}`;
+      ${notes(wo)}
+    </section>`).join('') || (all ? '' : `<p class="muted">${view.sel ? '이 날은 운동 기록이 없어.' : '이 달엔 기록이 없어.'}</p>`)}`;
 }
 
 export const historyActions = {
@@ -102,7 +117,7 @@ export const historyActions = {
     setCardio(wo, { sport: f.get('sport'), km: Number(f.get('km')) || 0, sec: h * 3600 + m * 60 + sec, elev: f.get('elev') === '' ? null : Number(f.get('elev')), date: f.get('date') || undefined }, latestWeight(store.state));
     view.edit = null; toast('고쳤어'); commit();
   },
-  calDay({ d }) { view.sel = view.sel === Number(d) ? null : Number(d); commit(); },
+  calDay({ d }) { const v = d === 'all' ? 'all' : Number(d); view.sel = view.sel === v ? null : v; commit(); },
   month({ d }) {
     const t = new Date(view.y, view.m + Number(d), 1);
     view.y = t.getFullYear(); view.m = t.getMonth(); view.sel = null;

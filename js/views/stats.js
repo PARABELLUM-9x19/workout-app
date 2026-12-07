@@ -26,6 +26,7 @@ export function statsView() {
   const delta = (a, b) => (b ? `<span class="delta ${a >= b ? 'up' : 'down'}">${a >= b ? '▲' : '▼'} ${Math.abs(Math.round(((a - b) / b) * 100))}%</span>` : '');
   const prs = prBoard(s);
   const prLabel = (x) => (x.ex.kind === 'w' ? `${fmtSet(x.ex, x.top, true)} (1RM ${x.best})` : fmtSet(x.ex, x.top, true));
+  const prList = (list) => `<ul class="prlist">${list.map((x) => `<li><span>${esc(x.ex.name)}<br><span class="muted small">${fmtDate(x.date)}</span></span><b class="small">${prLabel(x)}</b></li>`).join('')}</ul>`;
   return `<h1 class="hello">통계</h1>
     ${reportCard(s)}
     ${done.length ? `<section class="card"><h3>${m0.month}월 리포트</h3><p class="muted small">${m1.month}월 전체와 비교</p>
@@ -40,7 +41,7 @@ export function statsView() {
       <div class="row"><span>시간</span><span><b>${Math.floor(c0.sec / 3600)}시간 ${Math.floor((c0.sec % 3600) / 60)}분</b></span></div>
       ${c0.elev ? `<div class="row"><span>상승 고도</span><span><b>${c0.elev}m</b></span></div>` : ''}
       ${c0.kcal ? `<div class="row"><span>소모 칼로리(추정)</span><span><b>${c0.kcal.toLocaleString()}kcal</b></span></div>` : ''}</section>`; })()}
-    ${prs.length ? `<section class="card"><h3>최고 기록</h3><ul class="prlist">${prs.map((x) => `<li><span>${esc(x.ex.name)}<br><span class="muted small">${fmtDate(x.date)}</span></span><b class="small">${prLabel(x)}</b></li>`).join('')}</ul></section>` : ''}
+    ${prs.length ? `<section class="card"><h3>최고 기록</h3><p class="muted small">최근 갱신 순</p>${prList(prs.slice(0, 5))}${prs.length > 5 ? `<details class="more"><summary class="small muted">나머지 ${prs.length - 5}개 보기</summary>${prList(prs.slice(5))}</details>` : ''}</section>` : ''}
     <section class="card"><h3>최근 7일 부위 균형</h3><p class="muted small">주 8~15세트 권장, 19세트부터 효율 뚝. 보조 근육은 반 세트로 셈</p>
       ${MUSCLES.map((m) => { const z = volumeZone(mus[m]); return `<div class="kv"><span>${m}</span>${bar((mus[m] / 20) * 100, z.cls)}<span class="small">${mus[m]} ${z.label}</span></div>`; }).join('')}
       ${done.length && lacking.length ? `<p class="warn small">부족: ${lacking.join(', ')}</p>` : ''}</section>
