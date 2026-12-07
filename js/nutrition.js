@@ -144,12 +144,45 @@ export function undoNote(state, done, newId) {
   state.meals = state.meals.filter((m) => !done.meals.includes(m.id));
 }
 
+// 식단 항목이 깎은 재고: 이 항목을 만든 AI 요청에 음식이 딱 하나일 때만 그 요청의 − 재고가 이 항목 몫.
+// 여러 음식이 같이 반영됐거나 냉장고 화면에서 보낸 거면 어느 음식 몫인지 몰라서 null (AI 반영 내역 되돌리기로)
+export function mealStock(state, id) {
+  const r = (state.aiReqs ?? []).find((x) => x.type === 'note' && x.done?.meals?.includes(id));
+  if (!r || r.done.meals.length !== 1 || r.from === 'pantry') return null;
+  return { r, used: r.done.pantry.filter((x) => x.qty < 0) };
+}
+const fmtStock = (xs) => xs.map((x) => `${x.name} ${Math.round(-x.qty * 100) / 100}${x.unit ?? ''}`).join(', ');
+// ✕로 지울 때: 깎았던 재고를 돌려놓고 요청 기록(done.pantry)에서도 빼서 되돌리기가 두 번 돌려놓지 않게.
+// 돌려놓은 건 done.back에 남겨 반영 내역에 표시. 반환: 돌려놓은 재고 글 | '' (깎은 거 없음) | null (연결 모름)
+export function removeMeal(state, id, newId) {
+  const link = mealStock(state, id);
+  state.meals = (state.meals ?? []).filter((m) => m.id !== id);
+  if (!link) return null;
+  const { r, used } = link;
+  for (const x of used) changeStock((state.pantry ??= []), x.name, -x.qty, x.unit, newId);
+  r.done.pantry = r.done.pantry.filter((x) => !used.includes(x));
+  if (used.length) r.done.back = [...(r.done.back ?? []), ...used];
+  return fmtStock(used);
+}
+// 양을 바꿀 때: 깎은 재고도 같은 비율로 더 빼거나 돌려놓음 (요청 기록도 같이 고쳐서 되돌리기가 맞게)
+export function scaleMealStock(state, id, from, to, newId) {
+  const link = mealStock(state, id);
+  if (!link || !link.used.length || !(from > 0) || from === to) return '';
+  for (const x of link.used) {
+    const q = Math.round(x.qty * to / from * 100) / 100;
+    changeStock((state.pantry ??= []), x.name, q - x.qty, x.unit, newId);
+    x.qty = q;
+  }
+  return fmtStock(link.used);
+}
+
 // 반영된 식단 항목 고치기 (끼니 옮기기·이름·영양·양). id는 그대로 둬서 AI 요청(r.done.meals)과 연결 유지,
 // editedAt으로 동기화 때 고친 쪽이 이김 (다른 기기가 같은 AI 결과를 원래 값으로 다시 반영해도 안 덮임)
 const MEAL_SLOTS = ['아침', '점심', '저녁', '간식'];
-export function editMeal(state, id, v, now = new Date()) {
+export function editMeal(state, id, v, now = new Date(), newId) {
   const m = (state.meals ?? []).find((x) => x.id === id);
   if (!m) return null;
+  const was = m.qty ?? 1;
   const num = (x, d) => (x == null || String(x).trim() === '' || !isFinite(+x) ? d : Math.max(0, +x));
   if (MEAL_SLOTS.includes(v.slot)) m.slot = v.slot;
   if (String(v.name ?? '').trim()) m.name = String(v.name).trim();
@@ -157,6 +190,7 @@ export function editMeal(state, id, v, now = new Date()) {
   for (const k of ['kcal', 'p', 'c', 'f']) m[k] = Math.round(num(v[k], m[k] || 0) * 10) / 10;
   m.qty = Math.max(0.1, num(v.qty, m.qty ?? 1));
   m.editedAt = now.toISOString();
+  if (newId) m.stock = scaleMealStock(state, id, was, m.qty, newId); // 화면 안내용, 저장 전에 지움
   return m;
 }
 
