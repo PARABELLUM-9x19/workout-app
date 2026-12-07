@@ -167,6 +167,27 @@ async function syncAi() {
   if (got) { save(store.state); toast(`AI 결과 ${got}개 도착`); }
 }
 
+// "바로 처리": run/now.json을 올려서 workout-data의 Gemini 워크플로를 깨우고, 결과 올 때까지 잠깐씩 확인
+// (workflow_dispatch는 토큰에 Actions 권한이 따로 필요해서, 이미 있는 Contents 쓰기 권한으로 push 트리거)
+export const aiRun = { busy: false };
+const FAST = ['photo', 'note', 'recipe', 'cardio_capture']; // Gemini가 처리하는 종류 (plan·import는 예약 처리만)
+export async function runAiNow() {
+  if (!syncOn() || aiRun.busy) return;
+  aiRun.busy = true; render();
+  try {
+    const left = () => (store.state.aiReqs ?? []).filter((r) => r.status === 'sent' && FAST.includes(r.type)).length;
+    if (!left()) { toast('바로 처리할 요청이 없어'); return; }
+    await sync();
+    if (!left()) return; // 올릴 때 이미 처리돼 있었음 (결과 도착 알림은 sync가 띄움)
+    const f = await gh(`repos/${repo()}/contents/run/now.json`);
+    await gh(`repos/${repo()}/contents/run/now.json`, { method: 'PUT', body: JSON.stringify({ message: '바로 처리', content: enc(JSON.stringify({ at: new Date().toISOString() })), ...(f?.sha ? { sha: f.sha } : {}) }) });
+    toast('처리 시작. 1~2분 걸려');
+    const n0 = left();
+    for (let i = 0; i < 12 && left(); i++) { await new Promise((ok) => setTimeout(ok, 15000)); await sync(); }
+    if (left() === n0) toast('아직 안 왔어. 예약 처리(08:30·13:30·22:00) 때 반영될 거야');
+  } catch (e) { toast(`바로 처리 실패: ${e.message}`); } finally { aiRun.busy = false; render(); }
+}
+
 let timer = 0;
 export const scheduleSync = () => { if (syncOn() && check()) { clearTimeout(timer); timer = setTimeout(sync, 4000); } };
 
