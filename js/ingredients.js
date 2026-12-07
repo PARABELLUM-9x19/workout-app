@@ -141,7 +141,8 @@ export function totals(items) {
 // 표에 있는 재료는 표 값, 없는 재료는 (레시피 합계 − 표 재료 합)을 무게 비율로 나눠 가짐.
 // 모르는 재료가 없으면 표 재료를 레시피 합계에 맞춰 비례 조정. 그 뒤로는 양에 비례해서 바뀜
 export function recipeItems(recipe, uses = recipe.uses ?? []) {
-  const rows = uses.map((u) => ({ ...item(u.name, u.qty, u.unit), g: gramsOf(u.qty, u.unit, findIngr(u.name)) }));
+  uses = uses.map((u) => (!+u.qty && defUnit(u.name) ? { ...u, unit: defUnit(u.name) } : u)); // 양 없는 재료는 그 재료에 맞는 단위로 (계란 0g → 0개)
+  const rows = uses.map((u) => ({ ...item(u.name, u.qty, u.unit), ...(+u.qty ? {} : { blank: true }), g: gramsOf(u.qty, u.unit, findIngr(u.name)) }));
   const known = rows.filter((x) => x.per), unknown = rows.filter((x) => !x.per && x.qty > 0);
   const unkG = unknown.reduce((n, x) => n + x.g, 0);
   for (const k of ['kcal', 'p', 'c', 'f']) {
@@ -152,7 +153,7 @@ export function recipeItems(recipe, uses = recipe.uses ?? []) {
     if (unkG > 0 && have <= want) {
       for (const x of unknown) x.per[k] = ((want - have) * (x.g / unkG)) / x.qty;
     } else if (have > 0) { // 표 재료만으로 이미 넘치면 표 재료를 줄여 맞춤 (모르는 재료는 0)
-      for (const x of known) x.per = { ...x.per, [k]: x.per[k] * (want / have) };
+      for (const x of known) if (x.qty > 0) x.per = { ...x.per, [k]: x.per[k] * (want / have) }; // 양 비어 있던 재료는 표 값 그대로 (채우면 표대로 더해짐)
     }
   }
   for (const x of unknown) { x.per.w = (x.g * 0.6) / x.qty; x.est = true; } // 모르는 재료 수분은 무게의 60%로
@@ -161,11 +162,37 @@ export function recipeItems(recipe, uses = recipe.uses ?? []) {
 // 레시피의 내 버전(mine = [{name, qty, unit}]) → 재료 줄. 원본에 있던 재료는 원본에서 맞춘 영양을 그대로 씀
 export function mineItems(recipe, mine, my = []) {
   const base = recipeItems(recipe);
-  return mine.map((u) => { const o = base.find((x) => x.name === u.name && x.unit === u.unit); return o ? { ...o, qty: Number(u.qty) || 0 } : item(u.name, u.qty, u.unit, my); });
+  return mine.map((u) => { const o = base.find((x) => x.name === u.name && x.unit === u.unit); return o ? { ...o, qty: Number(u.qty) || 0, blank: !Number(u.qty) || undefined } : item(u.name, u.qty, u.unit, my); });
 }
+
+// 인분 바꿀 때 양: g·ml은 정수, 개·스푼 같은 건 0.5 단위 (0.5보다 작으면 소수 그대로)
+export function scaleQty(qty, unit, n) {
+  const v = (Number(qty) || 0) * n;
+  if (n === 1 || !v) return Number(qty) || 0;
+  if (['g', 'ml', 'cc'].includes(unit)) return Math.max(1, Math.round(v));
+  return Math.round(v * 2) / 2 || Math.round(v * 100) / 100;
+}
+export const scaleUses = (uses, n) => uses.map((u) => (typeof u === 'string' ? u : { ...u, qty: scaleQty(u.qty, u.unit, n) }));
 
 // −/＋ 한 번에 바뀌는 양
 export const stepOf = (unit) => ({ g: 10, ml: 10, cc: 10, kg: 0.1, L: 0.1, l: 0.1 })[unit] ?? 0.5;
+
+// 재료 줄에서 고를 수 있는 단위. 스푼·컵은 재료별 무게가 표에 있으면 그걸로, 없으면 일반 환산(작은술 5g, 큰술 15g, 컵 200g)
+const UNITS = ['g', 'ml', '개', '작은술', '큰술', '컵', '꼬집', '장', '스쿱'];
+export const UNIT_LABEL = { 작은술: '작은술(t)', 큰술: '큰술(T)' };
+export const unitOpts = (name, unit) => [...new Set([unit, ...Object.keys(findIngr(name)?.units ?? {}), ...UNITS])];
+// 이 재료·단위의 g 환산이 일반값(추정)인지. g·ml·kg·L은 정확
+export const unitGuess = (name, unit) => !['g', 'ml', 'cc', 'kg', 'L', 'l'].includes(unit) && findIngr(name)?.units?.[unit] == null;
+// 단위 바꾸기: 같은 양(무게)을 유지하게 수량 환산, 영양(per)도 단위당으로 다시
+export function convertUnit(x, unit) {
+  const ing = findIngr(x.name);
+  const f = gramsOf(1, unit, ing) / (gramsOf(1, x.unit, ing) || 1);
+  const st = stepOf(unit);
+  const qty = x.qty ? Math.max(st, Math.round(x.qty / f / st) * st) : 0;
+  const per = x.per && Object.fromEntries(Object.entries(x.per).map(([k, v]) => [k, v * f]));
+  return { ...x, unit, qty: Math.round(qty * 100) / 100, per };
+}
+export const defUnit = (name) => DEF_UNIT[findIngr(name)?.name];
 
 // 재료 추가할 때 처음 단위 (없으면 g)
 const DEF_UNIT = { 달걀: '개', '달걀 흰자': '개', '닭가슴살 소시지': '개', 바나나: '개', 사과: '개', 키위: '개', 고구마: '개', 감자: '개', 아보카도: '개', 베이글: '개', 식빵: '장', 통밀빵: '장', 또띠아: '장', '프로틴 파우더': '스쿱', 밥: '공기', 현미밥: '공기', 우유: 'ml', '저지방 우유': 'ml', 두유: 'ml', '아몬드 우유': 'ml', 물: 'ml', 식용유: '큰술', 간장: '큰술', 고추장: '큰술', 꿀: '큰술', 땅콩버터: '큰술', 마늘: '쪽', 김: '장', 치즈: '장', 참치캔: '캔' };
