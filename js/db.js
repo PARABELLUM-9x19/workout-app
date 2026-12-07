@@ -1,5 +1,5 @@
 // 로컬 우선 저장: 브라우저 localStorage에 JSON 하나로 보관.
-import { DEFAULT_EXERCISES, DEFAULT_SETTINGS } from './config.js';
+import { DEFAULT_EXERCISES, DEFAULT_SETTINGS, hyperReps } from './config.js';
 import { check } from './single.js';
 
 export const KEY = 'workout-app/v1';
@@ -30,6 +30,7 @@ export function emptyState() {
 
 // 예전 버전 데이터를 현재 구조로 올림. 백업 불러오기에도 씀.
 export function migrate(s) {
+  const from = s.version;
   if (s.version === 1) {
     const known = Object.fromEntries(DEFAULT_EXERCISES.map((t) => [t[0], t]));
     s.exercises = s.exercises.map(({ cat, ...x }) => {
@@ -73,6 +74,16 @@ export function migrate(s) {
   s.myIngr ??= [];
   s.water ??= []; // 물 기록 (버전 안 올림: 예전 앱도 백업을 읽을 수 있게)
   s.settings = { ...DEFAULT_SETTINGS, ...s.settings };
+  // 벌크업 횟수 저반복·고반복 구분(2026-12-07): 예전 기본값(복합 10, 고립 12) 그대로인 항목만 바꿈. 직접 바꾼 횟수는 둠
+  if (!s.settings.repsV && from >= 6 && s.settings.goal === '근비대') {
+    const ex = Object.fromEntries(s.exercises.map((e) => [e.id, e]));
+    const ISO = new Set(['side', 'rear', 'bi', 'tri', 'calf', 'core']);
+    for (const r of s.routines) for (const it of r.items ?? []) {
+      const e = ex[it.exerciseId];
+      if (e?.kind === 'w' && it.reps === (ISO.has(e.pattern) ? 12 : 10)) it.reps = hyperReps(e);
+    }
+    s.settings.repsV = 2;
+  }
   return s;
 }
 

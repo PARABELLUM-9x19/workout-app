@@ -1,6 +1,6 @@
 // 루틴 자동 생성 (규칙 기반). 내 장비로 가능한 종목만 쓰고, 주 횟수로 분할을 정하고, 목표로 세트·횟수를 정함.
 import { canDo } from './db.js';
-import { MUSCLES, muscleLoad } from './config.js';
+import { MUSCLES, muscleLoad, hyperReps } from './config.js';
 
 // 하루 구성: 동작 패턴 순서 (앞쪽이 중요). '|'는 대체 패턴
 const DAYS = {
@@ -33,7 +33,7 @@ function dose(goal, ex, pattern) {
   if (ex.kind === 't') return { sets: 3, reps: goal === '체력' ? 45 : 30 };
   if (goal === '근력') return ISO.has(pattern) ? { sets: 3, reps: 10 } : { sets: 4, reps: ex.kind === 'r' ? 8 : 6 };
   if (goal === '체력') return { sets: 3, reps: 15 };
-  return { sets: 3, reps: ISO.has(pattern) ? 12 : 10 };
+  return { sets: 3, reps: ex.kind === 'w' ? hyperReps(ex, pattern) : 12 };
 }
 
 // 세부 근육별 주간 세트 목표 (주동근 1, 보조근 0.5로 셈).
