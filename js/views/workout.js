@@ -42,6 +42,19 @@ function plannedSet(woId, entry) {
   return { w: usesDb(ex) ? nearest(dbOpts(), base.w).w : base.w, r: base.r };
 }
 
+// 미리보기 한 줄: 지난 기록 반영한 계획 무게·횟수 × 세트 (올라가면 ↑)
+function planText(it) {
+  const ex = exById(it.exerciseId);
+  const light = deloadOn() ? Math.max(1, Math.ceil(it.sets / 2)) : it.sets;
+  const p = plannedSet(null, { exerciseId: it.exerciseId, target: { sets: it.sets, reps: it.reps } });
+  const prev = (lastSets(store.state, it.exerciseId) ?? []).filter((x) => x.type !== 'w');
+  const top = prev.length ? Math.max(...prev.map((x) => x.w)) : null;
+  const up = top != null && (p.w > top || (p.w === top && p.r > Math.max(...prev.filter((x) => x.w === top).map((x) => x.r))));
+  const main = ex?.kind === 'w' && p.w ? `${p.w}kg×${p.r}` : `${p.r}${ex?.kind === 't' ? '초' : '회'}`;
+  const down = top != null && p.w < top;
+  return `${up ? '<b class="up">↑</b> ' : down ? '<b class="down">↓</b> ' : ''}${main} · ${light}세트`;
+}
+
 // 덤벨 원판 갈아끼우기 최소화: 큰 근육 종목 → 작은 근육 종목 순서는 지키고, 각 묶음 안에서 무게 내림차순(원판을 빼기만 하게)
 const SMALL = new Set(['side', 'rear', 'bi', 'tri', 'calf', 'core', 'cardio']);
 export function orderForPlates(woId, entries) {
@@ -119,7 +132,7 @@ function home() {
   const recCard = rec.routine
     ? (() => { const ld = routineLoad(s, rec.routine, s.settings.rest); return `<p class="big-title">${esc(rec.routine.name)}</p>
        <div class="meta"><span>${rec.routine.items.length}종목</span><span>${ld.sets}세트</span><span>약 ${ld.minutes}분</span></div>
-       <ol class="preview">${rec.routine.items.slice(0, 4).map((it, i) => `<li><i>${i + 1}</i><span>${esc(exName(it.exerciseId))}</span><small>${fmtTarget(exById(it.exerciseId), it)}</small></li>`).join('')}${rec.routine.items.length > 4 ? `<li class="more">+${rec.routine.items.length - 4}종목 더</li>` : ''}</ol>
+       <ol class="preview">${rec.routine.items.slice(0, 4).map((it, i) => `<li><i>${i + 1}</i><span>${esc(exName(it.exerciseId))}</span><small>${planText(it)}</small></li>`).join('')}${rec.routine.items.length > 4 ? `<li class="more">+${rec.routine.items.length - 4}종목 더</li>` : ''}</ol>
        <p class="reason">${esc(rec.reason)}</p>
        <button class="big primary" data-act="startRoutine" data-id="${rec.routine.id}">오늘 운동 보기</button>`; })()
     : rec.exerciseIds.length
@@ -150,7 +163,8 @@ function home() {
       if (!u && today) { // 오늘 이미 끝냄: 다음 루틴은 내일 거라 작게 미리보기만
         const ld = rec.routine && routineLoad(s, rec.routine, s.settings.rest);
         const next = rec.routine ? `<b>${esc(rec.routine.name)}</b> · ${rec.routine.items.length}종목 · ${ld.sets}세트 · 약 ${ld.minutes}분` : rec.exerciseIds.length ? `<b>${rec.parts.join(' + ')}</b>` : '';
-        return `<section class="card done-today"><p class="eyebrow">오늘 운동 끝 ✓</p>${next ? `<p class="muted small">내일 운동: ${next}</p>` : ''}</section>`;
+        const list = rec.routine ? `<ol class="preview">${rec.routine.items.map((it, i) => `<li><i>${i + 1}</i><span>${esc(exName(it.exerciseId))}</span><small>${planText(it)}</small></li>`).join('')}</ol><p class="muted small">무게·횟수는 지난 기록으로 정함 (목표 다 채우면 ↑, 2번 연속 미달이면 ↓)</p>` : '';
+        return `<section class="card done-today"><p class="eyebrow">오늘 운동 끝 ✓</p>${next ? `<p class="muted small">내일 운동: ${next}</p>${list}` : ''}</section>`;
       }
       if (!u) return `<section class="card hero-card"><p class="eyebrow">오늘 할 운동</p>${recCard}</section>`;
       const name = s.routines.find((r) => r.id === u.routineId)?.name;
