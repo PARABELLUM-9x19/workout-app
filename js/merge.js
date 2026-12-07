@@ -10,6 +10,9 @@ function pick(b, l, r, localNewer) {
   if (!lc) return r;
   if (l === undefined) return r; // 이쪽은 지웠는데 저쪽은 고침 → 살림
   if (r === undefined) return l;
+  // 둘 다 고쳤는데 한쪽만 손으로 고친 항목(식단 editedAt)이면 그쪽: 원래 AI 값으로 되살아나지 않게
+  const le = l?.editedAt ?? '', re = r?.editedAt ?? '';
+  if (le !== re) return le > re ? l : r;
   return localNewer ? l : r;
 }
 

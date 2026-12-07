@@ -351,7 +351,15 @@ button[disabled], textarea[disabled] { opacity: .5; }
 .meal .chip { padding: 6px 12px; font-size: .85rem; }
 .food-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px solid var(--line); }
 .food-row:first-of-type { margin-top: 8px; }
-.food-row > div { display: flex; flex-direction: column; min-width: 0; }
+.food-row > div, .food-row > .food-main { display: flex; flex-direction: column; min-width: 0; }
+.food-main { flex: 1; align-items: flex-start; text-align: left; background: none; border: 0; border-radius: 0; padding: 0; margin: 0; color: inherit; font: inherit; font-weight: inherit; cursor: pointer; }
+.food-main:active { background: none; transform: none; opacity: .7; }
+.food-main .pk-name { max-width: 100%; }
+.food-row.open .pk-name { color: var(--acc); }
+.food-edit { padding: 4px 0 12px; display: grid; gap: 10px; }
+.food-edit .chips, .food-edit .label { margin: 0; }
+.food-edit .grid4 { margin-top: 0; }
+.food-edit label input { width: 100%; }
 .food-row .qty { display: flex; flex-shrink: 0; }
 .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; }
 .grid4 input { min-width: 0; padding: 12px 8px; }
