@@ -5,6 +5,7 @@ import { allPhotos, putPhoto, delPhoto, resize } from '../photos.js';
 import { weightTrend, trendText } from '../stats.js';
 import { enableRemind, disableRemind } from '../remind.js';
 import { beep, BEEP_LEVELS } from '../beep.js';
+import { isNative, askPermission } from '../native.js';
 
 const ph = { list: null, urls: {}, sel: [] };
 window.addEventListener('photos-changed', () => { if (ph.list) loadPhotos(); });
@@ -33,6 +34,7 @@ function bodyGuide(st, b) {
 
 const remindNote = {
   ok: '폰이 깨울 때 확인해서 알려줘서 몇 시간 늦을 수 있어. 홈 화면에 설치한 앱에서만 돼.',
+  app: '그 시각에 폰이 직접 알려줘. 앱을 닫아도 와. 오늘 이미 했으면 안 울려.',
   nobg: '이 브라우저는 앱이 꺼져 있을 때 알림을 못 띄워. 홈 화면에 설치한 크롬 앱에서 다시 켜줘.',
 };
 
@@ -79,7 +81,7 @@ export function meView() {
       <label>타이머 알림음 <select data-change="setting" data-k="beepVol">${Object.entries(BEEP_LEVELS).map(([k, [l]]) => `<option value="${k}" ${(st.beepVol ?? 'high') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <button class="ghost" data-act="beepTest">소리 들어보기</button>
       <label class="check"><input type="checkbox" data-change="setting" data-k="wakeLock" ${st.wakeLock ? 'checked' : ''}> 운동 중 화면 꺼짐 방지</label>
-      <label>매일 운동 알림 (그 시간까지 안 했으면) <select data-change="remindHour">${[null, 18, 19, 20, 21, 22].map((h) => `<option value="${h ?? ''}" ${h === (st.remindHour ?? null) ? 'selected' : ''}>${h == null ? '끔' : `${h}시 이후`}</option>`).join('')}</select></label>
+      <label>매일 운동 알림 (그 시간까지 안 했으면) <select data-change="remindHour">${[null, 7, 8, 12, 17, 18, 19, 20, 21, 22].map((h) => `<option value="${h ?? ''}" ${h === (st.remindHour ?? null) ? 'selected' : ''}>${h == null ? '끔' : `${h}시 이후`}</option>`).join('')}</select></label>
       ${st.remindHour != null ? `<p class="muted small">${remindNote[st.remindNote] ?? remindNote.ok}</p>` : ''}
       <p class="muted small">단위를 바꿔도 이미 적은 숫자는 변환되지 않아.</p>
     </section>
@@ -184,7 +186,8 @@ export const meActions = {
   async remindHour(_, el) {
     const st = store.state.settings;
     st.remindHour = el.value === '' ? null : Number(el.value);
-    st.remindNote = st.remindHour == null ? (await disableRemind(), undefined) : await enableRemind();
+    if (isNative()) st.remindNote = st.remindHour == null ? undefined : (await askPermission()) === 'ok' ? 'app' : 'denied';
+    else st.remindNote = st.remindHour == null ? (await disableRemind(), undefined) : await enableRemind();
     if (st.remindNote === 'denied' || st.remindNote === 'unsupported') st.remindHour = null;
     if (st.remindNote === 'denied') toast('알림 권한이 꺼져 있어. 폰 설정에서 켜줘');
     commit();

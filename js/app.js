@@ -5,6 +5,7 @@ import { KEY, load } from './db.js';
 import { rotate } from './rotate.js';
 import { claim, check, setOnLost } from './single.js';
 import { writeRemindMeta } from './remind.js';
+import { scheduleDaily } from './native.js';
 import { pickerOpen, pickerView, pickerActions } from './views/picker.js';
 import { todayView, workoutActions, afterRender } from './views/workout.js';
 import { historyView, historyActions } from './views/history.js';
@@ -97,8 +98,9 @@ render();
 rotateNow();
 
 // 기록 동기화: 열 때, 다시 볼 때, 바뀐 뒤 4초
-setAfterCommit(() => { scheduleSync(); writeRemindMeta(store.state).catch(() => {}); });
+setAfterCommit(() => { scheduleSync(); writeRemindMeta(store.state).catch(() => {}); scheduleDaily(store.state); });
 writeRemindMeta(store.state).catch(() => {});
+scheduleDaily(store.state);
 sync();
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && check()) { if (refresh()) render(); rotateNow(); sync(); } });
 window.addEventListener('storage', (e) => { if (e.key === KEY && refresh()) render(); }); // 다른 창에서 저장함
