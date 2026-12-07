@@ -461,13 +461,20 @@ export function todayView() {
 }
 
 // ---------- 타이머 (매초 화면 일부만 갱신) ----------
+// 소리: 폰 브라우저는 처음 터치 때 오디오를 풀어놔야 타이머 끝에서 소리가 남 (안 풀면 무음). 미디어 볼륨을 따름
+let audioCtx = null;
+const unlockAudio = () => { try { audioCtx ??= new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume(); } catch { /* 오디오 없음 */ } };
+document.addEventListener('pointerdown', unlockAudio, { capture: true });
 function beep() {
   try {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
-    [0, 0.25, 0.5].forEach((t) => {
+    unlockAudio();
+    const ctx = audioCtx;
+    [0, 0.4, 0.8, 1.2].forEach((t) => {
       const o = ctx.createOscillator(); const g = ctx.createGain();
-      o.frequency.value = 880; g.gain.value = 0.2; o.connect(g).connect(ctx.destination);
-      o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.15);
+      o.type = 'square'; o.frequency.value = t === 1.2 ? 1320 : 990;
+      g.gain.setValueAtTime(0.9, ctx.currentTime + t); g.gain.linearRampToValueAtTime(0, ctx.currentTime + t + 0.3);
+      o.connect(g).connect(ctx.destination);
+      o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.3);
     });
   } catch { /* 소리 못 내도 진동으로 충분 */ }
 }
