@@ -9,6 +9,7 @@ import { applyNote } from './nutrition.js';
 import { addImported } from './share.js';
 import { allPhotos, putPhoto, delPhoto } from './photos.js';
 import { cardioWorkout, latestWeight } from './cardio.js';
+import { noteRequests, applyNoteReply } from './notes.js';
 
 const TOKEN = 'workout-app/ghtoken';
 const META = 'workout-app/sync'; // { lastSync, sha }
@@ -144,6 +145,8 @@ async function dropReqPhoto(id) {
   } catch (e) { console.warn('캡처 삭제 실패', e); }
 }
 async function syncAi() {
+  const asks = noteRequests(store.state); // 종목 메모 질문 → AI 답변 요청
+  if (asks.length) { (store.state.aiReqs ??= []).push(...asks); save(store.state); }
   await sendQueued();
   const waiting = (store.state.aiReqs ?? []).filter((r) => r.status === 'sent');
   if (!waiting.length) return;
@@ -157,6 +160,7 @@ async function syncAi() {
     let n = 0; const rid = () => `${r.id}-${n++}`;
     if (r.type === 'note') r.done = applyNote(store.state, r.result, rid, r.slot ? { slot: r.slot, date: r.date } : {}, r.date); // 말로 적은 건 바로 반영 (화면에서 되돌리기 가능)
     if (r.type === 'plan') store.state.settings.aiPlan = { ...r.result, date: r.for }; // 다음날 운동 손질: 그날만 씀
+    if (r.type === 'ex_note') applyNoteReply(store.state, r); // 메모 아래 답변
     if (r.type === 'import') r.added = addImported(store.state, r.result, rid); // 가져온 레시피는 바로 레시피북에
     if (r.type === 'cardio_capture') {
       const wo = cardioWorkout(r, r.result, latestWeight(store.state), rid());
@@ -170,7 +174,7 @@ async function syncAi() {
 // "바로 처리": run/now.json을 올려서 workout-data의 Gemini 워크플로를 깨우고, 결과 올 때까지 잠깐씩 확인
 // (workflow_dispatch는 토큰에 Actions 권한이 따로 필요해서, 이미 있는 Contents 쓰기 권한으로 push 트리거)
 export const aiRun = { busy: false };
-const FAST = ['photo', 'note', 'recipe', 'cardio_capture']; // Gemini가 처리하는 종류 (plan·import는 예약 처리만)
+const FAST = ['photo', 'note', 'recipe', 'cardio_capture', 'ex_note']; // Gemini가 처리하는 종류 (plan·import는 예약 처리만)
 export async function runAiNow() {
   if (!syncOn() || aiRun.busy) return;
   aiRun.busy = true; render();

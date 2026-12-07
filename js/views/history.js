@@ -41,11 +41,11 @@ function cardioBody(wo) {
 
 // 메모(운동 전체·종목별·안 한 종목)는 접어두고 눌러서 펼침
 function notes(wo) {
-  const list = [...(wo.note ? [['오늘 운동', wo.note]] : []), ...wo.entries.filter((e) => e.note).map((e) => [exName(e.exerciseId), e.note, e.exerciseId]),
-    ...(wo.left ?? []).filter(({ e }) => e.note).map(({ e }) => [`${exName(e.exerciseId)} (안 함)`, e.note, e.exerciseId])];
+  const list = [...(wo.note ? [['오늘 운동', wo.note]] : []), ...wo.entries.filter((e) => e.note).map((e) => [exName(e.exerciseId), e.note, e.exerciseId, e.noteReply]),
+    ...(wo.left ?? []).filter(({ e }) => e.note).map(({ e }) => [`${exName(e.exerciseId)} (안 함)`, e.note, e.exerciseId, e.noteReply])];
   if (!list.length) return '';
   // 위: 종목명(주동 부위 색 점, 기록 목록과 같은 점), 아래: 메모 본문
-  return `<details class="more"><summary class="small muted">메모 ${list.length}개</summary>${list.map(([n, x, id]) => `<div class="memo"><b>${id ? targetDots(exById(id)) : ''}${esc(n)}</b><p>${esc(x)}</p></div>`).join('')}</details>`;
+  return `<details class="more"><summary class="small muted">메모 ${list.length}개</summary>${list.map(([n, x, id, a]) => `<div class="memo"><b>${id ? targetDots(exById(id)) : ''}${esc(n)}</b><p>${esc(x)}</p>${a ? `<p class="ans"><b>답변</b> ${esc(a)}</p>` : ''}</div>`).join('')}</details>`;
 }
 
 function calendar(days, shownDay) {
