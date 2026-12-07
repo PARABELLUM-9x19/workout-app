@@ -25,6 +25,10 @@ test('중복 링크 무시, 10개씩 묶음', () => {
   assert.deepEqual(reqs.map((r) => r.urls.length), [10, 10, 3]);
   assert.equal(reqs[0].status, 'queued');
 });
+test('못 가져온 링크는 다시 보낼 수 있음', () => {
+  const state = { aiReqs: [{ type: 'import', urls: ['u1', 'u2'], status: 'done', result: { recipes: [], failed: [{ url: 'u1', reason: 'x' }] } }] };
+  assert.deepEqual(newUrls(state, ['u1', 'u2']), ['u1']);
+});
 test('결과를 레시피북에 한 번만', () => {
   const state = { recipes: [] };
   const res = { recipes: [{ title: 'A', source: 'u1' }, { title: 'B', source: 'u2' }] };

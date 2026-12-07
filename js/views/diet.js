@@ -219,7 +219,7 @@ function bookList() {
 function importCard() {
   const imp = reqs('import');
   const pending = imp.filter((r) => r.status === 'queued' || r.status === 'sent').reduce((n, r) => n + r.urls.length, 0);
-  const failed = imp.filter((r) => r.status === 'done').flatMap((r) => r.result?.failed ?? []);
+  const failed = imp.filter((r) => r.status === 'done').flatMap((r) => r.result?.failed ?? []).filter((f) => !(store.state.recipes ?? []).some((x) => x.source === f.url)); // 다시 보내서 들어온 건 숨김
   return `<section class="card"><h3>레시피 가져오기</h3>
     <p class="small muted">인스타에서 게시물 공유 → 핏로그를 고르면 여기로 들어와. 예약된 분석이 돌 때 레시피북에 정리돼.</p>
     ${pending ? `<p class="small">가져오는 중 ${pending}개${syncOn() ? '' : ' · 나 탭에서 동기화를 연결해야 보내져'}</p>` : ''}
