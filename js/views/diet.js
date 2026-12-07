@@ -2,7 +2,7 @@
 import { store, commit, render, esc, toast, go, today, fmtDate, aiFold, foldOpen } from '../store.js';
 import { uid } from '../db.js';
 import { FOODS, foodFromRow } from '../foods.js';
-import { nutritionTargets, mealMenus, mealAt, mealProtein, mealsOn, dayTotals, waterTarget, waterOn, foodWaterOn, estWater, mealWater, workedOn, frequentFoods, aiShownOn, changeStock, undoNote, swapText, expDays, expiringSoon, editMeal } from '../nutrition.js';
+import { nutritionTargets, mealMenus, mealAt, mealProtein, mealsOn, dayTotals, waterTarget, waterOn, foodWaterOn, estWater, mealWater, workedOn, frequentFoods, aiShownOn, changeStock, undoNote, swapText, expDays, expiringSoon, editMeal, removeMeal, scaleMealStock } from '../nutrition.js';
 import { sendAiRequest, syncOn, sync, runAiNow, aiRun } from '../sync.js';
 import { resize } from '../photos.js';
 import { SHELVES, shelfOf, fillOf, isLow, expLevel } from '../fridge.js';
@@ -71,9 +71,11 @@ const reqs = (type) => (store.state.aiReqs ?? []).filter((r) => r.type === type)
 // 사진·말로 적기 결과를 한 묶음으로 접어 둠. 보고 있는 날 것만 (대기 중은 늘)
 const dayReqs = (type) => reqs(type).filter((r) => aiShownOn(r, day()));
 function aiResults() {
-  const list = [...dayReqs('photo').filter((r) => !r.applied), ...dayReqs('note').filter((r) => !r.seen)];
-  const wait = list.filter((r) => r.status === 'sent').length;
-  return aiFold('diet', 'AI 반영 내역', [...photoResults(), ...noteResults()], { wait, fresh: list.length - wait });
+  const notes = noteShown(() => true);
+  const list = [...dayReqs('photo').filter((r) => !r.applied), ...notes];
+  const wait = list.filter((r) => r.status === 'sent' || r.status === 'queued').length;
+  const fresh = dayReqs('photo').filter((r) => !r.applied && r.status !== 'sent').length + notes.filter((r) => r.status !== 'sent' && r.status !== 'queued' && !r.read).length;
+  return aiFold('diet', 'AI 반영 내역', [...photoResults(), ...noteResults()], { wait, fresh });
 }
 function photoResults() {
   return dayReqs('photo').filter((r) => !r.applied).map((r) => {
@@ -95,17 +97,31 @@ const fmtQ = (x) => (x.qty ? `${Math.round(x.qty * 100) / 100}${x.unit}` : '');
 // 반영 내역은 지금 기록 기준 (옮기거나 고친 값 그대로, 지운 건 빠짐)
 const noteMeals = (d) => d.meals.map((id) => (store.state.meals ?? []).find((m) => m.id === id)).filter(Boolean)
   .map((m) => `${esc(m.name)} ${Math.round(m.kcal * (m.qty ?? 1))}kcal(${m.slot}${m.date !== day() ? ` ${m.date.slice(5)}` : ''})`).join(', ');
+// ✕로 못 돌려놓는 재고 변화 (장본 것 +, 여러 음식이 같이 깎은 것): 이게 남았을 때만 되돌리기 링크
+const undoLeft = (r) => { const d = r.done ?? { pantry: [], meals: [] }; const one = d.meals.length === 1 && r.from !== 'pantry'; return d.pantry.filter((x) => !(one && x.qty < 0)); };
+const noteShown = (only) => dayReqs('note').filter((r) => !r.seen && only(r));
 function noteResults(only = () => true) {
-  return dayReqs('note').filter((r) => !r.seen && only(r)).map((r) => {
-    if (r.status === 'sent') return `<section class="card"><div class="row"><b>${r.slot ? `${r.slot} 계산 중` : '알아듣는 중'}</b><span class="status warn"><i></i>대기</span></div><p class="small muted">“${esc(r.text)}” · 예약된 분석이 돌면 반영돼 (08:30·13:30·22:00에 처리)</p><div class="row2"><button class="ghost" data-act="aiRefresh">${aiRun.busy ? '처리 중…' : '바로 처리'}</button><button class="ghost" data-act="aiSeen" data-id="${r.id}">취소</button></div></section>`;
+  return noteShown(only).map((r) => {
+    if (r.status === 'sent' || r.status === 'queued') return `<section class="card"><div class="row"><b>${r.slot ? `${r.slot} 계산 중` : '알아듣는 중'}</b><span class="status warn"><i></i>대기 중</span></div><p class="small muted">“${esc(r.text)}” · 예약된 분석이 돌면 반영돼 (08:30·13:30·22:00에 처리) · <button class="link small" data-act="aiCancel" data-id="${r.id}">보내기 취소</button></p><button class="ghost" data-act="aiRefresh">${aiRun.busy ? '처리 중…' : '바로 처리'}</button></section>`;
+    if (r.status === 'error') return `<section class="card"><div class="row"><b>못 알아들었어</b><button class="link small" data-act="aiCancel" data-id="${r.id}">닫기</button></div><p class="small muted">“${esc(r.text)}” · 다시 적어줘</p></section>`;
     const d = r.done ?? { pantry: [], meals: [] };
-    return `<section class="card"><div class="row"><b>반영했어</b><span class="small muted">“${esc(r.text.slice(0, 24))}${r.text.length > 24 ? '…' : ''}”</span></div>
+    return `<section class="card"><div class="row"><b>반영됨 ✓</b><span class="small muted">“${esc(r.text.slice(0, 24))}${r.text.length > 24 ? '…' : ''}”</span></div>
       ${r.result?.reply ? `<p class="small">${esc(r.result.reply)}</p>` : ''}
       ${d.pantry.length ? `<p class="small muted">재고: ${d.pantry.map((x) => `${esc(x.name)} ${x.qty > 0 ? '+' : ''}${fmtQ(x)}`).join(', ')}</p>` : ''}
-      ${d.meals.length ? `<p class="small muted">식단: ${noteMeals(d) || '다 지웠어'}</p>` : ''}
-      <div class="row2"><button class="ghost" data-act="aiUndo" data-id="${r.id}">되돌리기</button><button data-act="aiSeen" data-id="${r.id}">확인</button></div></section>`;
+      ${d.back?.length ? `<p class="small muted">식단 지울 때 돌려놓은 재고: ${d.back.map((x) => `${esc(x.name)} ${fmtQ({ ...x, qty: -x.qty })}`).join(', ')}</p>` : ''}
+      ${d.meals.length ? `<p class="small muted">식단: ${noteMeals(d) || '다 지웠어'}${d.meals.length === 1 && r.from !== 'pantry' && noteMeals(d) && d.pantry.some((x) => x.qty < 0) ? ' · ✕로 지우면 재고도 돌아와' : ''}</p>` : ''}
+      ${undoLeft(r).length ? `<button class="link small" data-act="aiUndo" data-id="${r.id}">이 기록 통째로 되돌리기</button>` : ''}</section>`;
   });
 }
+// 반영 내역을 펼치면 새 배지 끔 (r.read). r.seen은 숨김(취소·되돌림)
+addEventListener('toggle', (ev) => {
+  const k = ev.target.dataset?.fold;
+  if (!ev.target.open || (k !== 'diet' && k !== 'pantry')) return;
+  const xs = noteShown((r) => k === 'diet' || r.from === 'pantry').filter((r) => r.status === 'done' && !r.read);
+  if (!xs.length) return;
+  for (const r of xs) r.read = true;
+  commit();
+}, true);
 
 function talkCard() {
   const s = store.state;
@@ -270,7 +286,7 @@ export function pantryView() {
     <div class="fridge-sum">${bad ? `<span class="fs bad">${bad} 지남·내일까지</span>` : ''}${soon ? `<span class="fs soon">${soon} 3일 안에</span>` : ''}${low ? `<span class="fs low">${low} 얼마 안 남음</span>` : ''}${!bad && !soon && !low && pantry.length ? '<span class="fs ok">다 넉넉해</span>' : ''}<a class="small" href="#recipes">레시피북 ›</a></div>
     <div class="fridge ${anim ? 'opening' : ''}"><div class="fridge-in">${shelves}</div><i class="fridge-handle" aria-hidden="true"></i><i class="fridge-door" aria-hidden="true"></i></div>
     <p class="small muted fridge-legend"><i class="dot ok"></i>넉넉 <i class="dot soon"></i>3일 안 <i class="dot bad"></i>지남·내일까지 · 칸 눌러서 수량·기한 고쳐</p>
-    ${noteResults((r) => r.from === 'pantry').join('')}
+    ${(() => { const xs = noteShown((r) => r.from === 'pantry'); const w = xs.filter((r) => r.status === 'sent' || r.status === 'queued').length; return aiFold('pantry', 'AI 반영 내역', noteResults((r) => r.from === 'pantry'), { wait: w, fresh: xs.filter((r) => r.status === 'done' && !r.read).length }); })()}
     <section class="card"><div class="row"><h3>넣기</h3><div class="seg-s">${[['fridge', '냉장고에 넣기'], ['shop', '살 것 목록']].map(([k, l]) => `<button class="${mode === k ? 'on' : ''}" data-act="addMode" data-m="${k}">${l}</button>`).join('')}</div></div>
       ${mode === 'fridge' ? `<form data-submit="fridgeNote"><textarea name="text" placeholder="말로 쭉: 계란 30개, 닭가슴살 2kg 12/20까지, 우유 1L 샀어 / 양파 다 씀" required></textarea>
         <div class="row2"><button>말로 보내기</button><label class="filebtn tint-label">사진으로 넣기<input type="file" accept="image/*" capture="environment" data-change="fridgePhoto" hidden></label></div>
@@ -446,16 +462,20 @@ export const dietActions = {
   dietAdd(_, el) { addMeal(JSON.parse(el.dataset.food)); },
   dietQty({ id, d }) {
     const m = store.state.meals.find((x) => x.id === id);
-    m.qty = Math.max(0.5, Math.round((m.qty + Number(d)) * 10) / 10);
+    const was = m.qty ?? 1;
+    m.qty = Math.max(0.5, Math.round((was + Number(d)) * 10) / 10);
     m.editedAt = new Date().toISOString();
+    const st = scaleMealStock(store.state, id, was, m.qty, uid);
+    if (st) toast(`재고도 맞췄어: ${st} 씀`);
     commit();
   },
   dietEdit({ id }) { ui.edit = ui.edit === id ? null : id; render(); },
   dietSave({ id }, f) {
-    const m = editMeal(store.state, id, Object.fromEntries(f));
+    const m = editMeal(store.state, id, Object.fromEntries(f), new Date(), uid);
     if (!m) return;
     ui.edit = null;
-    toast(`${m.name} · ${m.slot}에 저장`);
+    toast(`${m.name} · ${m.slot}에 저장${m.stock ? ` · 재고도 맞춤(${m.stock} 씀)` : ''}`);
+    delete m.stock;
     commit();
   },
   water({ ml }) { (store.state.water ??= []).push({ id: uid(), date: day(), ml: Number(ml), at: new Date().toISOString() }); commit(); },
@@ -464,7 +484,14 @@ export const dietActions = {
     const i = w.findLastIndex((x) => x.date === day());
     if (i >= 0) { w.splice(i, 1); commit(); }
   },
-  dietRm({ id }) { const m = store.state.meals.find((x) => x.id === id); if (!confirm(`${m?.name ?? '이 음식'} 기록을 지울까?`)) return; store.state.meals = store.state.meals.filter((x) => x.id !== id); commit(); },
+  dietRm({ id }) {
+    const m = store.state.meals.find((x) => x.id === id);
+    if (!confirm(`${m?.name ?? '이 음식'} 기록을 지울까?`)) return;
+    const back = removeMeal(store.state, id, uid);
+    if (back) toast(`지웠어 · 냉장고 재고 돌려놨어: ${back}`);
+    else if (back === null && m?.ai) toast('지웠어 · 재고는 그대로야 (여러 음식이 같이 반영된 기록이라 AI 반영 내역에서 되돌려줘)');
+    commit();
+  },
   async dietPhoto(_, el) {
     const file = el.files[0];
     el.value = '';
@@ -526,8 +553,9 @@ export const dietActions = {
       go('#recipes'); commit();
     } catch (e) { toast(`요청 실패: ${e.message}`); }
   },
-  aiSeen({ id }) { store.state.aiReqs.find((x) => x.id === id).seen = true; commit(); },
-  aiUndo({ id }) { const r = store.state.aiReqs.find((x) => x.id === id); if (!confirm('정말 되돌릴까? 이 기록과 재고 변경이 취소돼.')) return; if (r.done) undoNote(store.state, r.done, uid); r.seen = true; toast('되돌렸어'); commit(); },
+  // 대기 중 취소: status를 바꿔서 나중에 결과가 와도 반영 안 함 (전엔 숨기기만 해서 결과가 오면 반영됐음)
+  aiCancel({ id }) { const r = store.state.aiReqs.find((x) => x.id === id); if (r.status !== 'error') r.status = 'cancel'; r.seen = true; commit(); },
+  aiUndo({ id }) { const r = store.state.aiReqs.find((x) => x.id === id); if (r.undone || !confirm('이 기록 통째로 되돌릴까? 식단과 재고 변경(장본 것 포함)이 다 취소돼.')) return; if (r.done) undoNote(store.state, r.done, uid); r.seen = r.undone = true; toast('되돌렸어'); commit(); },
   stock({ id, d }) { const x = store.state.pantry.find((y) => y.id === id); changeStock(store.state.pantry, x.name, Number(d), x.unit, uid); commit(); },
   stockAdd(_, f) { changeStock((store.state.pantry ??= []), String(f.get('name')).trim(), Number(f.get('qty')) || 1, f.get('unit'), uid, f.get('exp') || undefined); commit(); },
   stockExp({ id }, el) { const x = store.state.pantry.find((y) => y.id === id); if (el.value) x.exp = el.value; else delete x.exp; commit(); },

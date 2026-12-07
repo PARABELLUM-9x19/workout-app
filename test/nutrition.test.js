@@ -122,3 +122,47 @@ test('editMeal: 끼니 옮기기·이름·영양·양 고치기, 빈 칸은 그�
   assert.equal(m.name, '야채비빔밥');
   assert.equal(editMeal(st, 'nope', {}), null);
 });
+
+test('removeMeal: ✕로 지우면 그 음식이 깎은 재고만 돌려놓고, 되돌리기가 두 번 돌려놓지 않음', async () => {
+  const { removeMeal, undoNote } = await import('../js/nutrition.js');
+  const st = { pantry: [{ id: 'a', name: '계란', qty: 10, unit: '개' }], meals: [], aiReqs: [] };
+  let n = 0; const id = () => `id${n++}`;
+  const done = applyNote(st, { pantry: [{ name: '계란', qty: -2, unit: '개' }, { name: '우유', qty: 1, unit: 'L' }], meals: [{ name: '계란밥', kcal: 400, p: 20 }] }, id, { slot: '아침', date: '2026-12-07' });
+  st.aiReqs.push({ id: 'r', type: 'note', status: 'done', done });
+  assert.equal(st.pantry.find((x) => x.name === '계란').qty, 8);
+  assert.equal(removeMeal(st, done.meals[0], id), '계란 2개');
+  assert.equal(st.meals.length, 0);
+  assert.equal(st.pantry.find((x) => x.name === '계란').qty, 10);
+  assert.deepEqual(done.pantry.map((x) => x.name), ['우유']); // 장본 건 남음 → 되돌리기로
+  assert.equal(done.back[0].name, '계란');
+  undoNote(st, done, id);
+  assert.equal(st.pantry.find((x) => x.name === '계란').qty, 10); // 이중 복구 없음
+  assert.equal(st.pantry.find((x) => x.name === '우유'), undefined);
+});
+
+test('removeMeal: 여러 음식이 같이 반영된 건 재고 안 건드리고 null, 연결 없는 항목도 null', async () => {
+  const { removeMeal } = await import('../js/nutrition.js');
+  const st = { pantry: [{ id: 'a', name: '계란', qty: 10, unit: '개' }], meals: [{ id: 'old', name: '옛날 기록', kcal: 1 }], aiReqs: [] };
+  let n = 0; const id = () => `id${n++}`;
+  const done = applyNote(st, { pantry: [{ name: '계란', qty: -3, unit: '개' }], meals: [{ name: 'A', kcal: 1 }, { name: 'B', kcal: 1 }] }, id);
+  st.aiReqs.push({ id: 'r', type: 'note', status: 'done', done });
+  assert.equal(removeMeal(st, done.meals[0], id), null);
+  assert.equal(st.pantry[0].qty, 7);
+  assert.equal(removeMeal(st, 'old', id), null);
+  assert.equal(st.meals.length, 1);
+});
+
+test('scaleMealStock·editMeal: 양 바꾸면 깎은 재고도 비율대로, 되돌리기도 바뀐 양 기준', async () => {
+  const { editMeal, undoNote } = await import('../js/nutrition.js');
+  const st = { pantry: [{ id: 'a', name: '닭가슴살', qty: 1000, unit: 'g' }], meals: [], aiReqs: [] };
+  let n = 0; const id = () => `id${n++}`;
+  const done = applyNote(st, { pantry: [{ name: '닭가슴살', qty: -200, unit: 'g' }], meals: [{ name: '닭밥', kcal: 500, p: 40 }] }, id, { slot: '저녁', date: '2026-12-07' });
+  st.aiReqs.push({ id: 'r', type: 'note', status: 'done', done });
+  const m = editMeal(st, done.meals[0], { qty: 1.5 }, new Date(), id);
+  assert.equal(m.stock, '닭가슴살 300g');
+  assert.equal(st.pantry[0].qty, 700);
+  editMeal(st, done.meals[0], { slot: '점심' }, new Date(), id); // 끼니만 옮기면 재고 그대로
+  assert.equal(st.pantry[0].qty, 700);
+  undoNote(st, done, id);
+  assert.equal(st.pantry[0].qty, 1000);
+});
