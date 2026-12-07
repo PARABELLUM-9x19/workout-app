@@ -37,3 +37,13 @@ export function warmupPlan(patterns, equipment = []) {
   return [...new Map(out.map((m) => [m[0], m])).values()].map(([id, name, secs, how, tip]) => ({ id, name, secs, how, tip }));
 }
 export const warmupSecs = (plan) => plan.reduce((n, m) => n + m.secs, 0);
+
+// 종목별 웜업 세트: 무게 쓰는 큰 복합 종목만 본 무게의 55%쯤 × 8회 한 세트를 본세트 앞에 기본으로.
+// 고립(어깨 측면·후면, 팔, 종아리)·코어·맨몸·시간형은 없음. snap = 실제로 맞출 수 있는 무게로 맞추는 함수.
+const ISO = new Set(['side', 'rear', 'bi', 'tri', 'calf', 'core', 'cardio']);
+export const bigLift = (ex) => ex?.kind === 'w' && !!ex.pattern && !ISO.has(ex.pattern);
+export function warmSet(ex, working, snap = (w) => w) {
+  if (!bigLift(ex) || !(working > 0)) return null;
+  const w = snap(working * 0.55);
+  return w > 0 && w < working ? { w, r: 8 } : null;
+}

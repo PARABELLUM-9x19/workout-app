@@ -307,6 +307,8 @@ button[disabled], textarea[disabled] { opacity: .5; }
 .setprog .pips { display: flex; gap: 6px; }
 .setprog .pips i { width: 22px; height: 8px; border-radius: 4px; background: var(--line2); }
 .setprog .pips i.on { background: var(--acc); } .setprog .pips i.next { box-shadow: inset 0 0 0 1.5px var(--acc); background: transparent; }
+.setprog .pips i.w { width: 12px; } .setprog .pips i.w.on { background: var(--warn); } .setprog .pips i.w.next { box-shadow: inset 0 0 0 1.5px var(--warn); background: transparent; }
+.setprog b.w { background: rgba(255,181,71,.16); color: var(--warn); }
 .setprog b { padding: 3px 10px; border-radius: 999px; font-size: .85rem; background: var(--acc-soft); color: var(--acc); }
 .setprog b.last { background: rgba(255,181,71,.16); color: var(--warn); } .setprog b.ok { background: rgba(47,202,115,.15); color: var(--ok); }
 /* interval */

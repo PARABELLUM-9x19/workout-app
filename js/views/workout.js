@@ -13,7 +13,7 @@ import { ROTATE_DAYS } from '../rotate.js';
 import { reportUi } from './stats.js';
 import { routineLoad } from '../stats.js';
 import { bodyMap, rings, recColor } from './bodymap.js';
-import { warmupPlan, warmupSecs } from '../warmup.js';
+import { warmupPlan, warmupSecs, bigLift, warmSet } from '../warmup.js';
 import { moveFrame, moveSvg } from '../stickman.js';
 import { nutritionTargets, mealsOn, dayTotals } from '../nutrition.js';
 
@@ -57,6 +57,8 @@ export function orderForPlates(woId, entries) {
 // 입력 기본값: 이번 세션에 한 본세트가 있으면 그 값, 처음이면 계획 무게
 function draftFor(wo, entry) {
   const key = entry.exerciseId;
+  const aw = !draft[key] && autoWarm(wo, entry);
+  if (aw) draft[key] = { w: aw.w, r: aw.r, type: 'w', rpe: '' };
   if (!draft[key]) {
     const last = entry.sets.filter((x) => x.type !== 'w').at(-1);
     const plan = plannedSet(wo.id, entry);
@@ -65,6 +67,13 @@ function draftFor(wo, entry) {
   }
   return draft[key];
 }
+
+// 본세트 무게: 직접 바꾼 값, 없으면 계획 무게
+const workWeight = (wo, e) => workW[e.exerciseId] ?? plannedSet(wo.id, e).w;
+const snapFor = (ex) => { const opts = usesDb(ex) ? dbOpts() : null; return (w) => (opts ? nearest(opts, w).w : Math.round(w / store.state.settings.step) * store.state.settings.step); };
+// 큰 복합 종목은 아직 아무 세트도 안 했으면 웜업 1세트부터 (5분 미니는 생략)
+const autoWarm = (wo, e) => (e.sets.length || wo.routineId === 'mini' ? null : warmSet(exById(e.exerciseId), workWeight(wo, e), snapFor(exById(e.exerciseId))));
+const warmPending = (wo, e) => !e.sets.length && draft[e.exerciseId]?.type === 'w' && bigLift(exById(e.exerciseId));
 
 // 루틴 항목 → 오늘 할 종목 (디로드 주간이면 세트 반)
 function entriesFor(id, routine, items = routine.items) {
@@ -186,7 +195,8 @@ function setupGuide(wo) {
   for (const e of wo.entries) {
     const ex = exById(e.exerciseId);
     if (!usesDb(ex)) continue;
-    const opt = nearest(opts, draftFor(wo, e).w);
+    const d = draftFor(wo, e);
+    const opt = nearest(opts, d.type === 'w' ? workWeight(wo, e) : d.w);
     const n = dbCount(ex);
     rows.push(`<div class="dbrow"><div class="row small"><span>${esc(ex.name)} <b>${n === 2 ? `각 ${opt.w}kg ×2` : `${opt.w}kg ×1`}</b></span><span class="${prev && prev.w !== opt.w ? 'accent' : 'muted'}">${prev ? changeText(prev, opt) : sideText(opt)}</span></div>${dumbbellSvg(opt, 48, n)}</div>`);
     prev = opt;
@@ -198,8 +208,7 @@ function setupGuide(wo) {
 // 워밍업 추천: 작업 무게의 50%×8, 75%×4 (덤벨이면 실제 맞출 수 있는 무게)
 function warmups(ex, planned) {
   if (ex.kind !== 'w' || !(planned > 0)) return [];
-  const opts = usesDb(ex) ? dbOpts() : null;
-  const snap = (w) => (opts ? nearest(opts, w).w : Math.round(w / store.state.settings.step) * store.state.settings.step);
+  const snap = snapFor(ex);
   const out = [];
   for (const [pct, r] of [[0.5, 8], [0.75, 4]]) {
     const w = snap(planned * pct);
@@ -219,10 +228,10 @@ function swapList(wo, e, i) {
 }
 
 // 종목 카드 세트 진행: 한 세트마다 칸 하나(한 건 채움, 다음 세트 테두리) + 남은 세트 문구
-function setProgress(target, done) {
+function setProgress(target, done, warm = '') {
   const left = Math.max(0, target - done);
-  const pips = Array.from({ length: Math.max(target, done) }, (_, j) => `<i class="${j < done ? 'on' : j === done ? 'next' : ''}"></i>`).join('');
-  const [cls, txt] = !left ? ['ok', '완료 ✓'] : left === 1 ? ['last', '마지막 세트'] : ['', `${left}세트 남음`];
+  const pips = (warm ? `<i class="w ${warm === 'next' ? 'next' : 'on'}"></i>` : '') + Array.from({ length: Math.max(target, done) }, (_, j) => `<i class="${j < done ? 'on' : j === done && warm !== 'next' ? 'next' : ''}"></i>`).join('');
+  const [cls, txt] = warm === 'next' ? ['w', '웜업 먼저'] : !left ? ['ok', '완료 ✓'] : left === 1 ? ['last', '마지막 세트'] : ['', `${left}세트 남음`];
   return `<div class="setprog"><span class="pips" aria-hidden="true">${pips}</span><b class="${cls}">${txt}</b><span class="muted small">${done}/${target}</span></div>`;
 }
 
@@ -248,14 +257,17 @@ function entryCard(wo, e, i) {
   const isDone = e.target && done >= e.target.sets;
   const guide = GUIDES[ex.name];
   const prevTop = prev ? Math.max(0, ...prev.filter((x) => x.type !== 'w').map((x) => x.w)) : 0;
-  const wu = done === 0 ? warmups(ex, workW[e.exerciseId] ?? (prog?.w || prevTop || Number(d.w))) : []; // 바꾼 작업 무게 기준
+  const big = bigLift(ex);
+  const wPend = warmPending(wo, e);
+  const wu = done === 0 && !big ? warmups(ex, workW[e.exerciseId] ?? (prog?.w || prevTop || Number(d.w))) : []; // 바꾼 작업 무게 기준
   const wuDone = e.sets.filter((x) => x.type === 'w').length;
   const group = e.group ? wo.entries.filter((x) => x.group === e.group) : [];
   let setup = '';
   if (usesDb(ex)) {
     const opt = nearest(dbOpts(), Number(d.w));
     const n = dbCount(ex);
-    setup = `<div class="setup">${dumbbellSvg(opt, 64, n)}<p><b>${n === 2 ? `양손 각각 ${opt.w}kg` : `한 개 ${opt.w}kg`}</b> · 한쪽에 ${sideText(opt)}${n === 2 ? ', 두 개 똑같이' : ''}${opt.w !== Number(d.w) ? ` <span class="warn">(${opt.w}kg로 맞춰짐)</span>` : ''}</p></div>`;
+    const workOpt = d.type === 'w' ? nearest(dbOpts(), workWeight(wo, e)) : null;
+    setup = `<div class="setup">${dumbbellSvg(opt, 64, n)}<p><b>${d.type === 'w' ? '웜업 ' : ''}${n === 2 ? `양손 각각 ${opt.w}kg` : `한 개 ${opt.w}kg`}</b> · 한쪽에 ${sideText(opt)}${n === 2 ? ', 두 개 똑같이' : ''}${opt.w !== Number(d.w) ? ` <span class="warn">(${opt.w}kg로 맞춰짐)</span>` : ''}${workOpt && workOpt.w !== opt.w ? `<br><span class="muted small">웜업 끝나면 본세트 ${workOpt.w}kg: ${changeText(opt, workOpt)}</span>` : ''}</p></div>`;
   } else if (BARBELL.has(ex.name)) {
     const pl = plates(Number(d.w), s.settings.bar);
     if (pl) setup = `<p class="setup">원판 한쪽: ${pl.length ? pl.join(' + ') : '빈 봉'}</p>`;
@@ -272,8 +284,8 @@ function entryCard(wo, e, i) {
       <button class="icon ${swapI === i ? 'on' : ''}" data-act="swapOpen" data-i="${i}" aria-label="종목 바꾸기"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg></button>
       <button class="icon" data-act="rmEntry" data-i="${i}" aria-label="종목 빼기">✕</button></span></div>
     ${swapI === i ? swapList(wo, e, i) : ''}
-    <p class="muted small">${e.target ? `목표 ${fmtTarget(ex, e.target)}` : ''}${prev ? `${e.target ? ' · ' : ''}지난번 ${prev.map((x) => `${x.type === 'w' ? 'W' : ''}${fmtSet(ex, x, true)}`).join(', ')}` : ''}</p>
-    ${e.target ? setProgress(e.target.sets, done) : ''}
+    <p class="muted small">${e.target ? `목표 ${big && (wPend || e.sets.some((x) => x.type === 'w')) ? '웜업 1 + ' : ''}${fmtTarget(ex, e.target)}` : ''}${prev ? `${e.target ? ' · ' : ''}지난번 ${prev.map((x) => `${x.type === 'w' ? 'W' : ''}${fmtSet(ex, x, true)}`).join(', ')}` : ''}</p>
+    ${e.target ? setProgress(e.target.sets, done, wPend ? 'next' : big && e.sets.some((x) => x.type === 'w') ? 'on' : '') : ''}
     ${ex.note ? `<p class="note">${esc(ex.note)}</p>` : ''}
     ${notes.length ? `<button class="notechip" data-act="noteOpen" ${k}><span class="row"><b>📝 메모 ${notes.length}개</b><span class="muted small">최근 ${fmtDate(notes[0].date)} ›</span></span>${prevNote ? `<span class="np">${esc(prevNote.note)}</span>` : ''}</button>` : ''}
     ${!e.sets.length && stuck.has(e.exerciseId) ? `<div class="tip">최근 3번 기록이 제자리야. 오늘은 자세·가동범위에 집중하거나 <button class="link" data-act="swapOpen" data-i="${i}">비슷한 종목으로 바꿔봐</button></div>` : ''}
@@ -281,6 +293,7 @@ function entryCard(wo, e, i) {
     ${e.sets.length ? `<ol class="sets">${e.sets.map((x, j) => `<li><span>${x.type !== 'n' ? `<b class="tag t-${x.type}">${SET_TYPES[x.type]}</b> ` : ''}${fmtSet(ex, x)}${x.rpe ? ` <span class="muted">@${x.rpe}</span>` : ''}${x.pr ? ' <b class="tag t-pr">PR</b>' : ''}</span>
       <button class="icon" data-act="rmSet" data-i="${i}" data-j="${j}" aria-label="세트 삭제">✕</button></li>`).join('')}</ol>` : ''}
     ${prog ? `<div class="tip">${esc(prog.reason)}${prog.w ? ` → <button class="link" data-act="useProg" ${k} data-k="w" data-v="${prog.w}">${prog.w}kg로</button>` : ''}${prog.r && ex.kind !== 'w' ? ` → <button class="link" data-act="useProg" ${k} data-k="r" data-v="${prog.r}">${prog.r}${ex.kind === 't' ? '초' : '회'}로</button>` : ''}${prog.r && ex.kind === 'w' ? ` → <button class="link" data-act="useProg" ${k} data-k="r" data-v="${prog.r}">${prog.r}회로</button>` : ''}${prog.harder ? `<br>또는 다음 단계 <button class="link" data-act="swapHarder" data-i="${i}">${esc(prog.harder)}</button>` : ''}</div>` : ''}
+    ${wPend ? `<div class="tip">웜업 1세트 먼저: 본 무게 ${workWeight(wo, e)}kg의 절반쯤으로 8회 가볍게 <span class="muted small">(목표 세트·통계엔 안 들어가)</span> <button class="link" data-act="skipWarm" ${k}>건너뛰기</button></div>` : ''}
     ${wu.length && wuDone < wu.length ? `<div class="tip">워밍업 <span class="muted small">(본 세트 전에 가볍게 몸 푸는 세트, 목표 세트 수엔 안 들어가)</span><br>${wu.map((x) => `${x.w}×${x.r}`).join(' → ')} <button class="link" data-act="fillWarmup" ${k} data-w="${wu[wuDone].w}" data-r="${wu[wuDone].r}">${wuDone + 1}세트 채우기</button></div>` : ''}
     <div class="input ${ex.kind}">
       ${ex.kind === 'w' ? stepper('w', '무게', unit(), 'w') : ''}
@@ -536,7 +549,8 @@ function logSet(i, override = {}) {
     toast(`→ 바로 ${exName(wo.entries[nextI].exerciseId)}`);
     if (focus.on) focus.i = nextI;
   } else {
-    if (secs > 0) startTimer(secs, 'rest', allDone ? '다음 종목까지' : '휴식', null);
+    if (set.type === 'w' && secs > 0) startTimer(Math.min(secs, 60), 'rest', '웜업 끝 · 본세트까지', null);
+    else if (secs > 0) startTimer(secs, 'rest', allDone ? '다음 종목까지' : '휴식', null);
     if (focus.on && allDone) {
       const nxt = wo.entries.findIndex((x, j) => j > i && !(x.target && workN(x) >= x.target.sets));
       if (nxt >= 0) focus.i = nxt;
@@ -609,7 +623,14 @@ export const workoutActions = {
     draft[ex].type = keys[(keys.indexOf(draft[ex].type) + 1) % keys.length];
     render();
   },
-  useProg({ ex, k, v }) { draft[ex][k] = Number(v); noteWork(ex, k); render(); },
+  useProg({ ex, k, v }) {
+    if (k === 'w' && draft[ex].type === 'w') { workW[ex] = Number(v); delete draft[ex]; return render(); } // 웜업 중이면 본 무게만 바꾸고 웜업 무게 다시 계산
+    draft[ex][k] = Number(v); noteWork(ex, k); render();
+  },
+  skipWarm({ ex }) {
+    const wo = active(), e = wo.entries.find((x) => x.exerciseId === ex);
+    Object.assign(draft[ex], { w: workWeight(wo, e), r: plannedSet(wo.id, e).r, type: 'n' }); render();
+  },
   swapHarder({ i }) {
     const e = active().entries[i];
     const h = store.state.exercises.find((x) => x.name === exById(e.exerciseId)?.harder);
