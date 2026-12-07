@@ -400,7 +400,7 @@ summary.lrow::after { color: var(--muted); font-size: 1.1rem; margin-left: 0; }
 .preview span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .preview small { color: var(--muted); font-weight: 600; font-size: .82rem; white-space: nowrap; }
 .preview li.more { color: var(--muted); font-size: .85rem; padding-left: 40px; }
-.preview small b.up { color: #22c55e; } .preview small b.down { color: #ef4444; }
+.preview small b.ai { color: var(--acc); font-size: .72rem; } .preview small b.up { color: #22c55e; } .preview small b.down { color: #ef4444; }
 .ring-card { display: flex; align-items: center; gap: 20px; }
 .ring-card .rings { flex: none; }
 .ring-legend { flex: 1; display: grid; gap: 10px; }

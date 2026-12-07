@@ -156,6 +156,7 @@ async function syncAi() {
     // 새 항목 id는 요청 id에서 만듦: 두 기기(창)가 같은 결과를 각자 반영해도 합칠 때 하나로 겹침
     let n = 0; const rid = () => `${r.id}-${n++}`;
     if (r.type === 'note') r.done = applyNote(store.state, r.result, rid, r.slot ? { slot: r.slot, date: r.date } : {}); // 말로 적은 건 바로 반영 (화면에서 되돌리기 가능)
+    if (r.type === 'plan') store.state.settings.aiPlan = { ...r.result, date: r.for }; // 다음날 운동 손질: 그날만 씀
     if (r.type === 'import') r.added = addImported(store.state, r.result, rid); // 가져온 레시피는 바로 레시피북에
     if (r.type === 'cardio_capture') {
       const wo = cardioWorkout(r, r.result, latestWeight(store.state), rid());
