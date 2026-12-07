@@ -94,10 +94,12 @@ function talkCard() {
   const s = store.state;
   const pantry = s.pantry ?? [], shop = (s.shop ?? []).filter((x) => !x.done);
   return `<form class="card" data-submit="aiNote"><div class="row"><h3>말로 적기</h3><span class="small"><a href="#pantry">냉장고 ${pantry.length} · 장보기 ${shop.length} ›</a></span></div>
-    <textarea name="text" placeholder="예: 닭가슴살 2kg 샀어 / 점심에 제육덮밥 먹음 / 계란 이제 5개 남음" required></textarea>
-    <div class="row2"><button>보내기</button><button type="button" class="ghost" data-act="aiRecipe">${pickedMeal()} 레시피 추천</button></div>
+    <p class="small muted label">먹은 건 어느 끼니에 넣을까? (문장에 끼니를 적으면 그게 우선)</p>
     <div class="chips">${SLOTS.map((m) => `<button type="button" class="chip ${pickedMeal() === m ? 'on' : ''}" data-act="recipeMeal" data-v="${m}">${m}</button>`).join('')}</div>
-    <p class="small muted">장보기·먹은 것·남은 양을 아무렇게나 적으면 재고랑 식단에 알아서 반영해.</p></form>`;
+    <textarea name="text" placeholder="예: 닭가슴살 2kg 샀어 / 제육덮밥 먹음 / 계란 이제 5개 남음" required></textarea>
+    <button class="primary big">보내기</button>
+    <p class="small muted">장보기·먹은 것·남은 양을 아무렇게나 적으면 재고랑 식단에 알아서 반영해.</p>
+    <button type="button" class="ghost big" data-act="aiRecipe">냉장고 재료로 ${pickedMeal()} 레시피 추천받기</button></form>`;
 }
 
 // ---------- 물 ----------
@@ -449,7 +451,7 @@ export const dietActions = {
   async aiNote(_, f) {
     const text = String(f.get('text')).trim();
     if (!text) return;
-    const req = { id: uid(), type: 'note', text, date: day(), createdAt: new Date().toISOString(), pantry: store.state.pantry ?? [] };
+    const req = { id: uid(), type: 'note', text, meal: pickedMeal(), date: day(), createdAt: new Date().toISOString(), pantry: store.state.pantry ?? [] };
     try {
       await sendAiRequest(req);
       (store.state.aiReqs ??= []).push({ ...req, pantry: undefined, status: 'sent' });
