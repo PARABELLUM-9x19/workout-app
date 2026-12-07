@@ -1,0 +1,12 @@
+{
+  "appId": "io.github.parabellum9x19.fitlog",
+  "appName": "핏로그",
+  "webDir": "www",
+  "server": {
+    "url": "https://parabellum-9x19.github.io/workout-app/",
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "LocalNotifications": { "smallIcon": "ic_stat_fitlog", "iconColor": "#2de6a5" }
+  }
+}

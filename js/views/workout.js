@@ -16,6 +16,7 @@ import { bodyMap, rings, recColor } from './bodymap.js';
 import { warmupPlan, warmupSecs, bigLift, warmSet } from '../warmup.js';
 import { moveFrame, moveSvg } from '../stickman.js';
 import { beep } from '../beep.js';
+import { isNative, scheduleRest, cancelRest } from '../native.js';
 import { nutritionTargets, mealsOn, dayTotals } from '../nutrition.js';
 
 const draft = {}; // 종목별 입력 중인 값
@@ -499,6 +500,12 @@ function tick() {
   }
 }
 setInterval(tick, 500);
+// 앱(APK)에서 화면을 벗어나거나 꺼지면 휴식 끝을 폰 알림으로 예약, 돌아오면 취소
+document.addEventListener('visibilitychange', () => {
+  if (!isNative()) return;
+  if (document.visibilityState === 'hidden' && timer.end > Date.now()) scheduleRest((timer.end - Date.now()) / 1000, timer.mode === 'work' ? `${timer.label} 끝` : '휴식 끝, 다음 세트 ㄱㄱ');
+  else cancelRest();
+});
 
 async function syncWakeLock() {
   const want = !!active() && (!active().pending || warm.i >= 0) && store.state.settings.wakeLock && document.visibilityState === 'visible';

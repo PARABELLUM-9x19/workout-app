@@ -1,0 +1,37 @@
+name: Build APK
+# 핏로그 안드로이드 앱(APK) 빌드. native/ 가 바뀌면 자동으로, 아니면 Actions 탭에서 수동 실행.
+# 웹앱 화면은 GitHub Pages에서 바로 불러와서 웹 수정은 APK를 다시 깔 필요 없음. 알림·권한 같은 네이티브 쪽이 바뀔 때만 새 APK.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['native/**', '.github/workflows/apk.yml', 'icon-512.png']
+permissions:
+  contents: write
+concurrency: apk
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: android-actions/setup-android@v3
+      - name: Capacitor 설치와 android 프로젝트 생성
+        working-directory: native
+        run: |
+          npm install
+          npx cap add android
+          node patch.mjs
+          npx cap sync android
+      - name: APK 빌드
+        working-directory: native/android
+        run: ./gradlew assembleRelease --no-daemon
+      - name: Releases에 올리기
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp native/android/app/build/outputs/apk/release/app-release.apk fitlog.apk
+          gh release create "apk-${{ github.run_number }}" fitlog.apk --title "핏로그 APK #${{ github.run_number }}" --notes "폰에서 fitlog.apk를 받아 설치. 같은 서명이라 기존 앱 위에 덮어 설치돼." --latest
