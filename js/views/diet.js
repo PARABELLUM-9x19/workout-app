@@ -253,7 +253,9 @@ export function pantryView() {
   // 기한 급한 것 먼저, 기한 없는 건 이름순으로 뒤에
   const pantry = (s.pantry ?? []).map((x) => ({ x, d: expDays(x.exp, t) })).sort((a, b) => (a.d ?? 1e9) - (b.d ?? 1e9) || a.x.name.localeCompare(b.x.name));
   const shop = s.shop ?? [];
-  const unitSel = `<select name="unit">${UNITS.map((u) => `<option>${u}</option>`).join('')}</select>`;
+  const unitSel = (cur) => `<select name="unit">${[...new Set([...(cur ? [cur] : []), ...UNITS])].map((u) => `<option ${u === cur ? 'selected' : ''}>${u}</option>`).join('')}</select>`;
+  const left = shop.filter((x) => !x.done), mode = ui.addTo ?? 'fridge';
+  const expRow = `<label class="small muted">기한 <input type="date" name="exp" aria-label="소비기한(선택)"></label>${[3, 7, 14].map((n) => `<button type="button" class="chip" data-act="expQuick" data-n="${n}">+${n === 7 ? '1주' : n === 14 ? '2주' : `${n}일`}</button>`).join('')}`;
   const bad = pantry.filter(({ d }) => expLevel(d) === 'bad').length, soon = pantry.filter(({ d }) => expLevel(d) === 'soon').length, low = pantry.filter(({ x }) => isLow(x)).length;
   const sel = pantry.find(({ x }) => x.id === ui.sel);
   let n = 0;
@@ -269,16 +271,19 @@ export function pantryView() {
     <div class="fridge ${anim ? 'opening' : ''}"><div class="fridge-in">${shelves}</div><i class="fridge-handle" aria-hidden="true"></i><i class="fridge-door" aria-hidden="true"></i></div>
     <p class="small muted fridge-legend"><i class="dot ok"></i>넉넉 <i class="dot soon"></i>3일 안 <i class="dot bad"></i>지남·내일까지 · 칸 눌러서 수량·기한 고쳐</p>
     ${noteResults((r) => r.from === 'pantry').join('')}
-    <section class="card"><h3>넣기</h3>
-      <form data-submit="fridgeNote"><textarea name="text" placeholder="말로 쭉: 계란 30개, 닭가슴살 2kg 12/20까지, 우유 1L 샀어 / 양파 다 씀" required></textarea>
+    <section class="card"><div class="row"><h3>넣기</h3><div class="seg-s">${[['fridge', '냉장고에 넣기'], ['shop', '살 것 목록']].map(([k, l]) => `<button class="${mode === k ? 'on' : ''}" data-act="addMode" data-m="${k}">${l}</button>`).join('')}</div></div>
+      ${mode === 'fridge' ? `<form data-submit="fridgeNote"><textarea name="text" placeholder="말로 쭉: 계란 30개, 닭가슴살 2kg 12/20까지, 우유 1L 샀어 / 양파 다 씀" required></textarea>
         <div class="row2"><button>말로 보내기</button><label class="filebtn tint-label">사진으로 넣기<input type="file" accept="image/*" capture="environment" data-change="fridgePhoto" hidden></label></div>
         <p class="small muted">${waiting ? `${waiting}개 알아듣는 중 (08:30·13:30·22:00에 처리) · ` : ''}장본 거·영수증·냉장고 안을 찍어도 돼. AI가 읽어서 재고에 넣어줘.</p></form>
-      <form data-submit="stockAdd" class="grid3"><input name="name" placeholder="재료" required><input name="qty" inputmode="decimal" placeholder="양" required>${unitSel}<button class="primary">넣기</button>
-        <div class="full exp-row"><label class="small muted">기한 <input type="date" name="exp" aria-label="소비기한(선택)"></label>${[3, 7, 14].map((n) => `<button type="button" class="chip" data-act="expQuick" data-n="${n}">+${n === 7 ? '1주' : n === 14 ? '2주' : `${n}일`}</button>`).join('')}</div></form></section>
-    <section class="card"><h3>장보기 ${shop.filter((x) => !x.done).length}</h3>
-      ${shop.map((x) => `<div class="food-row ${x.done ? 'done' : ''}"><div><span>${esc(x.name)}</span><span class="small muted">${x.qty ? fmtQ(x) : ''}</span></div>
-        <span class="qty">${x.done ? '' : `<button class="chip" data-act="shopBought" data-id="${x.id}">샀어</button>`}<button class="icon" data-act="shopRm" data-id="${x.id}" aria-label="삭제">✕</button></span></div>`).join('') || '<p class="muted small">레시피에 없는 재료가 있으면 여기로 넘어와.</p>'}
-      <form data-submit="shopAdd" class="grid3"><input name="name" placeholder="살 것" required><input name="qty" inputmode="decimal" placeholder="양">${unitSel}<button>추가</button></form></section>`;
+      <form data-submit="stockAdd" class="grid3"><input name="name" placeholder="재료" required><input name="qty" inputmode="decimal" placeholder="양" required>${unitSel()}<button class="primary">넣기</button>
+        <div class="full exp-row">${expRow}</div></form>`
+      : `<form data-submit="shopAdd" class="grid3"><input name="name" placeholder="살 것" required><input name="qty" inputmode="decimal" placeholder="양">${unitSel()}<button class="primary">추가</button></form>
+      <p class="small muted">아직 안 산 거. 레시피에 없는 재료도 여기로 넘어와.</p>`}
+      ${shop.length ? `<details class="shop-fold" data-fold="shop" ${foldOpen.has('shop') ? 'open' : ''}><summary><b>장보기 ${left.length}</b> <span class="small muted">${esc(left.slice(0, 3).map((x) => x.name).join(', '))}${left.length > 3 ? ' …' : ''}</span></summary>
+        ${shop.map((x) => `<div class="food-row ${x.done ? 'done' : ''}"><div><span>${esc(x.name)}</span><span class="small muted">${x.qty ? fmtQ(x) : ''}</span></div>
+          <span class="qty">${x.done ? '' : `<button class="chip ${ui.buy === x.id ? 'on' : ''}" data-act="shopBuy" data-id="${x.id}">샀어 → 냉장고</button>`}<button class="icon" data-act="shopRm" data-id="${x.id}" aria-label="삭제">✕</button></span></div>
+          ${ui.buy === x.id && !x.done ? `<form data-submit="shopBought" data-id="${x.id}" class="grid3 buy-form"><input name="name" value="${esc(x.name)}" required><input name="qty" inputmode="decimal" placeholder="양" value="${x.qty || ''}">${unitSel(x.unit)}<button class="primary">냉장고로</button>
+            <div class="full exp-row">${expRow}</div></form>` : ''}`).join('')}</details>` : ''}</section>`;
 }
 
 const recipeOf = (src, i) => (src === 'book' ? store.state.recipes[i] : store.state.aiReqs.find((r) => r.id === src)?.result?.recipes?.[i]);
@@ -546,11 +551,15 @@ export const dietActions = {
   expQuick({ n }, el) { el.form.exp.value = plusDays(Number(n)); },
   shopAdd(_, f) { (store.state.shop ??= []).push({ id: uid(), name: String(f.get('name')).trim(), qty: Number(f.get('qty')) || 0, unit: f.get('unit') }); commit(); },
   shopRm({ id }) { store.state.shop = store.state.shop.filter((x) => x.id !== id); commit(); },
-  shopBought({ id }) {
+  addMode({ m }) { ui.addTo = m; if (m === 'shop') foldOpen.add('shop'); render(); },
+  shopBuy({ id }) { ui.buy = ui.buy === id ? null : id; foldOpen.add('shop'); render(); },
+  // 산 거 냉장고로: 이름·양·단위·기한 고쳐서 넣고 장보기에선 체크
+  shopBought({ id }, f) {
     const x = store.state.shop.find((y) => y.id === id);
-    x.done = true;
-    if (x.qty) changeStock((store.state.pantry ??= []), x.name, x.qty, x.unit, uid);
-    toast(x.qty ? `냉장고에 ${x.name} 넣음` : '체크함 (양을 적어두면 냉장고에도 들어가)');
+    const name = String(f.get('name')).trim() || x.name, qty = Number(f.get('qty')) || 0;
+    x.done = true; ui.buy = null;
+    if (qty) changeStock((store.state.pantry ??= []), name, qty, f.get('unit'), uid, f.get('exp') || undefined);
+    toast(qty ? `냉장고에 ${name} 넣음` : '체크함 (양을 적으면 냉장고에도 들어가)');
     commit();
   },
   shopFrom({ src, i, n }) {
