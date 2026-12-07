@@ -1,6 +1,6 @@
 // 앱 가정값. 홈트(맨몸 + 덤벨) 중심. 바꾸려면 이 파일만 고치면 됨.
 export const DEFAULT_SETTINGS = {
-  unit: 'kg', step: 2, rest: 120, bar: 20, wakeLock: true,
+  unit: 'kg', step: 2, rest: 120, bar: 20, wakeLock: true, beepVol: 'high',
   equipment: ['매트', '덤벨', '벤치', '복근롤러'], // 내 장비
   // 조절 덤벨 (덤벨 1개 기준): 손잡이 무게, 원판 종류별 장수. 기본은 퀵블럭 38kg 세트 + 0.5kg 옵션.
   // 덤벨 1개 기준. 무게 = 손잡이 + 잠금 장치 + 원판. 잠금 2.5kg는 제품 최대 무게(38kg)에서 손잡이·원판을 뺀 값으로 추정 (설정에서 수정)

@@ -15,6 +15,7 @@ import { routineLoad, adjustSets } from '../stats.js';
 import { bodyMap, rings, recColor } from './bodymap.js';
 import { warmupPlan, warmupSecs, bigLift, warmSet } from '../warmup.js';
 import { moveFrame, moveSvg } from '../stickman.js';
+import { beep } from '../beep.js';
 import { nutritionTargets, mealsOn, dayTotals } from '../nutrition.js';
 
 const draft = {}; // 종목별 입력 중인 값
@@ -461,24 +462,6 @@ export function todayView() {
 }
 
 // ---------- 타이머 (매초 화면 일부만 갱신) ----------
-// 소리: 폰 브라우저는 처음 터치 때 오디오를 풀어놔야 타이머 끝에서 소리가 남 (안 풀면 무음). 미디어 볼륨을 따름
-let audioCtx = null;
-const unlockAudio = () => { try { audioCtx ??= new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume(); } catch { /* 오디오 없음 */ } };
-document.addEventListener('pointerdown', unlockAudio, { capture: true });
-function beep() {
-  try {
-    unlockAudio();
-    const ctx = audioCtx;
-    [0, 0.4, 0.8, 1.2].forEach((t) => {
-      const o = ctx.createOscillator(); const g = ctx.createGain();
-      o.type = 'square'; o.frequency.value = t === 1.2 ? 1320 : 990;
-      g.gain.setValueAtTime(0.9, ctx.currentTime + t); g.gain.linearRampToValueAtTime(0, ctx.currentTime + t + 0.3);
-      o.connect(g).connect(ctx.destination);
-      o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.3);
-    });
-  } catch { /* 소리 못 내도 진동으로 충분 */ }
-}
-
 // 화면이 꺼졌거나 다른 앱에 있을 때 타이머가 끝나면 알림으로 알려줌 (처음 한 번 권한 요청)
 function notify(text) {
   if (document.visibilityState !== 'hidden' || window.Notification?.permission !== 'granted') return;

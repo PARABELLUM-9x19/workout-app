@@ -4,6 +4,7 @@ import { syncOn, status as syncStatus, sync, connect, disconnect, scheduleSync }
 import { allPhotos, putPhoto, delPhoto, resize } from '../photos.js';
 import { weightTrend, trendText } from '../stats.js';
 import { enableRemind, disableRemind } from '../remind.js';
+import { beep, BEEP_LEVELS } from '../beep.js';
 
 const ph = { list: null, urls: {}, sel: [] };
 window.addEventListener('photos-changed', () => { if (ph.list) loadPhotos(); });
@@ -75,6 +76,8 @@ export function meView() {
       <label>덤벨 외 무게 +/- 단위 <input type="number" inputmode="decimal" step="0.25" data-change="setting" data-k="step" value="${st.step}"></label>
       <label>기본 휴식 시간(초, 0이면 끔) <input type="number" inputmode="numeric" data-change="setting" data-k="rest" value="${st.rest}"></label>
       ${st.equipment.includes('헬스장') ? `<label>바벨 봉 무게 <input type="number" inputmode="decimal" data-change="setting" data-k="bar" value="${st.bar}"></label>` : ''}
+      <label>타이머 알림음 <select data-change="setting" data-k="beepVol">${Object.entries(BEEP_LEVELS).map(([k, [l]]) => `<option value="${k}" ${(st.beepVol ?? 'high') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <button class="ghost" data-act="beepTest">소리 들어보기</button>
       <label class="check"><input type="checkbox" data-change="setting" data-k="wakeLock" ${st.wakeLock ? 'checked' : ''}> 운동 중 화면 꺼짐 방지</label>
       <label>매일 운동 알림 (그 시간까지 안 했으면) <select data-change="remindHour">${[null, 18, 19, 20, 21, 22].map((h) => `<option value="${h ?? ''}" ${h === (st.remindHour ?? null) ? 'selected' : ''}>${h == null ? '끔' : `${h}시 이후`}</option>`).join('')}</select></label>
       ${st.remindHour != null ? `<p class="muted small">${remindNote[st.remindNote] ?? remindNote.ok}</p>` : ''}
@@ -186,6 +189,7 @@ export const meActions = {
     if (st.remindNote === 'denied') toast('알림 권한이 꺼져 있어. 폰 설정에서 켜줘');
     commit();
   },
+  beepTest() { beep(); },
   setting({ k }, el) {
     const st = store.state.settings;
     st[k] = el.type === 'checkbox' ? el.checked : el.tagName === 'SELECT' ? el.value : Math.max(0, Number(el.value) || 0);
