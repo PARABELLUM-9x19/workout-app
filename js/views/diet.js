@@ -7,10 +7,10 @@ import { sendAiRequest, syncOn, sync, runAiNow, aiRun } from '../sync.js';
 import { resize } from '../photos.js';
 import { SHELVES, shelfOf, fillOf, isLow, expLevel } from '../fridge.js';
 import { extractUrls, newUrls, importRequests } from '../share.js';
-import { item, totals, recipeItems, mineItems, labelIngr, searchIngr, searchRecipes, matcher, stepOf as ingStep, findIngr, deductPantry, scaleUses, scaleQty, unitOpts, unitGuess, convertUnit, UNIT_LABEL } from '../ingredients.js';
+import { item, totals, recipeItems, mineItems, labelIngr, searchIngr, searchRecipes, matcher, cookable, bookIngrs, isStaple, sameIngr, INGREDIENTS, stepOf as ingStep, findIngr, deductPantry, scaleUses, scaleQty, unitOpts, unitGuess, convertUnit, UNIT_LABEL } from '../ingredients.js';
 
 const SLOTS = ['아침', '점심', '저녁', '간식'];
-const ui = { serv: {}, day: null, q: '', rq: '', rn: 20, fav: false, all: false, meal: null, talk: false, b: null, edit: null };
+const ui = { ck: null, serv: {}, day: null, q: '', rq: '', rn: 20, fav: false, all: false, meal: null, talk: false, b: null, edit: null };
 const pickedMeal = () => ui.meal ?? mealAt();
 const day = () => ui.day ?? today();
 const shift = (d, n) => { const x = new Date(`${d}T12:00:00`); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
@@ -330,7 +330,7 @@ function results() {
   const a = mine.filter((f) => hit(f.name)).map((f) => row(f, true));
   const r = searchRecipes(book, q, s.pantry ?? []).slice(0, 8).map(recipeRow);
   const b = FOODS.map(foodFromRow).filter((f) => hit(f.name) && !mine.some((m) => m.name === f.name)).map((f) => row(f));
-  return [...a, ...r, ...b].join('') || '<p class="muted small">없어. 아래 ‘재료로 만들기’에서 재료를 골라 담거나, 포장 제품은 라벨 값으로 넣어줘.</p>';
+  return [...a, ...r, ...b].join('') || '<p class="muted small">없어. ‘재료로 만들기’에서 레시피를 찾거나 재료를 직접 조합하거나, 포장 제품은 라벨 값으로 넣어줘.</p>';
 }
 
 export function dietAddView(slot) {
@@ -348,6 +348,67 @@ export function dietAddView(slot) {
       <button class="tint big">${slot}에 한 끼로 보내기</button>
       <p class="small muted">외식처럼 재료를 모를 때 AI가 영양 계산. 예약된 분석(08:30·13:30·22:00) 때 반영돼.</p></form>` : ''}
     <div id="dietList">${results()}</div>`;
+}
+
+// ---------- 재료로 만들기: 고른 재료(기본 = 냉장고)로 만들 수 있는 레시피 → 누르면 인분·양 조정 화면에서 기록 ----------
+// 기본 선택: 기한 3일 이내거나 넉넉한 냉장고 재료. 직접 고른 재료(ck.extra)도 더해짐
+function ckInit() {
+  const t = today();
+  const pantry = store.state.pantry ?? [];
+  const on = pantry.filter((x) => { const d = expDays(x.exp, t); return (d != null && d <= 3) || !isLow(x); }).map((x) => x.name);
+  ui.ck = { sel: new Set(on.length ? on : pantry.map((x) => x.name)), extra: [], q: '', n: 10 };
+}
+const ckHave = () => [...ui.ck.sel, ...ui.ck.extra];
+function ckSug() {
+  const q = ui.ck.q.trim(), book = store.state.recipes ?? [];
+  const taken = (n) => [...ckHave(), ...(store.state.pantry ?? []).map((x) => x.name)].some((h) => sameIngr(h, n));
+  const pool = q ? [...new Set([...book.flatMap((r) => (r.uses ?? []).map((u) => u?.name)).filter((n) => n && !isStaple(n)), ...INGREDIENTS.map((x) => x.name)])].filter(matcher(q))
+    : bookIngrs(book, 16);
+  const xs = pool.filter((n) => !taken(n)).sort((a, b) => a.length - b.length).slice(0, q ? 12 : 8);
+  return xs.map((n) => `<button class="chip" data-act="ckAdd" data-name="${esc(n)}">+ ${esc(n)}</button>`).join('') || (q ? `<button class="chip" data-act="ckAdd" data-name="${esc(q)}">+ ${esc(q)}</button>` : '');
+}
+function cookCard(x) {
+  const { r, i, got, miss, total } = x;
+  const n = servOf('book', i);
+  const m = (v) => Math.round((v ?? 0) * n * 10) / 10;
+  return `<section class="card cook-card"><div class="row"><h3>${esc(r.title)}</h3><span class="small muted">${r.minutes ? `${r.minutes}분` : ''}</span></div>
+    <p class="small"><b class="${miss.length ? '' : 'ok'}">있는 재료 ${got.length}/${total}</b> ${esc(got.map((u) => u.name).join(', '))}</p>
+    ${miss.length ? `<p class="small warn">부족: ${esc(miss.map((u) => u.name).join(', '))} <button class="link" data-act="ckShop" data-i="${i}" data-n="${n}">장보기에 추가</button></p>` : ''}
+    <p class="small muted">${Math.round((r.kcal ?? 0) * n)}kcal · 단백질 ${m(r.p)}g${n !== 1 ? ` (${n}인분)` : ''}</p>
+    ${r.note ? `<p class="small rnote"><b>메모</b> ${esc(r.note)}</p>` : ''}
+    <details><summary class="small">만드는 법</summary><ol class="small">${(r.steps ?? []).map((s) => `<li>${esc(s)}</li>`).join('')}</ol>${r.source ? `<p class="small"><a href="${esc(r.source)}" target="_blank" rel="noopener">원본 보기</a></p>` : ''}</details>
+    <div class="cook-go"><div class="serv"><button class="icon" data-act="recipeServ" data-src="book" data-i="${i}" data-d="-1" aria-label="인분 줄이기" ${n <= 0.5 ? 'disabled' : ''}>−</button><b>${n}인분</b><button class="icon" data-act="recipeServ" data-src="book" data-i="${i}" data-d="1" aria-label="인분 늘리기" ${n >= 10 ? 'disabled' : ''}>＋</button></div>
+      <button class="primary" data-act="bOpen" data-src="book" data-i="${i}" data-n="${n}">먹었어 · 양 조정 ›</button></div></section>`;
+}
+export function cookView(slot) {
+  slot = decodeURIComponent(slot ?? '');
+  if (!SLOTS.includes(slot)) slot = ui.slot ?? '간식';
+  ui.slot = slot;
+  if (!ui.ck) ckInit();
+  const s = store.state, ck = ui.ck, t = today();
+  const pantry = (s.pantry ?? []).map((x) => ({ x, d: expDays(x.exp, t) })).sort((a, b) => (a.d ?? 1e9) - (b.d ?? 1e9));
+  const book = s.recipes ?? [];
+  const have = ckHave();
+  const soon = pantry.filter(({ d }) => d != null && d <= 3).map(({ x }) => x.name);
+  const list = cookable(book, have, soon);
+  const chips = pantry.map(({ x, d }) => `<button class="chip ${ck.sel.has(x.name) ? 'on' : ''}" data-act="ckSel" data-name="${esc(x.name)}" aria-pressed="${ck.sel.has(x.name)}">${shelfOf(x.name)[1]} ${esc(x.name)}${d != null && d <= 3 ? ` <small>${expShort(d)}</small>` : ''}</button>`).join('')
+    + ck.extra.map((n) => `<button class="chip on" data-act="ckRm" data-name="${esc(n)}" aria-label="${esc(n)} 빼기">${esc(n)} ✕</button>`).join('');
+  const body = !book.length ? `<p class="muted small">레시피북이 비었어. <a href="#recipes">레시피</a>에서 인스타 링크를 가져오면 여기서 재료로 찾아줘.</p>`
+    : !have.length ? `<p class="muted small">위에서 재료를 골라봐. 고른 재료를 많이 쓰는 레시피부터 보여줄게.</p>`
+    : list.length ? `<p class="label">만들 수 있는 레시피 ${list.length}개 <span class="small muted">· 바로 만들 수 있는 것 먼저</span></p>${list.slice(0, ck.n).map(cookCard).join('')}
+      ${list.length > ck.n ? `<button class="big ghost" data-act="ckMore">더 보기 (${list.length - ck.n}개 남음)</button>` : ''}`
+    : '<p class="muted small">고른 재료로 만드는 레시피가 없어. 재료를 더 골라봐.</p>';
+  return `<div class="row"><h2>재료로 만들기 <small class="muted">${slot}</small></h2><button class="icon" data-act="ckClose" aria-label="닫기">✕</button></div>
+    <section class="card"><div class="row"><h3>${pantry.length ? '냉장고 재료' : '재료 고르기'}</h3><span class="small"><a href="#pantry">냉장고 ${pantry.length} ›</a></span></div>
+      ${pantry.length ? '<p class="small muted">기한 급한 거·넉넉한 거를 골라 뒀어. 눌러서 빼거나 넣어.</p>' : '<p class="small muted">냉장고가 비었어. 있는 재료를 골라봐 (냉장고에 넣어 두면 다음부터 자동으로 골라져).</p>'}
+      <div class="chips wrap">${chips}</div>
+      <form data-submit="ckType" class="row-in"><input type="search" name="q" placeholder="재료 더 넣기 (예: 두부, ㄷㅂ)" data-input="ckQ" value="${esc(ck.q)}" autocomplete="off"><button>넣기</button></form>
+      <div id="ckSug" class="chips wrap">${ckSug()}</div>
+      <p class="small muted">소금·간장·식용유 같은 양념은 집에 있다고 치고 개수에서 뺐어.</p></section>
+    ${body}
+    ${pantry.length ? `<button class="ghost big" data-act="aiRecipe" data-v="${slot}">레시피북에 없는 걸로 AI 추천받기</button><p class="small muted">냉장고 재료로 새 레시피를 짜줘. 예약 분석(08:30·13:30·22:00) 때 레시피 화면에 떠.</p>` : ''}
+    <section class="card"><div class="row"><h3>직접 조합하기</h3></div><p class="small muted">레시피 없이 재료를 하나씩 골라 영양을 계산해. 포장 제품은 라벨 값으로.</p>
+      <button class="tint big" data-act="bFree">재료 골라 담기 ›</button></section>`;
 }
 
 // ---------- 재료 조정 화면: 레시피에서 시작하든 빈 상태에서 시작하든 같은 화면 ----------
@@ -536,11 +597,11 @@ export const dietActions = {
       go('#diet'); commit();
     } catch (e) { toast(`보내기 실패: ${e.message}`); }
   },
-  async aiRecipe() {
+  async aiRecipe({ v } = {}) {
     const tg = nutritionTargets(store.state);
     const tot = dayTotals(mealsOn(store.state, day()));
     if (!(store.state.pantry ?? []).length) return toast('냉장고 재고가 비어 있어. 장본 걸 먼저 적어줘');
-    const now = new Date(), meal = pickedMeal();
+    const now = new Date(), meal = SLOTS.includes(v) ? v : pickedMeal();
     const leftP = tg ? Math.max(0, Math.round(tg.p - tot.p)) : 0;
     const soon = expiringSoon(store.state.pantry, today());
     const req = { id: uid(), type: 'recipe', createdAt: now.toISOString(), goal: store.state.settings.goal, pantry: store.state.pantry, ...(soon.length ? { soon } : {}),
@@ -626,11 +687,26 @@ export const dietActions = {
   recipeFav({ i }) { const r = store.state.recipes[Number(i)]; r.fav = !r.fav || undefined; commit(); },
   recipeFavOnly({ v }) { if (v === 'fav') { ui.fav = !ui.fav; ui.all = false; } else { ui.all = !ui.all; ui.fav = false; } ui.rn = 20; render(); },
   // ---------- 재료 조정 화면 ----------
-  bNew() { startBuild({ title: '', src: null, slot: ui.slot ?? mealAt(), back: `#dietadd/${encodeURIComponent(ui.slot ?? '간식')}`, items: [] }); },
+  bNew() { ckInit(); go(`#cook/${encodeURIComponent(ui.slot ?? mealAt())}`); },
+  bFree() { startBuild({ title: '', src: null, slot: ui.slot ?? mealAt(), back: location.hash, items: [] }); },
+  ckClose() { ui.ck = null; go(`#dietadd/${encodeURIComponent(ui.slot ?? '간식')}`); },
+  ckSel({ name }) { const s = ui.ck.sel; if (s.has(name)) s.delete(name); else s.add(name); ui.ck.n = 10; render(); },
+  ckAdd({ name }) { if (!ui.ck.extra.includes(name)) ui.ck.extra.push(name); ui.ck.q = ''; ui.ck.n = 10; render(); },
+  ckRm({ name }) { ui.ck.extra = ui.ck.extra.filter((x) => x !== name); render(); },
+  ckQ(_, el) { ui.ck.q = el.value; document.getElementById('ckSug').innerHTML = ckSug(); },
+  ckType(_, f) { const n = String(f.get('q') ?? '').trim(); if (n) dietActions.ckAdd({ name: n }); },
+  ckMore() { ui.ck.n += 10; render(); },
+  ckShop({ i, n }) {
+    const x = cookable([store.state.recipes[Number(i)]], ckHave())[0];
+    const shop = (store.state.shop ??= []);
+    let k = 0;
+    for (const u of scaleUses(x?.miss ?? [], Number(n) || 1)) if (!shop.some((y) => !y.done && sameIngr(y.name, u.name))) { shop.push({ id: uid(), name: u.name, qty: Number(u.qty) || 0, unit: u.unit || '개' }); k++; }
+    toast(k ? `장보기에 ${k}개 추가` : '이미 장보기에 있어'); commit();
+  },
   bOpen({ src, i, n, fix }) {
     const r = recipeOf(src, Number(i));
     if (fix) return startBuild({ ...recipeBuild(r, src, Number(i), ui.slot ?? mealAt(), '#recipes'), fix: true });
-    const inAdd = location.hash.startsWith('#dietadd');
+    const inAdd = location.hash.startsWith('#dietadd') || location.hash.startsWith('#cook');
     const slot = inAdd ? ui.slot : SLOTS[[10, 15, 21].findIndex((h) => new Date().getHours() < h)] ?? '간식';
     startBuild(recipeBuild(r, src, Number(i), slot, inAdd ? location.hash : '#recipes', Number(n) || 1));
   },

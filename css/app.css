@@ -575,3 +575,7 @@ a.lrow { text-decoration: none; }
 .daylink { width: 100%; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 12px 0; font-weight: 500; text-align: left; }
 .daylink:last-child { border-bottom: 0; }
 details.more .note { margin: 0 0 6px; }
+.cook-card b.ok { color: var(--ok); }
+.cook-go { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.cook-go .serv { margin: 0; flex-wrap: nowrap; }
+.cook-go .primary { flex: 1; white-space: nowrap; }
