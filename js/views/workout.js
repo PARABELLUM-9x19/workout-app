@@ -34,13 +34,19 @@ const usesDb = (ex) => ex?.kind === 'w' && ex.needs?.includes('덤벨');
 const dbOpts = () => dumbbellOptions(store.state.settings.db);
 const deloadOn = () => !!deloadAdvice(store.state)?.active; // 디로드 주간엔 무게 안 올림
 
+// 운동 끝낼 때 Claude에 보낸 다음날 계획 요청의 결과 (적용 날짜가 오늘일 때만) (날짜가 오늘일 때만)
+const aiPlan = () => { const p = store.state.settings.aiPlan; return p?.date === todayKey() ? p : null; };
+const aiFor = (id) => aiPlan()?.items?.[id] ?? null;
+
 // 이번 종목 계획 무게·횟수: 지난 기록 기반 추천(점진적 과부하), 기록이 없으면 시작값
 function plannedSet(woId, entry) {
   const ex = exById(entry.exerciseId);
   const prev = (lastSets(store.state, entry.exerciseId, woId) ?? []).filter((x) => x.type !== 'w');
   const fallback = { w: ex?.kind === 'w' ? START_WEIGHT[ex.pattern] ?? DEFAULT_SET.w : 0, r: entry.target?.reps ?? (ex?.kind === 't' ? 30 : DEFAULT_SET.r) };
   const prog = prev.length && !deloadOn() ? progression(store.state, ex, entry.target?.reps, store.state.settings) : null;
-  const base = (prog ? { w: prog.w ?? prev[0].w, r: prog.r ?? prev[0].r } : prev[0]) || fallback;
+  const rule = (prog ? { w: prog.w ?? prev[0].w, r: prog.r ?? prev[0].r } : prev[0]) || fallback;
+  const ai = aiFor(entry.exerciseId); // Claude가 손본 값이 있으면 그걸로
+  const base = ai ? { w: ai.w ?? rule.w, r: ai.r ?? rule.r } : rule;
   return { w: usesDb(ex) ? nearest(dbOpts(), base.w).w : base.w, r: base.r };
 }
 
@@ -54,7 +60,16 @@ function planText(it) {
   const up = top != null && (p.w > top || (p.w === top && p.r > Math.max(...prev.filter((x) => x.w === top).map((x) => x.r))));
   const main = ex?.kind === 'w' && p.w ? `${p.w}kg×${p.r}` : `${p.r}${ex?.kind === 't' ? '초' : '회'}`;
   const down = top != null && p.w < top;
-  return `${up ? '<b class="up">↑</b> ' : down ? '<b class="down">↓</b> ' : ''}${main} · ${light}세트${it.adj ? ` <b class="${it.adj > 0 ? 'up' : 'down'}">${it.adj > 0 ? '+1' : '−1'}</b>` : ''}`;
+  return `${up ? '<b class="up">↑</b> ' : down ? '<b class="down">↓</b> ' : ''}${it.ai ? '<b class="ai">AI</b> ' : ''}${main} · ${light}세트${it.adj ? ` <b class="${it.adj > 0 ? 'up' : 'down'}">${it.adj > 0 ? '+1' : '−1'}</b>` : ''}`;
+}
+
+// 운동 끝내면 다음날 운동을 Claude에 맡김: 앱 규칙으로 짠 계획을 보내면 기록·메모 읽고 손봐서 돌려줌 (docs/ai-requests.md plan)
+function planRequest(s) {
+  const r = recommendToday(s).routine;
+  if (!r || r.id === 'mini') return;
+  const d = new Date(); d.setDate(d.getDate() + 1); d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+  const plan = adjustSets(s, r.items).map((it) => { const p = plannedSet(null, { exerciseId: it.exerciseId, target: { sets: it.sets, reps: it.reps } }); return { exerciseId: it.exerciseId, name: exName(it.exerciseId), w: p.w, r: p.r, sets: it.sets }; });
+  (s.aiReqs ??= []).push({ id: uid(), type: 'plan', for: d.toISOString().slice(0, 10), routineId: r.id, plan, createdAt: new Date().toISOString(), status: 'queued' });
 }
 
 // 덤벨 원판 갈아끼우기 최소화: 큰 근육 종목 → 작은 근육 종목 순서는 지키고, 각 묶음 안에서 무게 내림차순(원판을 빼기만 하게)
@@ -91,7 +106,8 @@ const autoWarm = (wo, e) => (e.sets.length || wo.routineId === 'mini' ? null : w
 const warmPending = (wo, e) => !e.sets.length && draft[e.exerciseId]?.type === 'w' && bigLift(exById(e.exerciseId));
 
 // 오늘 세트: 루틴 세트를 최근 7일 부위별 세트로 ±1 조절 (5분 미니 제외)
-const todayItems = (routine) => (routine.id === 'mini' ? routine.items : adjustSets(store.state, routine.items));
+const todayItems = (routine) => (routine.id === 'mini' ? routine.items
+  : adjustSets(store.state, routine.items).map((it) => { const a = aiFor(it.exerciseId); return a ? { ...it, sets: a.sets ?? it.sets, ai: true, adj: a.sets ? 0 : it.adj } : it; }));
 
 // 루틴 항목 → 오늘 할 종목 (디로드 주간이면 세트 반)
 function entriesFor(id, routine, items = todayItems(routine)) {
@@ -137,7 +153,7 @@ function home() {
   const recCard = rec.routine
     ? (() => { const its = todayItems(rec.routine); const ld = routineLoad(s, { items: its }, s.settings.rest); return `<div class="meta"><span>${its.length}종목</span><span>${ld.sets}세트</span><span>약 ${ld.minutes}분</span></div>
        <ol class="preview">${its.slice(0, 4).map((it, i) => `<li><i>${i + 1}</i><span>${esc(exName(it.exerciseId))}</span><small>${planText(it)}</small></li>`).join('')}${rec.routine.items.length > 4 ? `<li class="more">+${rec.routine.items.length - 4}종목 더</li>` : ''}</ol>
-       <p class="reason">${esc(rec.reason)}</p>
+       <p class="reason">${esc(rec.reason)}</p>${aiPlan()?.note ? `<p class="note">🤖 ${esc(aiPlan().note)}</p>` : ''}
        <button class="big primary" data-act="startRoutine" data-id="${rec.routine.id}">오늘 운동 보기</button>`; })()
     : rec.exerciseIds.length
       ? `<p class="big-title">${rec.parts.join(' + ')}</p><p class="reason">${rec.exerciseIds.map(exName).map(esc).join(', ')}<br>${esc(rec.reason)}</p>
@@ -165,9 +181,9 @@ function home() {
     ${(() => {
       const u = unfinishedToday(s); // 오늘 하다 만 운동이 있으면 다음 루틴 말고 그걸 먼저
       if (!u && today) { // 오늘 이미 끝냄: 다음 루틴은 내일 거라 작게 미리보기만
-        const its = rec.routine && todayItems(rec.routine); const ld = its && routineLoad(s, { items: its }, s.settings.rest);
+        const its = rec.routine && adjustSets(s, rec.routine.items); const ld = its && routineLoad(s, { items: its }, s.settings.rest);
         const next = rec.routine ? `<b>${rec.routine.items.length}종목</b> · ${ld.sets}세트 · 약 ${ld.minutes}분` : rec.exerciseIds.length ? `<b>${rec.parts.join(' + ')}</b>` : '';
-        const list = rec.routine ? `<ol class="preview">${its.map((it, i) => `<li><i>${i + 1}</i><span>${esc(exName(it.exerciseId))}</span><small>${planText(it)}</small></li>`).join('')}</ol><p class="muted small">무게·횟수는 지난 기록으로 정함 (목표 다 채우면 ↑, 2번 연속 미달이면 ↓). 세트는 최근 7일 부위별로 10세트 밑이면 +1, 20 넘으면 −1</p>` : '';
+        const list = rec.routine ? `<ol class="preview">${its.map((it, i) => `<li><i>${i + 1}</i><span>${esc(exName(it.exerciseId))}</span><small>${planText(it)}</small></li>`).join('')}</ol><p class="muted small">무게·횟수는 지난 기록으로 정함 (목표 다 채우면 ↑, 2번 연속 미달이면 ↓). 세트는 최근 7일 부위별로 10세트 밑이면 +1, 20 넘으면 −1. Claude가 메모까지 읽고 한 번 더 손봄(AI 표시)</p>` : '';
         return `<section class="card done-today"><p class="eyebrow">오늘 운동 끝 ✓</p>${next ? `<p class="muted small">내일 운동: ${next}</p>${list}` : ''}</section>`;
       }
       if (!u) return `<section class="card hero-card"><p class="eyebrow">오늘 할 운동</p>${recCard}</section>`;
@@ -302,6 +318,7 @@ function entryCard(wo, e, i) {
     ${swapI === i ? swapList(wo, e, i) : ''}
     <p class="muted small">${e.target ? `목표 ${big && (wPend || e.sets.some((x) => x.type === 'w')) ? '웜업 1 + ' : ''}${fmtTarget(ex, e.target)}` : ''}${prev ? `${e.target ? ' · ' : ''}지난번 ${prev.map((x) => `${x.type === 'w' ? 'W' : ''}${fmtSet(ex, x, true)}`).join(', ')}` : ''}</p>
     ${e.target ? setProgress(e.target.sets, done, wPend ? 'next' : big && e.sets.some((x) => x.type === 'w') ? 'on' : '') : ''}
+    ${aiFor(e.exerciseId)?.why ? `<p class="note">🤖 ${esc(aiFor(e.exerciseId).why)}</p>` : ''}
     ${ex.note ? `<p class="note">${esc(ex.note)}</p>` : ''}
     ${notes.length ? `<button class="notechip" data-act="noteOpen" ${k}><span class="row"><b>📝 메모 ${notes.length}개</b><span class="muted small">최근 ${fmtDate(notes[0].date)} ›</span></span>${prevNote ? `<span class="np">${esc(prevNote.note)}</span>` : ''}</button>` : ''}
     ${!e.sets.length && stuck.has(e.exerciseId) ? `<div class="tip">최근 3번 기록이 제자리야. 오늘은 자세·가동범위에 집중하거나 <button class="link" data-act="swapOpen" data-i="${i}">비슷한 종목으로 바꿔봐</button></div>` : ''}
@@ -752,6 +769,7 @@ export const workoutActions = {
     } else {
       finishWorkout(wo);
       summaryId = wo.id;
+      planRequest(s);
     }
     timer.end = 0;
     clearDrafts();
