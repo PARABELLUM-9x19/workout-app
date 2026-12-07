@@ -1,6 +1,6 @@
 // 오늘 탭: 추천/시작 화면, 운동 중 기록 화면, 휴식·운동 타이머
 import { DEFAULT_SET, SET_TYPES, BARBELL, START_WEIGHT } from '../config.js';
-import { store, commit, render, esc, exById, exName, active, unit, fmtDate, fmtDur, clock, toast, bar, go, fmtSet, fmtTarget, today as todayKey } from '../store.js';
+import { store, commit, removeWorkout, render, esc, exById, exName, active, unit, fmtDate, fmtDur, clock, toast, bar, go, fmtSet, fmtTarget, today as todayKey } from '../store.js';
 import { uid, canDo } from '../db.js';
 import { setsLeft, exLeft, finishWorkout, resumeWorkout, unfinishedToday, lastSets, lastNote, exerciseNotes, checkPR, progression, plates, weeklySummary, workoutVolume, workoutSets, dayStreak, doneToday, plateaus, deloadAdvice } from '../stats.js';
 import { dumbbellOptions, dbCount, nearest, stepWeight, sideText, changeText, dumbbellSvg, plateLegend } from '../dumbbell.js';
@@ -456,7 +456,8 @@ function workoutView(wo) {
     ${wo.pending
     ? '<button class="big ghost" data-act="discard">닫기</button>'
     : `<button class="big tint" data-act="finish">운동 끝내기</button>
-    <button class="big danger" data-act="discard">${wo.orig ? '수정 취소' : '이번 운동 버리기'}</button>`}`;
+    <button class="big danger" data-act="discard">${wo.orig ? '수정 취소' : '이번 운동 버리기'}</button>
+    ${wo.orig ? '<button class="link danger-link" data-act="rmEdited">이 기록 삭제</button>' : ''}`}`;
 }
 
 export function todayView() {
@@ -793,6 +794,7 @@ export const workoutActions = {
     commit();
     window.scrollTo(0, 0);
   },
+  rmEdited() { if (removeWorkout(active())) { timer.end = 0; clearDrafts(); go('#history'); } },
   discard() {
     const wo = active();
     if (wo.orig) {
