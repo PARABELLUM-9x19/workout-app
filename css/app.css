@@ -492,3 +492,4 @@ button[data-act=recipeFav][aria-pressed=true] { color: var(--acc); border-color:
 .warmup .wu-dots i.cur { background: var(--acc); }
 .warmup .wu-dots i.ok { background: var(--ok); }
 a.lrow { text-decoration: none; }
+.finish-card { text-align: center; border: 1px solid var(--acc); } .finish-card .big { margin: 8px 0; }

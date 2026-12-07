@@ -271,7 +271,8 @@ function setProgress(target, done, warm = '') {
 function workoutLeft(wo) {
   if (!wo.entries.some((e) => e.target)) return '';
   const sets = setsLeft(wo);
-  if (!sets) return `<p class="woleft ok">오늘 목표 세트 다 끝냈어 ✓ <span class="muted">아래 운동 끝내기 눌러</span></p>`;
+  if (!sets && !wo.orig && !wo.pending) return `<section class="card finish-card"><p class="eyebrow">오늘 목표 세트 다 끝냈어 ✓</p><button class="big primary" data-act="finish">운동 끝내기</button><p class="muted small">더 하고 싶으면 종목을 추가하거나 세트를 더 해도 돼</p></section>`;
+  if (!sets) return `<p class="woleft ok">오늘 목표 세트 다 끝냈어 ✓</p>`;
   return `<p class="woleft">남은 세트 <b>${sets}</b> · 종목 <b>${exLeft(wo)}</b></p>`;
 }
 
@@ -569,6 +570,7 @@ function logSet(i, override = {}) {
   e.sets.push(set);
   delete draft[e.exerciseId];
   const secs = wo.rest || ex?.rest || store.state.settings.rest; // 짧은 버전이면 그 휴식이 우선
+  const routineDone = !wo.orig && set.type !== 'w' && wo.entries.some((x) => x.target) && setsLeft(wo) === 0; // 마지막 세트까지 다 함
   const allDone = e.target && e.sets.filter((x) => x.type !== 'w').length >= e.target.sets;
   const workN = (x) => x.sets.filter((y) => y.type !== 'w').length;
   // 슈퍼세트: 묶음 안에 아직 덜 한 종목이 있으면 쉬지 않고 바로 다음 종목
@@ -578,7 +580,11 @@ function logSet(i, override = {}) {
     const behind = members.find(([x, j]) => j > i && workN(x) < workN(e)) ?? members.find(([x]) => workN(x) < workN(e));
     if (behind) nextI = behind[1];
   }
-  if (nextI >= 0) {
+  if (routineDone) {
+    timer.end = 0; tick(); // 쉴 필요 없음: 타이머 대신 끝내기 안내
+    toast('오늘 운동 다 끝냈어! 운동 끝내기 눌러');
+    navigator.vibrate?.([200, 100, 200]);
+  } else if (nextI >= 0) {
     toast(`→ 바로 ${exName(wo.entries[nextI].exerciseId)}`);
     if (focus.on) focus.i = nextI;
   } else {
@@ -590,6 +596,7 @@ function logSet(i, override = {}) {
     }
   }
   commit();
+  if (routineDone) { window.scrollTo(0, 0); return; }
   if (nextI >= 0 && !focus.on) document.getElementById(`entry-${nextI}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
