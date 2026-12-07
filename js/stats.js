@@ -56,7 +56,7 @@ export function lastNote(state, exerciseId, skipId) {
   for (const wo of finishedDesc(state)) {
     if (wo.id === skipId) continue;
     const e = [...wo.entries, ...(wo.left ?? []).map((x) => x.e)].find((x) => x.exerciseId === exerciseId);
-    if (e) return e.note ? { date: wo.date, note: e.note } : null;
+    if (e) return e.note ? { date: wo.date, note: e.note, reply: e.noteReply } : null;
   }
   return null;
 }
@@ -68,8 +68,8 @@ export function exerciseNotes(state, exerciseId, skipId, n = 5) {
     if (wo.id === skipId) continue;
     const e = wo.entries.find((x) => x.exerciseId === exerciseId && x.note);
     const l = !e && (wo.left ?? []).find((x) => x.e.exerciseId === exerciseId && x.e.note)?.e;
-    if (e) out.push({ date: wo.date, note: e.note, sets: e.sets.filter((x) => x.type !== 'w') });
-    else if (l) out.push({ date: wo.date, note: l.note, sets: [], skipped: true });
+    if (e) out.push({ date: wo.date, note: e.note, reply: e.noteReply, sets: e.sets.filter((x) => x.type !== 'w') });
+    else if (l) out.push({ date: wo.date, note: l.note, reply: l.noteReply, sets: [], skipped: true });
     if (out.length >= n) break;
   }
   return out;

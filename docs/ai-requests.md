@@ -3,7 +3,7 @@
 앱(핏로그)은 API 키 없이 AI 기능을 쓰려고, 비공개 데이터 레포(`PARABELLUM-9x19/workout-data`, main 브랜치)에 요청 파일을 올린다.
 예약된 Claude 세션(하루 3번, 끼니 1시간 뒤 08:30·13:30·22:00 KST)이 처리해서 결과 파일을 같은 레포에 올리고, 앱이 동기화 때 받아간다.
 
-**바로 처리 (Gemini)**: 데이터 레포의 GitHub Actions(`.github/workflows/ai.yml`, `.github/ai/process.mjs`)가 `requests/**`가 올라오거나 앱의 "바로 처리" 버튼이 `run/now.json`을 올리면 바로 돈다. `photo`·`note`·`recipe`·`cardio_capture`만 처리(`plan`·`import`는 예약 처리만). 이 문서를 그대로 규칙으로 읽는다.
+**바로 처리 (Gemini)**: 데이터 레포의 GitHub Actions(`.github/workflows/ai.yml`, `.github/ai/process.mjs`)가 `requests/**`가 올라오거나 앱의 "바로 처리" 버튼이 `run/now.json`을 올리면 바로 돈다. `photo`·`note`·`recipe`·`cardio_capture`·`ex_note`만 처리(`plan`·`import`는 예약 처리만). 이 문서를 그대로 규칙으로 읽는다.
 키는 레포 Secrets `GEMINI_API_KEY`, `GEMINI_API_KEY_2`, `_3`, … (번호만 붙여 추가하면 늘어남). 1번이 한도·막힘이면 2번, 그다음 3번 순서로 이어받는다(사용자 선택, 구글 API 약관 한도 우회 금지 위험 알고 씀). 모델은 `.github/ai/model.json`(급별 flash·lite). Flash 실패하면 Lite, 그것도 실패하면 대기로 남아 예약 처리가 이어받는다. 새 정식 Flash 버전이 나오면 요청 하나로 지금 모델과 비교해 토큰 적은 쪽으로 바꾸고 `log`에 남긴다.
 Gemini 결과엔 `by: "gemini:<모델>"`이 붙는다. 예약 처리도 `responses/<id>.json`이 있으면 건너뛰니 중복 없음.
 
@@ -19,7 +19,7 @@ Gemini 결과엔 `by: "gemini:<모델>"`이 붙는다. 예약 처리도 `respons
 처리 못 한 요청은 그대로 남아서 다음 회차가 처리한다. 요청 파일은 지우지 않는다.
 
 ## 요청 (`requests/<id>.json`)
-공통: `id`, `type`(`photo` | `note` | `recipe` | `import` | `cardio_capture` | `plan`), `createdAt`(ISO)
+공통: `id`, `type`(`photo` | `note` | `recipe` | `import` | `cardio_capture` | `plan` | `ex_note`), `createdAt`(ISO)
 
 재고(`pantry`) 항목: `{id, name, qty, unit, exp?}`. `exp`는 사용자가 적은 소비기한(YYYY-MM-DD, 선택).
 
@@ -30,6 +30,7 @@ Gemini 결과엔 `by: "gemini:<모델>"`이 붙는다. 예약 처리도 `respons
 - `recipe`: `pantry`(재고), `goal`(근비대=벌크업 | 근력 | 체력=커팅), `meal`(아침·점심·저녁·간식, 사용자가 고르거나 시각으로 자동), `time`(HH:MM 보낸 시각), `left`(`{kcal, p, goalP, mealP}` 오늘 남은 칼로리·단백질, 하루 단백질 목표, 이번 끼니에 채울 단백질. 없을 수 있음), `soon`(소비기한이 오늘~3일 남은 재료 `[{name, exp, days}]` 급한 순. 없을 수 있음)
 - `plan`: 운동 끝내기 누를 때 앱이 보냄. `for`(적용할 날 YYYY-MM-DD, 보통 내일), `routineId`(앱이 그날 돌릴 루틴), `plan`(앱 규칙으로 짠 계획 `[{exerciseId, name, w, r, sets}]`. w는 kg, kind가 r·t면 r이 횟수·초)
 - `cardio_capture`: 추가 필드 없음. 같은 이름의 `.jpg`가 유산소 운동 앱 화면 캡처(스트라바·삼성헬스·가민·나이키런 등 아무 앱)
+- `ex_note`: 운동 끝난 뒤 종목 메모에 질문이 있으면 앱이 자동으로 보냄(최근 2주, id는 `exnote-<운동id>-<종목id>`). `woId`, `exerciseId`, `date`, `exercise`(종목 이름), `note`(사용자 메모 원문), `sets`(그날 본세트 `무게x횟수`, 덤벨 1개 kg)
 - `import`: `urls`(링크 1~10개, 주로 인스타 게시물·릴스), `text`(공유할 때 같이 온 글, 없을 수 있음). 인스타 공유 메뉴·링크 붙여넣기·저장 목록 내보내기에서 옴. 앱이 이미 보낸 링크는 다시 안 보냄
 
 ## 결과 (`responses/<id>.json`)
@@ -85,6 +86,14 @@ Gemini 결과엔 `by: "gemini:<모델>"`이 붙는다. 예약 처리도 `respons
 - 제조사를 안 적었으면(예: "맛있는라면") 제품명으로 후보를 찾고 가장 흔한 제품(봉지·컵 구분, 중량)을 고른다. 먹은 양이 제공량과 다르면 비례로 환산. 같이 넣은 재료(계란 등)는 따로 더한다.
 - 응답에 출처 한 줄: `note`는 `reply` 끝에, `photo`는 `note`에 "출처: <사이트> (<제품·중량>)". 검색해도 못 찾으면 "추정값(성분표 못 찾음)"이라고 쓰고 `photo`면 confidence를 low로.
 - 나트륨은 결과 필드가 없으니 출처 줄에 같이 적는다(찾았을 때만).
+
+- `ex_note`:
+  `{ "reply": "답 (반말, 1~3문장)" }`
+  다음에 그 종목 할 때 운동 카드 메모 아래에 뜬다. 메모 속 질문에만 답하고, 질문이 아닌 혼잣말·기록이면 `reply: ""`(앱이 아무것도 안 붙임).
+  - 동작·자세·타겟 근육·세는 법 질문: 일반적인 코칭 큐로 짧게(예: 어디에 힘이 들어가야 맞는지, 뭘 바꾸면 되는지)
+  - 무게·횟수를 어떻게 할지 물으면 이 앱 규칙으로: 벌크업 횟수 구간(아래 `plan`의 횟수 구간), RIR 1~3, 구간 위 끝을 넘기면 무게 한 단계 올리기
+  - 통증·소리·불편: 진단하지 말고 "소리만 나고 안 아프면 보통 괜찮음, 아프거나 계속되면 범위·각도 줄이고, 지속되면 전문가 확인" 같은 일반 안내 + 전문가 권고 한 줄만
+  - 사용자 장비는 홈트(무게조절 덤벨·각도조절 벤치·매트·복근 롤러). 없는 기구는 권하지 않기
 
 - `plan`:
   `{ "note": "그날 운동 전체 한 줄 (반말, 왜 이렇게 했는지)", "items": { "<exerciseId>": { "w", "r", "sets", "why" } } }`

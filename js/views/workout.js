@@ -325,7 +325,7 @@ function entryCard(wo, e, i) {
     ${e.target ? setProgress(e.target.sets, done, wPend ? 'next' : big && e.sets.some((x) => x.type === 'w') ? 'on' : '') : ''}
     ${aiFor(e.exerciseId)?.why ? `<p class="note">🤖 ${esc(aiFor(e.exerciseId).why)}</p>` : ''}
     ${ex.note ? `<p class="note">${esc(ex.note)}</p>` : ''}
-    ${notes.length ? `<button class="notechip" data-act="noteOpen" ${k}><span class="row"><b>📝 메모 ${notes.length}개</b><span class="muted small">최근 ${fmtDate(notes[0].date)} ›</span></span>${prevNote ? `<span class="np">${esc(prevNote.note)}</span>` : ''}</button>` : ''}
+    ${notes.length ? `<button class="notechip" data-act="noteOpen" ${k}><span class="row"><b>📝 메모 ${notes.length}개</b><span class="muted small">최근 ${fmtDate(notes[0].date)} ›</span></span>${prevNote ? `<span class="np">${esc(prevNote.note)}</span>${prevNote.reply ? `<span class="np ans"><b>답변</b> ${esc(prevNote.reply)}</span>` : ''}` : ''}</button>` : ''}
     ${!e.sets.length && stuck.has(e.exerciseId) ? `<div class="tip">최근 3번 기록이 제자리야. 오늘은 자세·가동범위에 집중하거나 <button class="link" data-act="swapOpen" data-i="${i}">비슷한 종목으로 바꿔봐</button></div>` : ''}
     ${guide ? `<details class="guide"><summary>자세 팁</summary><ul>${guide.map((g) => `<li>${esc(g)}</li>`).join('')}</ul><a href="${videoLink(ex.name)}" target="_blank" rel="noopener">▶ 영상으로 보기</a></details>` : ''}
     ${e.sets.length ? `<ol class="sets">${e.sets.map((x, j) => `<li><span>${x.type !== 'n' ? `<b class="tag t-${x.type}">${SET_TYPES[x.type]}</b> ` : ''}${fmtSet(ex, x)}${x.rpe ? ` <span class="muted">@${x.rpe}</span>` : ''}${x.pr ? ' <b class="tag t-pr">PR</b>' : ''}</span>
@@ -534,7 +534,7 @@ function openNoteSheet(exId) {
   box.innerHTML = `<button class="sheet-bg" data-act="noteClose" aria-label="닫기"></button>
     <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetT">
       <div class="row"><h3 id="sheetT">${esc(ex.name)} 메모</h3><button class="icon" data-act="noteClose" aria-label="닫기">✕</button></div>
-      <ol class="notelist">${notes.map((n) => `<li><div class="row"><b>${fmtDate(n.date)}</b><span class="muted small">${n.skipped ? '안 함' : n.sets.map((x) => fmtSet(ex, x, true)).join(', ')}</span></div><p>${esc(n.note)}</p></li>`).join('')}</ol>
+      <ol class="notelist">${notes.map((n) => `<li><div class="row"><b>${fmtDate(n.date)}</b><span class="muted small">${n.skipped ? '안 함' : n.sets.map((x) => fmtSet(ex, x, true)).join(', ')}</span></div><p>${esc(n.note)}</p>${n.reply ? `<p class="ans"><b>답변</b> ${esc(n.reply)}</p>` : ''}</li>`).join('')}</ol>
       <label class="small muted" for="sheetNote">오늘 메모</label>
       <textarea id="sheetNote" rows="2" placeholder="오늘 느낌 (어깨 아팠음, 무게 가벼웠음…)">${esc(e.note ?? '')}</textarea>
       <button class="primary" data-act="noteSave">저장</button>
