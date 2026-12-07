@@ -28,6 +28,16 @@ test('applyNote: 끼니 화면에서 적은 건 그 끼니·날짜로 고정', a
   assert.equal(done.meals.length, 1);
 });
 
+test('applyNote: 22시 뒤 보낸 간식이 다음날 아침 처리돼도 보낸 날로 (AI가 날짜 빠뜨려도)', () => {
+  const st = { pantry: [], meals: [] };
+  let n = 0;
+  applyNote(st, { meals: [{ name: '라면', kcal: 500, p: 10, slot: '간식' }] }, () => `id${n++}`, {}, '2026-12-06');
+  assert.equal(st.meals[0].date, '2026-12-06');
+  // AI가 날짜를 주면 그 날짜 ("어제 저녁에…")
+  applyNote(st, { meals: [{ name: '치킨', kcal: 900, p: 50, slot: '저녁', date: '2026-12-05' }] }, () => `id${n++}`, {}, '2026-12-06');
+  assert.equal(st.meals[1].date, '2026-12-05');
+});
+
 test('mealMenus: 같은 메뉴 이름은 묶고 재료 변형은 최신 순', async () => {
   const { mealMenus } = await import('../js/nutrition.js');
   const r = (text, name, extra = {}) => ({ type: 'note', slot: '아침', status: 'done', text, result: { meals: [{ name }] }, ...extra });

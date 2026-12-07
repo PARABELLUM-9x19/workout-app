@@ -120,7 +120,8 @@ export const stockOf = (pantry, name) => pantry.find((x) => norm(x.name) === nor
 
 // 말로 적은 메모의 AI 결과 반영: { pantry: [{ name, qty(+/-), unit }], meals: [{ name, serving, kcal, p, c, f, slot, date }] }
 // 되돌릴 수 있게 무엇을 했는지 돌려줌. at = { slot, date }: 끼니 추가 화면에서 적은 건 그 끼니·날짜로 고정
-export function applyNote(state, res, newId, at = {}) {
+// day: AI가 날짜를 안 줬을 때 쓸 날(보낸 날). 22시 이후 보낸 건 다음날 아침에 처리돼도 보낸 날로 들어가게
+export function applyNote(state, res, newId, at = {}, day) {
   state.pantry ??= []; state.meals ??= [];
   const done = { pantry: [], meals: [] };
   for (const x of res.pantry ?? []) {
@@ -133,7 +134,7 @@ export function applyNote(state, res, newId, at = {}) {
     const m = { ...m0, ...at };
     const id = newId();
     if (state.meals.some((x) => x.id === id)) { done.meals.push(id); continue; } // 이미 반영됨
-    state.meals.push({ id, date: m.date, slot: m.slot || '간식', qty: 1, name: m.name, serving: m.serving ?? '', kcal: +m.kcal || 0, p: +m.p || 0, c: +m.c || 0, f: +m.f || 0, water: estWater(m), ai: true });
+    state.meals.push({ id, date: m.date || day, slot: m.slot || '간식', qty: 1, name: m.name, serving: m.serving ?? '', kcal: +m.kcal || 0, p: +m.p || 0, c: +m.c || 0, f: +m.f || 0, water: estWater(m), ai: true });
     done.meals.push(id);
   }
   return done;
