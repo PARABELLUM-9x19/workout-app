@@ -132,8 +132,7 @@ function home() {
   };
   const row = (act, ic, color, title, sub, end, extra = '') => `<button class="lrow" data-act="${act}" ${extra}><span class="ic ${color}">${ic}</span><span class="tx">${title}${sub ? `<small>${sub}</small>` : ''}</span>${end ? (end.startsWith('<') ? end : `<span class="end">${end}</span>`) : ''}</button>`;
   const recCard = rec.routine
-    ? (() => { const ld = routineLoad(s, rec.routine, s.settings.rest); return `<p class="big-title">${esc(rec.routine.name)}</p>
-       <div class="meta"><span>${rec.routine.items.length}종목</span><span>${ld.sets}세트</span><span>약 ${ld.minutes}분</span></div>
+    ? (() => { const ld = routineLoad(s, rec.routine, s.settings.rest); return `<div class="meta"><span>${rec.routine.items.length}종목</span><span>${ld.sets}세트</span><span>약 ${ld.minutes}분</span></div>
        <ol class="preview">${rec.routine.items.slice(0, 4).map((it, i) => `<li><i>${i + 1}</i><span>${esc(exName(it.exerciseId))}</span><small>${planText(it)}</small></li>`).join('')}${rec.routine.items.length > 4 ? `<li class="more">+${rec.routine.items.length - 4}종목 더</li>` : ''}</ol>
        <p class="reason">${esc(rec.reason)}</p>
        <button class="big primary" data-act="startRoutine" data-id="${rec.routine.id}">오늘 운동 보기</button>`; })()
@@ -164,13 +163,12 @@ function home() {
       const u = unfinishedToday(s); // 오늘 하다 만 운동이 있으면 다음 루틴 말고 그걸 먼저
       if (!u && today) { // 오늘 이미 끝냄: 다음 루틴은 내일 거라 작게 미리보기만
         const ld = rec.routine && routineLoad(s, rec.routine, s.settings.rest);
-        const next = rec.routine ? `<b>${esc(rec.routine.name)}</b> · ${rec.routine.items.length}종목 · ${ld.sets}세트 · 약 ${ld.minutes}분` : rec.exerciseIds.length ? `<b>${rec.parts.join(' + ')}</b>` : '';
+        const next = rec.routine ? `<b>${rec.routine.items.length}종목</b> · ${ld.sets}세트 · 약 ${ld.minutes}분` : rec.exerciseIds.length ? `<b>${rec.parts.join(' + ')}</b>` : '';
         const list = rec.routine ? `<ol class="preview">${rec.routine.items.map((it, i) => `<li><i>${i + 1}</i><span>${esc(exName(it.exerciseId))}</span><small>${planText(it)}</small></li>`).join('')}</ol><p class="muted small">무게·횟수는 지난 기록으로 정함 (목표 다 채우면 ↑, 2번 연속 미달이면 ↓)</p>` : '';
         return `<section class="card done-today"><p class="eyebrow">오늘 운동 끝 ✓</p>${next ? `<p class="muted small">내일 운동: ${next}</p>${list}` : ''}</section>`;
       }
       if (!u) return `<section class="card hero-card"><p class="eyebrow">오늘 할 운동</p>${recCard}</section>`;
-      const name = s.routines.find((r) => r.id === u.routineId)?.name;
-      return `<section class="card hero-card"><p class="eyebrow">오늘 덜 한 운동</p><p class="big-title">${esc(name ?? '오늘 운동')}</p>
+      return `<section class="card hero-card"><p class="eyebrow">오늘 덜 한 운동</p><p class="big-title">오늘 운동</p>
         <div class="meta"><span>${workoutSets(u)}세트 했어</span><span>${u.left.length}종목 남음</span></div>
         <ol class="preview">${u.left.map(({ e }, i) => `<li><i>${i + 1}</i><span>${esc(exName(e.exerciseId))}</span><small>${e.target ? fmtTarget(exById(e.exerciseId), e.target) : ''}</small></li>`).join('')}</ol>
         <button class="big primary" data-act="resume" data-id="${u.id}">이어서 하기</button></section>`;
@@ -188,7 +186,6 @@ function home() {
     <section class="card map-card"><div class="row"><h3>근육 회복</h3><span class="small muted">${low.length ? `${low.map((r) => r.part).join('·')} 회복 중` : '전부 회복 완료'}</span></div>
       ${bodyMap(rec.recovery)}
       <div class="chips wrap">${rec.recovery.map((r) => `<span class="rchip"><i style="background:${recColor(r.pct)}"></i>${r.part} ${r.pct}%</span>`).join('')}</div></section>
-    ${s.routines.length ? `<div class="group"><div class="ghead">내 루틴<span class="small muted">${s.routines.length}개</span></div>${s.routines.map((r, i) => row('startRoutine', esc((r.name.match(/[A-Z]\b/) ?? [String(i + 1)])[0]), ['blue', 'violet', 'green', 'orange'][i % 4], esc(r.name), `${r.items.length}종목 · ${r.items.reduce((n, x) => n + x.sets, 0)}세트`, '›', `data-id="${r.id}"`)).join('')}</div>` : ''}
     <div class="group">${row('startEmpty', I.plus, 'gray', '빈 운동 시작', '종목을 직접 골라서', '›')}${row('goInterval', I.timer, 'gray', '인터벌 타이머', '타바타·서킷', '›')}
       ${(() => { const n = (s.aiReqs ?? []).filter((r) => r.type === 'cardio_capture' && r.status === 'sent').length;
         return `<label class="lrow"><span class="ic gray">${I.pulse}</span><span class="tx">자전거·러닝 캡처로 기록<small>${n ? `캡처 ${n}개 읽는 중` : '운동 앱 화면 캡처 올리면 거리·시간 읽어서 저장'}</small></span><span class="end">›</span><input type="file" accept="image/*" data-change="cardioShot" hidden></label>`; })()}</div>`;
