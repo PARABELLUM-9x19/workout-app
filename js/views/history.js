@@ -5,6 +5,7 @@ import { uid } from '../db.js';
 import { syncOn, sendAiRequest } from '../sync.js';
 import { resize } from '../photos.js';
 import { SPORTS, cardioLine, setCardio, latestWeight } from '../cardio.js';
+import { targetDots } from '../target.js';
 
 const view = { y: new Date().getFullYear(), m: new Date().getMonth(), sel: null, edit: null }; // sel: 고른 날짜(일)·'all'(이 달 전체 목록)·null(오늘, 없으면 최근 하루), edit: 고치는 유산소 기록
 
@@ -87,7 +88,7 @@ export function historyView() {
         <span>${wo.cardio ? `<button class="icon" data-act="cardioEdit" data-id="${wo.id}" aria-label="고치기"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg></button>` : ''}${wo.entries.length ? `<button class="icon" data-act="editWorkout" data-id="${wo.id}" aria-label="수정"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg></button>` : ''}
         <button class="icon" data-act="rmWorkout" data-id="${wo.id}" aria-label="삭제">✕</button></span></div>
       ${wo.cardio ? cardioBody(wo) : ''}
-      ${wo.entries.map((e) => `<p>${esc(exName(e.exerciseId))} <span class="muted small">${e.sets.map((x) => `${x.type === 'w' ? 'W' : ''}${fmtSet(exById(e.exerciseId), x, true)}${x.pr ? ' PR' : ''}`).join(', ')}</span></p>`).join('')}
+      ${wo.entries.map((e) => `<p>${targetDots(exById(e.exerciseId))}${esc(exName(e.exerciseId))} <span class="muted small">${e.sets.map((x) => `${x.type === 'w' ? 'W' : ''}${fmtSet(exById(e.exerciseId), x, true)}${x.pr ? ' PR' : ''}`).join(', ')}</span></p>`).join('')}
       ${(wo.left ?? []).filter(({ e }) => e.note).map(({ e }) => `<p>${esc(exName(e.exerciseId))} <span class="muted small">안 함</span></p>`).join('')}
       <p class="muted small">${wo.warmup === 'done' ? '워밍업 ✓ · ' : ''}${wo.end ? `${fmtDur(new Date(wo.end) - new Date(wo.date))}${wo.entries.length ? ' · ' : ''}` : ''}${wo.entries.length ? `${wo.entries.reduce((n, e) => n + working(e.sets).length, 0)}세트` : ''}${workoutVolume(wo) ? ` · 볼륨 ${workoutVolume(wo).toLocaleString()}${unit()}` : ''}</p>
       ${notes(wo)}
