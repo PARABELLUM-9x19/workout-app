@@ -5,7 +5,7 @@ import { uid } from '../db.js';
 import { syncOn, sendAiRequest } from '../sync.js';
 import { resize } from '../photos.js';
 import { SPORTS, cardioLine, setCardio, latestWeight } from '../cardio.js';
-import { targetOf, PART_COLOR } from '../target.js';
+import { targetDots } from '../target.js';
 
 const view = { y: new Date().getFullYear(), m: new Date().getMonth(), sel: null, edit: null }; // sel: 고른 날짜(일)·'all'(이 달 전체 목록)·null(오늘, 없으면 최근 하루), edit: 고치는 유산소 기록
 
@@ -44,9 +44,8 @@ function notes(wo) {
   const list = [...(wo.note ? [['오늘 운동', wo.note]] : []), ...wo.entries.filter((e) => e.note).map((e) => [exName(e.exerciseId), e.note, e.exerciseId]),
     ...(wo.left ?? []).filter(({ e }) => e.note).map(({ e }) => [`${exName(e.exerciseId)} (안 함)`, e.note, e.exerciseId])];
   if (!list.length) return '';
-  // 위: 종목명(주동 부위 색 점), 아래: 메모 본문
-  const dot = (id) => { const t = id && targetOf(exById(id))[0]; return `<i style="--c:${(t && PART_COLOR[t.part]) || 'var(--sub)'}"></i>`; };
-  return `<details class="more"><summary class="small muted">메모 ${list.length}개</summary>${list.map(([n, x, id]) => `<div class="memo"><b>${dot(id)}${esc(n)}</b><p>${esc(x)}</p></div>`).join('')}</details>`;
+  // 위: 종목명(주동 부위 색 점, 기록 목록과 같은 점), 아래: 메모 본문
+  return `<details class="more"><summary class="small muted">메모 ${list.length}개</summary>${list.map(([n, x, id]) => `<div class="memo"><b>${id ? targetDots(exById(id)) : ''}${esc(n)}</b><p>${esc(x)}</p></div>`).join('')}</details>`;
 }
 
 function calendar(days, shownDay) {
@@ -90,7 +89,7 @@ export function historyView() {
       <div class="row"><h3>${fmtDate(wo.date)}${routineName(wo.routineId, wo) ? ` <span class="muted small">${esc(routineName(wo.routineId, wo))}</span>` : ''}</h3>
         <span>${wo.cardio ? `<button class="icon" data-act="cardioEdit" data-id="${wo.id}" aria-label="고치기"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg></button>` : ''}${wo.entries.length ? `<button class="icon" data-act="editWorkout" data-id="${wo.id}" aria-label="수정"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg></button>` : ''}</span></div>
       ${wo.cardio ? cardioBody(wo) : ''}
-      ${wo.entries.map((e) => `<p>${esc(exName(e.exerciseId))} <span class="muted small">${e.sets.map((x) => `${x.type === 'w' ? 'W' : ''}${fmtSet(exById(e.exerciseId), x, true)}${x.pr ? ' PR' : ''}`).join(', ')}</span></p>`).join('')}
+      ${wo.entries.map((e) => `<p>${targetDots(exById(e.exerciseId))}${esc(exName(e.exerciseId))} <span class="muted small">${e.sets.map((x) => `${x.type === 'w' ? 'W' : ''}${fmtSet(exById(e.exerciseId), x, true)}${x.pr ? ' PR' : ''}`).join(', ')}</span></p>`).join('')}
       ${(wo.left ?? []).filter(({ e }) => e.note).map(({ e }) => `<p>${esc(exName(e.exerciseId))} <span class="muted small">안 함</span></p>`).join('')}
       <p class="muted small">${wo.warmup === 'done' ? '워밍업 ✓ · ' : ''}${wo.end ? `${fmtDur(new Date(wo.end) - new Date(wo.date))}${wo.entries.length ? ' · ' : ''}` : ''}${wo.entries.length ? `${wo.entries.reduce((n, e) => n + working(e.sets).length, 0)}세트` : ''}${workoutVolume(wo) ? ` · 볼륨 ${workoutVolume(wo).toLocaleString()}${unit()}` : ''}</p>
       ${notes(wo)}

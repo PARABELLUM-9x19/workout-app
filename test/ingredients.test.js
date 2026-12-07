@@ -118,3 +118,23 @@ test('recipeItems: 양 비어 있던 표 재료는 레시피 합계 맞추기에
   const rows = recipeItems({ kcal: 130, p: 3.5, uses: [{ name: '사과', qty: 1, unit: '개' }, { name: '계란', qty: 0, unit: 'g' }] });
   assert.equal(Math.round(rows[1].per.p * 10) / 10, 6.2); // 계란 1개 표 값
 });
+
+test('cookable: 양념 빼고, 바로 만들 수 있는 것 → 고른 재료 많이 쓰는 것 순, 부족한 재료', async () => {
+  const { cookable, isStaple, sameIngr, bookIngrs } = await import('../js/ingredients.js');
+  assert.ok(isStaple('진간장') && isStaple('저당 굴소스') && isStaple('물') && !isStaple('물만두') && !isStaple('대파'));
+  assert.ok(sameIngr('계란', '삶은 달걀') && sameIngr('다진마늘', '마늘') && !sameIngr('밥', '현미밥'));
+  const book = [
+    { title: 'A', p: 10, uses: [{ name: '계란', qty: 2, unit: '개' }, { name: '양파', qty: 0, unit: '' }, { name: '소금', qty: 0, unit: '' }] },
+    { title: 'B', p: 30, uses: [{ name: '닭다리살', qty: 200, unit: 'g' }, { name: '양파', qty: 0, unit: '' }] },
+    { title: 'C', p: 5, uses: [{ name: '삶은 달걀', qty: 1, unit: '개' }, { name: '간장', qty: 1, unit: '큰술' }] },
+    { title: '링크', linkOnly: true },
+    { title: 'D', uses: [{ name: '두부', qty: 1, unit: '모' }] },
+    { title: 'E', p: 50, uses: [{ name: '양파', qty: 1, unit: '개' }] },
+  ];
+  const out = cookable(book, ['달걀', '양파'], ['양파']);
+  assert.deepEqual(out.map((x) => x.r.title), ['A', 'E', 'C', 'B']); // E·C 1개씩: 급한 양파 쓰는 E 먼저 // A·C 부족 0 (A가 고른 재료 2개) → B 부족 1
+  assert.equal(out[3].miss[0].name, '닭다리살');
+  assert.equal(out[0].total, 2); // 소금은 개수에서 빠짐
+  assert.deepEqual(cookable(book, []), []);
+  assert.deepEqual(bookIngrs(book, 2), ['양파', '계란']);
+});
