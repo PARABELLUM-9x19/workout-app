@@ -28,3 +28,9 @@ export function countNote(ex) {
   if (ONE_SIDE.test(n)) return ex.kind === 't' ? '한쪽씩, 시간은 한쪽 기준' : `한쪽 ${/원암/.test(n) ? '팔' : '다리'}당 횟수, 양쪽 다 하면 1세트`;
   return '';
 }
+
+// 기록 목록용: 종목 이름 앞 주동 부위 색 점
+export function targetDots(ex) {
+  const t = targetOf(ex).filter((x) => x.main);
+  return t.length ? `<span class="tdots" title="${t.map((x) => x.m).join('·')}">${t.map((x) => `<i style="--c:${PART_COLOR[x.part] ?? '#8b95a1'}"></i>`).join('')}</span>` : '';
+}
