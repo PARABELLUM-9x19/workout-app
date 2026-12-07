@@ -89,3 +89,16 @@ test('aiShownOn: 대기 중은 늘, 끝난 건 그날 것만', async () => {
   assert.equal(aiShownOn({ status: 'done', date: '2026-12-07' }, '2026-12-07'), true);
   assert.equal(aiShownOn({ status: 'error', date: '2026-12-06' }, '2026-12-06'), true);
 });
+
+test('fridge: 칸·아이콘·게이지·기한 색', async () => {
+  const { shelfOf, fillOf, isLow, expLevel } = await import('../js/fridge.js');
+  assert.deepEqual(shelfOf('계란'), ['d', '🥚']);
+  assert.equal(shelfOf('삼겹살')[0], 'm');
+  assert.equal(shelfOf('햇반')[0], 'c');
+  assert.equal(shelfOf('양상추')[0], 'v');
+  assert.deepEqual(shelfOf('이상한재료'), ['e', '🫙']);
+  assert.equal(fillOf({ qty: 5, unit: '개' }), 0.5);
+  assert.equal(fillOf({ qty: 9999, unit: 'g' }), 1);
+  assert.ok(isLow({ qty: 1, unit: '개' }) && isLow({ qty: 80, unit: 'g' }) && !isLow({ qty: 300, unit: 'g' }));
+  assert.deepEqual([-2, 0, 1, 3, 10, null].map(expLevel), ['bad', 'bad', 'bad', 'soon', 'ok', 'none']);
+});
