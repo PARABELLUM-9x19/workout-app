@@ -24,10 +24,13 @@ export function extractUrls(text, onlyInsta = false) {
   return out;
 }
 
-// 이미 요청했거나 레시피북에 있는 링크는 뺌
+// 이미 요청했거나 레시피북에 있는 링크는 뺌 (못 가져온 링크는 캡션 붙여 다시 보낼 수 있게 둠)
 export function newUrls(state, urls) {
   const seen = new Set([
-    ...(state.aiReqs ?? []).filter((r) => r.type === 'import').flatMap((r) => r.urls ?? []),
+    ...(state.aiReqs ?? []).filter((r) => r.type === 'import').flatMap((r) => {
+      const failed = new Set((r.result?.failed ?? []).map((f) => f.url));
+      return (r.urls ?? []).filter((u) => !failed.has(u));
+    }),
     ...(state.recipes ?? []).map((r) => r.source).filter(Boolean),
   ]);
   return [...new Set(urls)].filter((u) => !seen.has(u));
