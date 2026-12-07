@@ -555,3 +555,6 @@ a.lrow { text-decoration: none; }
 .fridge-edit { margin-top: 8px; padding: 8px 10px; border-radius: 12px; background: var(--surface); box-shadow: 0 0 0 1.5px var(--acc); }
 .fridge-edit .row { gap: 6px; flex-wrap: wrap; }
 .fridge-edit h3 { font-size: 1rem; }
+.shop-fold { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 6px; }
+.shop-fold summary .muted { font-weight: 400; }
+.buy-form { margin: 0 0 10px; padding: 10px; background: var(--field); border-radius: 12px; }
