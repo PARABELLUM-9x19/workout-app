@@ -10,7 +10,7 @@ import { extractUrls, newUrls, importRequests } from '../share.js';
 import { item, totals, recipeItems, mineItems, labelIngr, searchIngr, searchRecipes, matcher, stepOf as ingStep, findIngr, deductPantry } from '../ingredients.js';
 
 const SLOTS = ['아침', '점심', '저녁', '간식'];
-const ui = { day: null, q: '', rq: '', rn: 20, fav: false, all: false, meal: null, menu: null, b: null };
+const ui = { day: null, q: '', rq: '', rn: 20, fav: false, all: false, meal: null, talk: false, b: null };
 const pickedMeal = () => ui.meal ?? mealAt();
 const day = () => ui.day ?? today();
 const shift = (d, n) => { const x = new Date(`${d}T12:00:00`); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
@@ -267,7 +267,8 @@ function results() {
   if (!q) {
     const freq = frequentFoods(s).filter((f) => !mine.some((m) => m.name === f.name) && !book.some((r) => r.title === f.name)); // 내 메뉴·레시피는 아래에 따로
     const favs = book.map((r, i) => ({ r, i })).filter(({ r }) => r.fav).slice(0, 5);
-    return `${freq.length ? `<p class="label">자주 먹은 것</p>${freq.map((f) => row(f)).join('')}` : ''}
+    return `${freq.length ? `<p class="label">자주 먹은 것</p>${freq.slice(0, 3).map((f) => row(f)).join('')}` : ''}
+      ${freq.length > 3 ? `<details class="more"><summary class="small muted">자주 먹은 것 ${freq.length - 3}개 더</summary>${freq.slice(3).map((f) => row(f)).join('')}</details>` : ''}
       ${mine.length ? `<p class="label">내 메뉴</p>${mine.map((f) => row(f, true)).join('')}` : ''}
       ${favs.length ? `<p class="label">즐겨찾는 레시피</p>${favs.map(recipeRow).join('')}` : ''}
       ${book.length ? `<p class="small muted">레시피 ${book.length}개는 위 검색창에 이름·재료·초성으로 찾아.</p>` : ''}
@@ -284,16 +285,17 @@ export function dietAddView(slot) {
   slot = decodeURIComponent(slot ?? '');
   if (!SLOTS.includes(slot)) slot = '간식';
   ui.slot = slot;
+  // 말로 적기는 버튼으로 접어 두고, 누르면 검색창 바로 아래에 펼침
   return `<div class="row"><h2>${slot}에 추가</h2><button class="icon" data-act="dietBack" aria-label="닫기">✕</button></div>
     <input type="search" placeholder="음식·레시피 검색 (초성 OK)" data-input="dietQ" value="${esc(ui.q)}" autocomplete="off">
-    <div class="row2 add-ways"><button class="tint" data-act="bNew">재료로 만들기</button>
-      <label class="filebtn tint-label">사진으로 찾기<input type="file" accept="image/*" capture="environment" data-change="dietPhoto" hidden></label></div>
-    <div id="dietList">${results()}</div>
-    <form class="card" data-submit="aiMeal"><h3>말로 적기 <span class="small muted">(AI가 영양 계산)</span></h3>
-      ${menuPicker()}
+    <div class="add-ways three"><button class="tint" data-act="bNew">재료로 만들기</button>
+      <label class="filebtn tint-label">사진으로 찾기<input type="file" accept="image/*" capture="environment" data-change="dietPhoto" hidden></label>
+      <button class="tint ${ui.talk ? 'on' : ''}" data-act="talkToggle" aria-expanded="${!!ui.talk}">말로 적기</button></div>
+    ${ui.talk ? `<form class="card talk-form" data-submit="aiMeal">
       <textarea name="text" id="mealText" placeholder="예: 그릭요거트 100g, 블루베리 20g, 꿀 5g, 단백질파우더 1스쿱 쉐이크" required></textarea>
       <button class="tint big">${slot}에 한 끼로 보내기</button>
-      <p class="small muted">외식처럼 재료를 모를 때 편해. 계산은 예약된 분석이 돌 때 돼. 바로 기록하려면 ‘재료로 만들기’.</p></form>`;
+      <p class="small muted">외식처럼 재료를 모를 때 AI가 영양 계산. 예약된 분석(08:30·13:30·22:00) 때 반영돼.</p></form>` : ''}
+    <div id="dietList">${results()}</div>`;
 }
 
 // ---------- 재료 조정 화면: 레시피에서 시작하든 빈 상태에서 시작하든 같은 화면 ----------
@@ -386,14 +388,6 @@ if (typeof document !== 'undefined') {
 }
 
 // 전에 말로 적은 메뉴: 고르면 지난 재료를 불러와서 양만 고치게. 변형이 여럿이면 골라 쓰기
-function menuPicker() {
-  const menus = mealMenus(store.state.aiReqs);
-  if (!menus.length) return '';
-  const cur = menus.find((m) => m.name === ui.menu);
-  return `<div class="chips">${menus.map((m) => `<button type="button" class="chip ${m === cur ? 'on' : ''}" data-act="mealMenu" data-v="${esc(m.name)}">${esc(m.name)}${m.variants.length > 1 ? ` ${m.variants.length}` : ''}</button>`).join('')}</div>
-    ${cur && cur.variants.length > 1 ? `<div class="chips wrap">${cur.variants.map((v, i) => `<button type="button" class="chip" data-act="mealVariant" data-i="${i}">${esc(v.length > 28 ? `${v.slice(0, 28)}…` : v)}</button>`).join('')}</div>` : ''}`;
-}
-
 function addMeal(food) {
   const s = store.state;
   s.meals ??= [];
@@ -407,7 +401,7 @@ function addMeal(food) {
 export const dietActions = {
   dietDay({ d }) { const n = shift(day(), Number(d)); ui.day = n >= today() ? null : n; render(); },
   dietOpenAdd({ slot }) { ui.q = ''; go(`#dietadd/${encodeURIComponent(slot)}`); },
-  dietBack() { ui.q = ''; go('#diet'); },
+  dietBack() { ui.q = ''; ui.talk = false; go('#diet'); },
   dietQ(_, el) { ui.q = el.value; document.getElementById('dietList').innerHTML = results(); },
   dietAdd(_, el) { addMeal(JSON.parse(el.dataset.food)); },
   dietQty({ id, d }) {
@@ -447,16 +441,10 @@ export const dietActions = {
       commit();
     } catch (e) { toast(`보내기 실패: ${e.message}`); }
   },
-  mealMenu({ v }) {
-    ui.menu = ui.menu === v ? null : v;
-    const m = mealMenus(store.state.aiReqs).find((x) => x.name === ui.menu);
-    const t = document.getElementById('mealText').value;
+  talkToggle() {
+    ui.talk = !ui.talk;
     render();
-    document.getElementById('mealText').value = m ? m.variants[0] : t;
-  },
-  mealVariant({ i }) {
-    const m = mealMenus(store.state.aiReqs).find((x) => x.name === ui.menu);
-    document.getElementById('mealText').value = m.variants[Number(i)];
+    if (ui.talk) document.getElementById('mealText')?.focus();
   },
   async aiMeal(_, f) {
     const text = String(f.get('text')).trim();
@@ -467,7 +455,7 @@ export const dietActions = {
     try {
       await sendAiRequest(req);
       (store.state.aiReqs ??= []).push({ ...req, pantry: undefined, menus: undefined, status: 'sent' });
-      ui.menu = null;
+      ui.talk = false;
       toast(`보냈어. 계산되면 ${req.slot}에 들어가`);
       go('#diet'); commit();
     } catch (e) { toast(`보내기 실패: ${e.message}`); }
