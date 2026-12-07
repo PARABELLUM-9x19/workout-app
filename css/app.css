@@ -498,3 +498,46 @@ details.more summary { padding: 4px 0 8px; }
 .warmup .wu-dots i.ok { background: var(--ok); }
 a.lrow { text-decoration: none; }
 .finish-card { text-align: center; border: 1px solid var(--acc); } .finish-card .big { margin: 8px 0; }
+/* 냉장고 그림: 칸(선반)별 재료 타일, 양 게이지, 기한 색(초록·주황·빨강), 임박은 살짝 흔들림 */
+.fridge-sum { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 10px; }
+.fridge-sum a { margin-left: auto; }
+.fs { font-size: .8rem; font-weight: 700; padding: 4px 10px; border-radius: 999px; }
+.fs.bad { background: rgba(240,68,82,.16); color: var(--danger); } .fs.soon { background: rgba(255,181,71,.15); color: var(--warn); }
+.fs.low { background: rgba(71,149,255,.15); color: var(--blue); } .fs.ok { background: rgba(47,202,115,.15); color: var(--ok); }
+.fridge { position: relative; overflow: hidden; border-radius: 26px; padding: 10px 18px 10px 10px; background: linear-gradient(160deg, #3a4048, #262a31); box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 10px 30px rgba(0,0,0,.35); perspective: 900px; }
+.fridge-in { border-radius: 18px; background: radial-gradient(120% 60% at 50% 0%, rgba(190,225,255,.16), transparent 70%), #12161b; box-shadow: inset 0 0 0 1px rgba(255,255,255,.06); overflow: hidden; }
+.fridge-handle { position: absolute; right: 6px; top: 22%; width: 5px; height: 56px; border-radius: 3px; background: linear-gradient(#cfd6de, #7d8691); }
+.fridge-door { position: absolute; inset: 0; border-radius: 26px; background: linear-gradient(160deg, #4a515b, #2c3138); transform-origin: left center; opacity: 0; pointer-events: none; }
+.fridge.opening .fridge-door { animation: fdoor .7s cubic-bezier(.5,0,.3,1) both; }
+@keyframes fdoor { 0%, 15% { transform: rotateY(0); opacity: 1; } 100% { transform: rotateY(-100deg); opacity: 0; } }
+.shelf { padding: 8px 8px 10px; border-bottom: 3px solid rgba(190,225,255,.10); }
+.shelf:last-child { border-bottom: 0; }
+.shelf.s-v { background: linear-gradient(rgba(47,202,115,.07), rgba(47,202,115,.02)); } /* 야채칸 */
+.shelf.s-e { background: rgba(255,255,255,.025); } /* 문 칸 */
+.shelf-h { display: flex; justify-content: space-between; font-size: .75rem; font-weight: 700; color: var(--sub); margin: 0 2px 6px; }
+.shelf-h b { color: var(--muted); }
+.shelf-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); gap: 6px; }
+.shelf-empty { font-size: .75rem; color: var(--faint); padding: 6px 2px; }
+.ft { position: relative; display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 0; padding: 8px 4px 6px; border-radius: 12px; background: var(--surface2); border: 1.5px solid transparent; color: var(--fg); font: inherit; }
+.ft.ok { border-color: rgba(47,202,115,.55); } .ft.soon { border-color: var(--warn); } .ft.bad { border-color: var(--danger); background: rgba(240,68,82,.12); }
+.ft.sel { box-shadow: 0 0 0 2px var(--acc); }
+.ft-ic { font-size: 1.6rem; line-height: 1.1; }
+.ft-name { font-size: .72rem; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ft-q { font-size: .68rem; color: var(--muted); }
+.ft.low .ft-q { color: var(--blue); font-weight: 700; }
+.ft-exp { position: absolute; top: 3px; right: 3px; font-size: .6rem; font-weight: 800; padding: 1px 4px; border-radius: 6px; background: rgba(47,202,115,.2); color: var(--ok); }
+.ft.soon .ft-exp { background: rgba(255,181,71,.2); color: var(--warn); } .ft.bad .ft-exp { background: var(--danger); color: #fff; }
+.ft-bar { display: block; width: 80%; height: 4px; margin-top: 3px; border-radius: 2px; background: rgba(255,255,255,.08); overflow: hidden; }
+.ft-bar i { display: block; height: 100%; border-radius: 2px; background: var(--ok); transition: width .4s; }
+.ft.low .ft-bar i { background: var(--blue); }
+.ft.bad { animation: wiggle 2.6s ease-in-out infinite; }
+.fridge.opening .ft { animation: ftIn .35s calc(min(var(--i), 14) * 40ms + .45s) both; }
+.fridge.opening .ft.bad { animation: ftIn .35s calc(min(var(--i), 14) * 40ms + .45s) both, wiggle 2.6s 1.2s ease-in-out infinite; }
+@keyframes ftIn { from { transform: translateY(8px) scale(.85); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes wiggle { 0%, 80%, 100% { transform: rotate(0); } 84% { transform: rotate(-4deg); } 88% { transform: rotate(4deg); } 92% { transform: rotate(-3deg); } 96% { transform: rotate(2deg); } }
+.fridge-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 8px 2px 12px; }
+.fridge-legend .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-left: 4px; }
+.dot.ok { background: var(--ok); } .dot.soon { background: var(--warn); } .dot.bad { background: var(--danger); }
+.fridge-edit { margin-top: 8px; padding: 8px 10px; border-radius: 12px; background: var(--surface); box-shadow: 0 0 0 1.5px var(--acc); }
+.fridge-edit .row { gap: 6px; flex-wrap: wrap; }
+.fridge-edit h3 { font-size: 1rem; }

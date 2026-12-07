@@ -5,6 +5,7 @@ import { FOODS, foodFromRow } from '../foods.js';
 import { nutritionTargets, mealMenus, mealAt, mealProtein, mealsOn, dayTotals, waterTarget, waterOn, foodWaterOn, estWater, mealWater, workedOn, frequentFoods, aiShownOn, changeStock, undoNote, swapText, expDays, expiringSoon } from '../nutrition.js';
 import { sendAiRequest, syncOn, sync } from '../sync.js';
 import { resize } from '../photos.js';
+import { SHELVES, shelfOf, fillOf, isLow, expLevel } from '../fridge.js';
 import { extractUrls, newUrls, importRequests } from '../share.js';
 import { item, totals, recipeItems, mineItems, labelIngr, searchIngr, searchRecipes, matcher, stepOf as ingStep, findIngr, deductPantry } from '../ingredients.js';
 
@@ -77,8 +78,8 @@ function photoResults() {
 // ---------- 말로 적기: 장보기·먹은 것·남은 것 → AI가 재고·식단에 반영 ----------
 const UNITS = ['개', 'g', 'kg', '팩', '봉', 'ml', 'L', '장', '줌'];
 const fmtQ = (x) => (x.qty ? `${Math.round(x.qty * 100) / 100}${x.unit}` : '');
-function noteResults() {
-  return dayReqs('note').filter((r) => !r.seen).map((r) => {
+function noteResults(only = () => true) {
+  return dayReqs('note').filter((r) => !r.seen && only(r)).map((r) => {
     if (r.status === 'sent') return `<section class="card"><div class="row"><b>${r.slot ? `${r.slot} 계산 중` : '알아듣는 중'}</b><span class="status warn"><i></i>대기</span></div><p class="small muted">“${esc(r.text)}” · 예약된 분석이 돌면 반영돼 (08:30·13:30·22:00에 처리)</p><div class="row2"><button class="ghost" data-act="aiRefresh">지금 확인</button><button class="ghost" data-act="aiSeen" data-id="${r.id}">취소</button></div></section>`;
     const d = r.done ?? { pantry: [], meals: [] };
     return `<section class="card"><div class="row"><b>반영했어</b><span class="small muted">“${esc(r.text.slice(0, 24))}${r.text.length > 24 ? '…' : ''}”</span></div>
@@ -196,22 +197,51 @@ export function queueImport(text, onlyInsta = false) {
 const stepOf = (u) => ({ g: 100, ml: 100, kg: 0.5, L: 0.5 })[u] ?? 1;
 // 소비기한 표시: 지남·오늘·3일 이내는 빨갛게
 const expTag = (d) => (d == null ? '' : d < 0 ? `<span class="small warn">기한 ${-d}일 지남</span>` : d === 0 ? '<span class="small warn">오늘까지</span>' : d <= 3 ? `<span class="small warn">D-${d}</span>` : `<span class="small muted">D-${d}</span>`);
+const expShort = (d) => (d == null ? '' : d < 0 ? '지남' : d === 0 ? '오늘' : `D-${d}`);
 const plusDays = (n) => { const d = new Date(); d.setDate(d.getDate() + n); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+// 냉장고 화면에 처음 들어올 때만 문 여는 애니메이션 (수량 바꿔서 다시 그릴 땐 안 함)
+let fridgeFresh = true;
+addEventListener('hashchange', () => { fridgeFresh = true; });
+
+function fridgeTile({ x, d }, i) {
+  const lv = expLevel(d), low = isLow(x);
+  return `<button class="ft ${lv} ${low ? 'low' : ''} ${ui.sel === x.id ? 'sel' : ''}" style="--i:${i}" data-act="fridgePick" data-id="${x.id}" aria-label="${esc(x.name)} ${fmtQ(x)} ${expShort(d)}">
+    ${d != null ? `<span class="ft-exp">${expShort(d)}</span>` : ''}<span class="ft-ic" aria-hidden="true">${shelfOf(x.name)[1]}</span>
+    <span class="ft-name">${esc(x.name)}</span><span class="ft-q">${fmtQ(x)}</span><i class="ft-bar"><i style="width:${Math.round(fillOf(x) * 100)}%"></i></i></button>`;
+}
+function fridgeEdit(x, d) {
+  return `<div class="fridge-edit"><div class="row"><h3>${shelfOf(x.name)[1]} ${esc(x.name)} <span class="small muted">${fmtQ(x)}</span> ${expTag(d)}</h3><button class="icon" data-act="fridgePick" data-id="${x.id}" aria-label="닫기">✕</button></div>
+    <div class="row"><label class="small muted">기한 <input type="date" class="exp-date" data-change="stockExp" data-id="${x.id}" value="${x.exp ?? ''}" aria-label="${esc(x.name)} 소비기한"></label>
+      <span class="qty"><button class="icon" data-act="stock" data-id="${x.id}" data-d="-${stepOf(x.unit)}" aria-label="줄이기">−</button><button class="icon" data-act="stock" data-id="${x.id}" data-d="${stepOf(x.unit)}" aria-label="늘리기">+</button><button class="chip" data-act="stockDone" data-id="${x.id}">다 먹음</button></span></div></div>`;
+}
 
 export function pantryView() {
   const s = store.state;
   const t = today();
+  const anim = fridgeFresh; fridgeFresh = false;
   // 기한 급한 것 먼저, 기한 없는 건 이름순으로 뒤에
   const pantry = (s.pantry ?? []).map((x) => ({ x, d: expDays(x.exp, t) })).sort((a, b) => (a.d ?? 1e9) - (b.d ?? 1e9) || a.x.name.localeCompare(b.x.name));
   const shop = s.shop ?? [];
   const unitSel = `<select name="unit">${UNITS.map((u) => `<option>${u}</option>`).join('')}</select>`;
-  const urgent = pantry.filter(({ d }) => d != null && d <= 3).length;
+  const bad = pantry.filter(({ d }) => expLevel(d) === 'bad').length, soon = pantry.filter(({ d }) => expLevel(d) === 'soon').length, low = pantry.filter(({ x }) => isLow(x)).length;
+  const sel = pantry.find(({ x }) => x.id === ui.sel);
+  let n = 0;
+  const shelves = SHELVES.map(([k, label, ic]) => {
+    const on = pantry.filter(({ x }) => shelfOf(x.name)[0] === k);
+    return `<div class="shelf s-${k}"><div class="shelf-h"><span>${ic} ${label}</span><b>${on.length || ''}</b></div>
+      <div class="shelf-row">${on.map((p) => fridgeTile(p, n++)).join('') || '<span class="shelf-empty">비었어</span>'}</div>
+      ${sel && on.includes(sel) ? fridgeEdit(sel.x, sel.d) : ''}</div>`;
+  }).join('');
+  const waiting = reqs('note').filter((r) => r.from === 'pantry' && r.status === 'sent').length;
   return `<div class="row"><h1 class="hello">냉장고</h1><button class="icon" data-act="dietBack" aria-label="닫기">✕</button></div>
-    <section class="card"><div class="row"><h3>재고 ${pantry.length}</h3><a class="small" href="#recipes">레시피북 ›</a></div>
-      ${urgent ? `<p class="small warn">기한 임박·지난 재료 ${urgent}개. 레시피 추천 때 임박한 걸 먼저 써.</p>` : ''}
-      ${pantry.map(({ x, d }) => `<div class="food-row"><div><span>${esc(x.name)} ${expTag(d)}</span><span class="small muted">${fmtQ(x)}</span>
-          <input type="date" class="exp-date" data-change="stockExp" data-id="${x.id}" value="${x.exp ?? ''}" aria-label="${esc(x.name)} 소비기한"></div>
-        <span class="qty"><button class="icon" data-act="stock" data-id="${x.id}" data-d="-${stepOf(x.unit)}" aria-label="줄이기">−</button><button class="icon" data-act="stock" data-id="${x.id}" data-d="${stepOf(x.unit)}" aria-label="늘리기">+</button><button class="chip" data-act="stockDone" data-id="${x.id}">다 먹음</button></span></div>`).join('') || '<p class="muted small">비어 있어. 아래에서 넣거나 식단 탭 ‘말로 적기’에 장본 걸 적어줘.</p>'}
+    <div class="fridge-sum">${bad ? `<span class="fs bad">${bad} 지남·내일까지</span>` : ''}${soon ? `<span class="fs soon">${soon} 3일 안에</span>` : ''}${low ? `<span class="fs low">${low} 얼마 안 남음</span>` : ''}${!bad && !soon && !low && pantry.length ? '<span class="fs ok">다 넉넉해</span>' : ''}<a class="small" href="#recipes">레시피북 ›</a></div>
+    <div class="fridge ${anim ? 'opening' : ''}"><div class="fridge-in">${shelves}</div><i class="fridge-handle" aria-hidden="true"></i><i class="fridge-door" aria-hidden="true"></i></div>
+    <p class="small muted fridge-legend"><i class="dot ok"></i>넉넉 <i class="dot soon"></i>3일 안 <i class="dot bad"></i>지남·내일까지 · 칸 눌러서 수량·기한 고쳐</p>
+    ${noteResults((r) => r.from === 'pantry').join('')}
+    <section class="card"><h3>넣기</h3>
+      <form data-submit="fridgeNote"><textarea name="text" placeholder="말로 쭉: 계란 30개, 닭가슴살 2kg 12/20까지, 우유 1L 샀어 / 양파 다 씀" required></textarea>
+        <div class="row2"><button>말로 보내기</button><label class="filebtn tint-label">사진으로 넣기<input type="file" accept="image/*" capture="environment" data-change="fridgePhoto" hidden></label></div>
+        <p class="small muted">${waiting ? `${waiting}개 알아듣는 중 (08:30·13:30·22:00에 처리) · ` : ''}장본 거·영수증·냉장고 안을 찍어도 돼. AI가 읽어서 재고에 넣어줘.</p></form>
       <form data-submit="stockAdd" class="grid3"><input name="name" placeholder="재료" required><input name="qty" inputmode="decimal" placeholder="양" required>${unitSel}<button class="primary">넣기</button>
         <div class="full exp-row"><label class="small muted">기한 <input type="date" name="exp" aria-label="소비기한(선택)"></label>${[3, 7, 14].map((n) => `<button type="button" class="chip" data-act="expQuick" data-n="${n}">+${n === 7 ? '1주' : n === 14 ? '2주' : `${n}일`}</button>`).join('')}</div></form></section>
     <section class="card"><h3>장보기 ${shop.filter((x) => !x.done).length}</h3>
@@ -452,6 +482,22 @@ export const dietActions = {
   stock({ id, d }) { const x = store.state.pantry.find((y) => y.id === id); changeStock(store.state.pantry, x.name, Number(d), x.unit, uid); commit(); },
   stockAdd(_, f) { changeStock((store.state.pantry ??= []), String(f.get('name')).trim(), Number(f.get('qty')) || 1, f.get('unit'), uid, f.get('exp') || undefined); commit(); },
   stockExp({ id }, el) { const x = store.state.pantry.find((y) => y.id === id); if (el.value) x.exp = el.value; else delete x.exp; commit(); },
+  fridgePick({ id }) { ui.sel = ui.sel === id ? null : id; render(); },
+  // 냉장고에서 말로·사진으로 넣기: 말로 적기(note)와 같은 길. 사진이면 같은 이름 .jpg를 AI가 읽어 재고에 + 로 넣음
+  async fridgeNote(_, f, photo) {
+    const text = photo ? '냉장고 사진' : String(f.get('text')).trim();
+    if (!text) return;
+    if (photo && !syncOn()) return toast('나 탭에서 자동 동기화를 먼저 연결해줘 (사진은 내 비공개 레포로 보내져)');
+    const req = { id: uid(), type: 'note', from: 'pantry', text, date: today(), createdAt: new Date().toISOString(), pantry: store.state.pantry ?? [], ...(photo ? { photo: true } : {}) };
+    if (photo) toast('사진 보내는 중…');
+    try {
+      await sendAiRequest(req, photo ? await resize(photo, 1600) : undefined);
+      (store.state.aiReqs ??= []).push({ ...req, pantry: undefined, status: 'sent' });
+      toast('보냈어. 알아듣고 재고에 넣으면 여기 떠');
+      commit();
+    } catch (e) { toast(`보내기 실패: ${e.message}`); }
+  },
+  fridgePhoto(_, el) { const file = el.files?.[0]; el.value = ''; if (file) dietActions.fridgeNote(null, null, file); },
   stockDone({ id }) { const x = store.state.pantry.find((y) => y.id === id); store.state.pantry = store.state.pantry.filter((y) => y.id !== id); toast(`${x.name} 다 먹음`); commit(); },
   expQuick({ n }, el) { el.form.exp.value = plusDays(Number(n)); },
   shopAdd(_, f) { (store.state.shop ??= []).push({ id: uid(), name: String(f.get('name')).trim(), qty: Number(f.get('qty')) || 0, unit: f.get('unit') }); commit(); },
