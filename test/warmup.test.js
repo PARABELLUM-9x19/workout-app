@@ -34,3 +34,13 @@ test('워밍업 표시가 있어도 세트·주간 세트·연속 일수는 본�
   assert.equal(weeklySummary(s, 1)[0].sets, 1);
   assert.equal(dayStreak(s), 1);
 });
+
+test('워밍업 동작마다 그림(스틱맨 애니메이션)·주의 한 줄이 있음', async () => {
+  const { hasAnim, moveFrame } = await import('../js/stickman.js');
+  const all = [...warmupPlan(FULL, ['밴드']), ...warmupPlan(FULL, []), ...warmupPlan(['core'], [])];
+  for (const m of all) {
+    assert.ok(hasAnim(m.id), m.name);
+    assert.ok(m.tip, m.name);
+    for (const t of [0, 0.7, 1.9, 3.3]) { const f = moveFrame(m.id, t); assert.ok(f.svg.includes('<line') && !f.svg.includes('NaN'), `${m.name} ${t}초`); }
+  }
+});

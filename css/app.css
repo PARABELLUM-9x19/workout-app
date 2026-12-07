@@ -476,6 +476,15 @@ button[data-act=recipeFav][aria-pressed=true] { color: var(--acc); border-color:
 .warmup .wu-list { list-style: none; margin: 10px 0 6px; padding: 0; display: grid; gap: 6px; }
 .warmup .wu-list li { padding: 8px 10px; border-radius: 12px; background: rgba(255,255,255,.04); border: 1px solid transparent; }
 .warmup .wu-list li small { display: block; color: var(--muted); font-size: .78rem; margin-top: 2px; }
-.warmup .wu-list li.cur { border-color: var(--ok); background: rgba(63,174,106,.12); }
-.warmup .wu-list li.ok { opacity: .5; }
-.warmup .wu-list li.ok span:first-child::after { content: ' ✓'; color: var(--ok); }
+.warmup .wu-stage { position: relative; margin: 10px 0 8px; border-radius: 14px; background: var(--surface2); }
+.warmup .wu-stage svg { display: block; width: 100%; height: auto; max-height: 220px; }
+.warmup .wu-phase { position: absolute; left: 12px; top: 10px; right: 12px; font-size: .8rem; font-weight: 700; color: var(--ok); }
+.warmup .wu-head b:first-child { font-size: 1.05rem; }
+.warmup .wu-clock { font-size: 1.5rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.warmup .wu-bar { height: 4px; border-radius: 2px; background: rgba(255,255,255,.08); overflow: hidden; margin: 4px 0 8px; }
+.warmup .wu-bar i { display: block; height: 100%; background: var(--ok); transition: width .5s linear; }
+.warmup .wu-ctrl { display: grid; grid-template-columns: 1fr 1.4fr 1fr; gap: 8px; margin-top: 10px; }
+.warmup .wu-dots { display: flex; gap: 4px; }
+.warmup .wu-dots i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.15); }
+.warmup .wu-dots i.cur { background: var(--acc); }
+.warmup .wu-dots i.ok { background: var(--ok); }
