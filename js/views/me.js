@@ -1,5 +1,5 @@
-// 나 탭: 신체 기록, 설정, 백업, 종목 관리
-import { store, commit, render, esc, today, download, toast, go } from '../store.js';
+// 나 탭: 메뉴 행 목록 + 하위 화면(신체 기록, 눈바디, 덤벨, 설정, 알림, 동기화, 백업)
+import { store, commit, render, esc, today, download, toast } from '../store.js';
 import { syncOn, status as syncStatus, sync, connect, disconnect, scheduleSync } from '../sync.js';
 import { allPhotos, putPhoto, delPhoto, resize } from '../photos.js';
 import { weightTrend, trendText } from '../stats.js';
@@ -38,18 +38,54 @@ const remindNote = {
   nobg: '이 브라우저는 앱이 꺼져 있을 때 알림을 못 띄워. 홈 화면에 설치한 크롬 앱에서 다시 켜줘.',
 };
 
-export function meView() {
+// 첫 화면은 한 줄 요약 행만. 누르면 #me/<키> 하위 화면 (해시라 폰 뒤로가기 = 나 탭으로)
+const ICON = {
+  history: '<rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+  stats: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  coach: '<path d="M4 5h16v11H9l-5 4z"/><path d="M9 10h.01M12 10h.01M15 10h.01"/>',
+  routines: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>',
+  exercises: '<path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/>',
+  body: '<path d="M5 20h14l-1.5-11h-11z"/><circle cx="12" cy="6" r="2.5"/><path d="M12 13l2-2"/>',
+  photo: '<rect x="3" y="6" width="18" height="14" rx="3"/><circle cx="12" cy="13" r="3.5"/><path d="M8.5 6l1.5-2.5h4L15.5 6"/>',
+  db: '<path d="M3 12h18"/><rect x="5" y="7" width="3" height="10" rx="1"/><rect x="16" y="7" width="3" height="10" rx="1"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
+  alarm: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 21h4"/>',
+  sync: '<path d="M20 11a8 8 0 0 0-14.5-4.5M4 13a8 8 0 0 0 14.5 4.5"/><path d="M5 3v4h4M19 21v-4h-4"/>',
+  backup: '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M4 18v2h16v-2"/>',
+};
+const row = (href, ic, title, sub, cls = '') => `<a class="lrow" href="${href}"><span class="ic gray"><svg viewBox="0 0 24 24">${ICON[ic]}</svg></span><span class="tx">${title}<small class="${cls}">${sub}</small></span><span class="end">›</span></a>`;
+
+const PAGES = { body: ['신체 기록', bodyPage], photo: ['눈바디', photoPage], db: ['내 덤벨', dbPage], settings: ['운동 설정', settingsPage], alarm: ['알림·소리', alarmPage], sync: ['자동 동기화', syncCard], backup: ['백업', backupPage] };
+
+// 하위 화면 뒤로: 나 탭에서 들어왔으면 history.back (폰 뒤로가기와 같은 흐름), 바로 열었으면 나 탭으로 바꿔치기
+let fromMe = false;
+window.addEventListener('hashchange', (e) => { fromMe = new URL(e.oldURL).hash === '#me'; });
+
+export function meView(sub) {
+  const page = PAGES[sub];
+  if (page) {
+    return `<div class="subhead"><button class="icon" data-act="meBack" aria-label="뒤로"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h1 class="hello">${page[0]}</h1></div>${page[1]()}`;
+  }
+  const s = store.state;
+  const st = s.settings;
+  const last = s.body.filter((b) => b.weight).sort((a, b) => b.date.localeCompare(a.date))[0];
+  const h = st.height / 100;
+  const bodySub = last ? `${last.weight}kg${h ? ` · BMI ${(last.weight / (h * h)).toFixed(1)}` : ''}${last.fat ? ` · 체지방 ${last.fat}%` : ''} · ${last.date.slice(5).replace('-', '/')}` : '체중·체지방·허리 적기';
+  if (!ph.list) loadPhotos();
+  const days = s.lastBackup ? Math.floor((Date.now() - new Date(s.lastBackup)) / 864e5) : null;
+  const opts = dumbbellOptions(st.db);
+  const at = syncStatus.at ? `${Math.max(0, Math.round((Date.now() - syncStatus.at) / 60000))}분 전` : '';
+  return `<h1 class="hello">나</h1>
+    <div class="group">${row('#history', 'history', '기록', '지난 운동, 달력')}${row('#stats', 'stats', '통계', '세트, 신기록, 주간 리포트')}${row('#coach', 'coach', 'AI 코치', '물어보기, 메모 반영')}${row('#routines', 'routines', '루틴 설정', '종목 묶음, 장비·목표 바꿔 다시 추천')}${row('#exercises', 'exercises', '종목 관리', '메모, 부위, 휴식 시간')}</div>
+    <div class="group">${row('#me/body', 'body', '신체 기록', esc(bodySub))}${row('#me/photo', 'photo', '눈바디', ph.list?.length ? `사진 ${ph.list.length}장` : '사진 찍어 비교')}</div>
+    <div class="group">${row('#me/db', 'db', '내 덤벨', `1개 ${opts[0].w}~${opts.at(-1).w}kg · ${opts.length}단계`)}${row('#me/settings', 'settings', '운동 설정', `${st.unit} · 휴식 ${st.rest ? `${st.rest}초` : '끔'}${st.wakeLock ? ' · 화면 켜둠' : ''}`)}${row('#me/alarm', 'alarm', '알림·소리', `알림음 ${BEEP_LEVELS[st.beepVol ?? 'high']?.[0] ?? ''} · 매일 알림 ${st.remindHour == null ? '끔' : `${st.remindHour}시`}`)}${row('#me/sync', 'sync', '자동 동기화', syncOn() ? `연결됨${at ? ` · ${at}` : ''}${syncStatus.msg ? ' · 오류' : ''}` : '꺼짐', syncStatus.msg ? 'warn' : '')}${row('#me/backup', 'backup', '백업', `마지막 파일 백업 ${days === null ? '없음' : `${days}일 전`}`, !syncOn() && (days === null || days > 7) ? 'warn' : '')}</div>`;
+}
+
+function bodyPage() {
   const s = store.state;
   const st = s.settings;
   const body = s.body.slice().sort((a, b) => b.date.localeCompare(a.date));
-  const days = s.lastBackup ? Math.floor((Date.now() - new Date(s.lastBackup)) / 864e5) : null;
-  const db = st.db;
-  const opts = dumbbellOptions(db);
-  const half = db.plates.find((p) => p.w === 0.5);
-  const preset = Object.entries(DB_PRESETS).find(([, ps]) => ps.every((x) => db.plates.some((p) => p.w === x.w && p.n === x.n)))?.[0] ?? '';
-  return `<h1 class="hello">나</h1>
-    <div class="group"><a class="lrow" href="#history"><span class="ic gray"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg></span><span class="tx">기록<small>지난 운동, 달력</small></span><span class="end">›</span></a><a class="lrow" href="#stats"><span class="ic gray"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span><span class="tx">통계<small>세트, 신기록, 주간 리포트</small></span><span class="end">›</span></a><a class="lrow" href="#coach"><span class="ic gray"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M9 10h.01M12 10h.01M15 10h.01"/></svg></span><span class="tx">AI 코치<small>물어보기, 메모 반영</small></span><span class="end">›</span></a><a class="lrow" href="#routines"><span class="ic gray"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg></span><span class="tx">루틴 설정<small>앱이 알아서 돌리는 종목 묶음</small></span><span class="end">›</span></a></div>
-    <form class="card" data-submit="addBody"><h3>신체 기록</h3>
+  return `<form class="card" data-submit="addBody">
       <input type="date" name="date" value="${today()}" aria-label="날짜">
       <div class="row2"><input name="weight" inputmode="decimal" placeholder="체중 kg">
         <input name="fat" inputmode="decimal" placeholder="체지방 %"></div>
@@ -61,32 +97,50 @@ export function meView() {
       ${(() => { const t = weightTrend(s.body, st.goal); return t ? `<p class="small ${t.verdict === 'ok' ? '' : 'warn'}">${esc(trendText(t, st.goal))}</p>` : ''; })()}
       ${body.slice(0, 5).map((b) => `<div class="row small"><span>${b.date}</span><span>${b.weight ?? '-'}kg${b.fat ? ` · ${b.fat}%` : ''}${b.waist ? ` · 허리 ${b.waist}` : ''}${b.muscle ? ` · 근육 ${b.muscle}` : ''}</span>
         <button class="icon" data-act="rmBody" data-id="${b.id}" aria-label="삭제">✕</button></div>`).join('')}
-    </form>
-    ${photoCard()}
-    <button class="big" data-act="goExercisesList">종목 관리 (메모, 부위, 휴식 시간)</button>
-    <section class="card"><h3>내 덤벨</h3>
+    </form>`;
+}
+
+function dbPage() {
+  const db = store.state.settings.db;
+  const opts = dumbbellOptions(db);
+  const half = db.plates.find((p) => p.w === 0.5);
+  const preset = Object.entries(DB_PRESETS).find(([, ps]) => ps.every((x) => db.plates.some((p) => p.w === x.w && p.n === x.n)))?.[0] ?? '';
+  return `<section class="card">
       <label>구성 <select data-change="dbPreset">${Object.keys(DB_PRESETS).map((k) => `<option ${k === preset ? 'selected' : ''}>${k}</option>`).join('')}${preset ? '' : '<option selected>직접 입력</option>'}</select></label>
       <label class="check"><input type="checkbox" data-change="dbHalf" ${half?.n ? 'checked' : ''}> 0.5kg 원판 있음 (한쪽 1장씩)</label>
       <div class="row2"><label>손잡이 kg <input type="number" inputmode="decimal" step="0.1" data-change="dbHandle" value="${db.handle}"></label>
         <label>잠금 장치 kg <input type="number" inputmode="decimal" step="0.1" data-change="dbLock" value="${db.lock ?? 0}"></label></div>
       <p class="muted small">덤벨 1개 기준, 두 개 똑같이 맞춰. 잠금 2.5kg는 추정값이라 저울로 재보면 정확해져 (잠금 2개 합).</p>
       <p class="muted small">덤벨 1개 ${opts[0].w}~${opts.at(-1).w}kg, ${opts.length}단계 · 원판 ${db.plates.map((p) => `${p.w}kg ${p.n}장`).join(', ')} (덤벨 1개 기준)</p>
-    </section>
-    ${'<button class="big ghost" data-act="goRoutines">장비·목표 바꾸고 루틴 다시 추천받기</button>'}
-    <section class="card"><h3>설정</h3>
+    </section>`;
+}
+
+function settingsPage() {
+  const st = store.state.settings;
+  return `<section class="card">
       <label>단위 <select data-change="setting" data-k="unit">${['kg', 'lb'].map((u) => `<option ${u === st.unit ? 'selected' : ''}>${u}</option>`).join('')}</select></label>
       <label>덤벨 외 무게 +/- 단위 <input type="number" inputmode="decimal" step="0.25" data-change="setting" data-k="step" value="${st.step}"></label>
       <label>기본 휴식 시간(초, 0이면 끔) <input type="number" inputmode="numeric" data-change="setting" data-k="rest" value="${st.rest}"></label>
       ${st.equipment.includes('헬스장') ? `<label>바벨 봉 무게 <input type="number" inputmode="decimal" data-change="setting" data-k="bar" value="${st.bar}"></label>` : ''}
+      <label class="check"><input type="checkbox" data-change="setting" data-k="wakeLock" ${st.wakeLock ? 'checked' : ''}> 운동 중 화면 꺼짐 방지</label>
+      <p class="muted small">단위를 바꿔도 이미 적은 숫자는 변환되지 않아.</p>
+    </section>`;
+}
+
+function alarmPage() {
+  const st = store.state.settings;
+  return `<section class="card">
       <label>타이머 알림음 <select data-change="setting" data-k="beepVol">${Object.entries(BEEP_LEVELS).map(([k, [l]]) => `<option value="${k}" ${(st.beepVol ?? 'high') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <button class="ghost" data-act="beepTest">소리 들어보기</button>
-      <label class="check"><input type="checkbox" data-change="setting" data-k="wakeLock" ${st.wakeLock ? 'checked' : ''}> 운동 중 화면 꺼짐 방지</label>
       <label>매일 운동 알림 (그 시간까지 안 했으면) <select data-change="remindHour">${[null, 7, 8, 12, 17, 18, 19, 20, 21, 22].map((h) => `<option value="${h ?? ''}" ${h === (st.remindHour ?? null) ? 'selected' : ''}>${h == null ? '끔' : `${h}시 이후`}</option>`).join('')}</select></label>
       ${st.remindHour != null ? `<p class="muted small">${remindNote[st.remindNote] ?? remindNote.ok}</p>` : ''}
-      <p class="muted small">단위를 바꿔도 이미 적은 숫자는 변환되지 않아.</p>
-    </section>
-    ${syncCard()}
-    <section class="card"><h3>백업</h3>
+    </section>`;
+}
+
+function backupPage() {
+  const s = store.state;
+  const days = s.lastBackup ? Math.floor((Date.now() - new Date(s.lastBackup)) / 864e5) : null;
+  return `<section class="card">
       <p class="small">데이터는 이 폰 안에만 저장돼. 폰 바꾸거나 브라우저 데이터 지우기 전에 백업해 둬.</p>
       ${syncOn() ? '<p class="muted small">자동 동기화가 켜져 있어서 기록은 GitHub에 계속 저장되고 있어. 파일 백업은 추가 보험.</p>' : ''}
       <p class="${!syncOn() && (days === null || days > 7) ? 'warn' : 'muted'} small">마지막 파일 백업: ${days === null ? '없음' : `${days}일 전`}</p>
@@ -98,7 +152,7 @@ export function meView() {
 
 function syncCard() {
   if (!syncOn()) {
-    return `<form class="card" data-submit="syncConnect"><h3>자동 동기화</h3>
+    return `<form class="card" data-submit="syncConnect">
       <p class="small">기록을 내 <b>비공개</b> GitHub 레포에 자동 저장해. 폰 바꿔도, 다른 기기에서도 그대로 이어져.</p>
       <input name="repo" value="PARABELLUM-9x19/workout-data" aria-label="레포 이름" autocomplete="off">
       <input name="token" type="password" placeholder="GitHub 토큰 (github_pat_...)" autocomplete="off" required aria-label="토큰">
@@ -106,17 +160,17 @@ function syncCard() {
       <button class="primary big">연결</button></form>`;
   }
   const at = syncStatus.at ? `${Math.max(0, Math.round((Date.now() - syncStatus.at) / 60000))}분 전` : '아직';
-  return `<section class="card"><h3>자동 동기화</h3>
+  return `<section class="card">
     <p class="small">${esc(store.state.settings.syncRepo)} · 마지막 동기화 ${at}</p>
     ${syncStatus.msg ? `<p class="warn small">${esc(syncStatus.msg)}</p>` : ''}
     <p class="muted small">식단 AI "바로 처리"는 Gemini 무료 등급이라 보낸 글·사진이 구글 모델 학습·검토에 쓰일 수 있어.</p>
     <div class="row2"><button data-act="syncNow">${syncStatus.busy ? '동기화 중…' : '지금 동기화'}</button><button class="ghost" data-act="syncOff">연결 해제</button></div></section>`;
 }
 
-function photoCard() {
-  if (!ph.list) { loadPhotos(); return '<section class="card"><h3>눈바디</h3><p class="muted small">불러오는 중…</p></section>'; }
+function photoPage() {
+  if (!ph.list) { loadPhotos(); return '<section class="card"><p class="muted small">불러오는 중…</p></section>'; }
   const cmp = ph.sel.map((id) => ph.list.find((p) => p.id === id)).filter(Boolean).sort((a, b) => a.date.localeCompare(b.date));
-  return `<section class="card"><h3>눈바디</h3>
+  return `<section class="card">
     <label class="big filebtn">사진 추가<input type="file" accept="image/*" data-change="addPhoto" hidden></label>
     ${ph.list.length ? `<p class="muted small">두 장 눌러서 비교 · ${syncOn() ? '사진도 비공개 레포에 같이 동기화돼' : '사진은 이 폰에만 있어 (자동 동기화 켜면 같이 저장돼)'}</p>
     <div class="photos">${ph.list.map((p) => `<figure class="${ph.sel.includes(p.id) ? 'sel' : ''}"><button class="icon" data-act="pickPhoto" data-id="${p.id}" style="padding:0;width:100%"><img src="${ph.urls[p.id]}" alt="${p.date}"></button><figcaption>${p.date}</figcaption></figure>`).join('')}</div>
@@ -158,8 +212,7 @@ export const meActions = {
     commit();
     loadPhotos();
   },
-  goExercisesList() { go('#exercises'); },
-  goRoutines() { go('#routines'); },
+  meBack() { if (fromMe) history.back(); else location.replace('#me'); },
   dbPreset(_, el) {
     const db = store.state.settings.db;
     if (!DB_PRESETS[el.value]) return;

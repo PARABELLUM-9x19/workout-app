@@ -558,3 +558,8 @@ a.lrow { text-decoration: none; }
 .shop-fold { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 6px; }
 .shop-fold summary .muted { font-weight: 400; }
 .buy-form { margin: 0 0 10px; padding: 10px; background: var(--field); border-radius: 12px; }
+/* 나 탭 하위 화면 머리: 뒤로 + 제목 */
+.subhead { display: flex; align-items: center; gap: 4px; margin-left: -8px; }
+.subhead .hello { margin: 0; }
+.subhead .icon svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.subhead + * { margin-top: 14px; }
