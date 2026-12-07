@@ -2,7 +2,7 @@
 import { store, commit, render, esc, toast, go, today, fmtDate, aiFold } from '../store.js';
 import { uid } from '../db.js';
 import { FOODS, foodFromRow } from '../foods.js';
-import { nutritionTargets, mealMenus, mealAt, mealProtein, mealsOn, dayTotals, waterTarget, waterOn, foodWaterOn, estWater, mealWater, workedOn, frequentFoods, changeStock, undoNote, swapText, expDays, expiringSoon } from '../nutrition.js';
+import { nutritionTargets, mealMenus, mealAt, mealProtein, mealsOn, dayTotals, waterTarget, waterOn, foodWaterOn, estWater, mealWater, workedOn, frequentFoods, aiShown, changeStock, undoNote, swapText, expDays, expiringSoon } from '../nutrition.js';
 import { sendAiRequest, syncOn, sync } from '../sync.js';
 import { resize } from '../photos.js';
 import { extractUrls, newUrls, importRequests } from '../share.js';
@@ -55,12 +55,12 @@ export function dietView() {
 const reqs = (type) => (store.state.aiReqs ?? []).filter((r) => r.type === type);
 // 사진·말로 적기 결과를 한 묶음으로 접어 둠
 function aiResults() {
-  const list = [...reqs('photo').filter((r) => !r.applied), ...reqs('note').filter((r) => !r.seen)];
+  const list = [...reqs('photo').filter((r) => !r.applied && aiShown(r, today())), ...reqs('note').filter((r) => !r.seen && aiShown(r, today()))];
   const wait = list.filter((r) => r.status === 'sent').length;
   return aiFold('diet', 'AI 반영 내역', [...photoResults(), ...noteResults()], { wait, fresh: list.length - wait });
 }
 function photoResults() {
-  return reqs('photo').filter((r) => !r.applied).map((r) => {
+  return reqs('photo').filter((r) => !r.applied && aiShown(r, today())).map((r) => {
     if (r.status === 'sent') return `<section class="card"><div class="row"><b>사진 분석 대기 중</b><span class="status warn"><i></i>${r.slot}</span></div><p class="small muted">예약된 분석이 돌면 결과가 와 (보통 1시간 안). 앱을 열 때마다 확인해.</p><div class="row2"><button class="ghost" data-act="aiRefresh">지금 확인</button><button class="ghost" data-act="aiDismiss" data-id="${r.id}">취소</button></div></section>`;
     if (r.status === 'error' || !r.result?.items?.length) return `<section class="card"><b>사진 분석 실패</b><p class="small muted">${esc(r.result?.note || '결과를 못 읽었어. 다시 찍거나 직접 입력해줘.')}</p><button class="ghost" data-act="aiDismiss" data-id="${r.id}">닫기</button></section>`;
     const items = r.result.items;
@@ -77,7 +77,7 @@ function photoResults() {
 const UNITS = ['개', 'g', 'kg', '팩', '봉', 'ml', 'L', '장', '줌'];
 const fmtQ = (x) => (x.qty ? `${Math.round(x.qty * 100) / 100}${x.unit}` : '');
 function noteResults() {
-  return reqs('note').filter((r) => !r.seen).map((r) => {
+  return reqs('note').filter((r) => !r.seen && aiShown(r, today())).map((r) => {
     if (r.status === 'sent') return `<section class="card"><div class="row"><b>${r.slot ? `${r.slot} 계산 중` : '알아듣는 중'}</b><span class="status warn"><i></i>대기</span></div><p class="small muted">“${esc(r.text)}” · 예약된 분석이 돌면 반영돼 (보통 1시간 안)</p><div class="row2"><button class="ghost" data-act="aiRefresh">지금 확인</button><button class="ghost" data-act="aiSeen" data-id="${r.id}">취소</button></div></section>`;
     const d = r.done ?? { pantry: [], meals: [] };
     return `<section class="card"><div class="row"><b>반영했어</b><span class="small muted">“${esc(r.text.slice(0, 24))}${r.text.length > 24 ? '…' : ''}”</span></div>

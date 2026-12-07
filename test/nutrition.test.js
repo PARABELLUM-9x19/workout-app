@@ -71,3 +71,12 @@ test('expiringSoon: 오늘~3일, 지난 건 빼고 급한 순', () => {
   const p = [{ name: 'a', exp: '2026-12-05' }, { name: 'b', exp: '2026-12-09' }, { name: 'c', exp: '2026-12-06' }, { name: 'd', exp: '2026-12-10' }, { name: 'e' }];
   assert.deepEqual(expiringSoon(p, '2026-12-06'), [{ name: 'c', exp: '2026-12-06', days: 0 }, { name: 'b', exp: '2026-12-09', days: 3 }]);
 });
+
+test('AI 반영 내역: 대기는 항상, 끝난 건 오늘 보낸 것만', async () => {
+  const { aiShown } = await import('../js/nutrition.js');
+  const at = (h, d) => new Date(2026, 11, d, h).toISOString();
+  assert.equal(aiShown({ status: 'sent', createdAt: at(9, 5) }, '2026-12-07'), true);
+  assert.equal(aiShown({ status: 'done', createdAt: at(9, 6) }, '2026-12-07'), false);
+  assert.equal(aiShown({ status: 'done', createdAt: at(1, 7) }, '2026-12-07'), true);
+  assert.equal(aiShown({ status: 'error', createdAt: at(23, 6) }, '2026-12-07'), false);
+});

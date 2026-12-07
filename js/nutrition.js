@@ -33,6 +33,8 @@ export function mealProtein(goalP, leftP, meal) {
 
 // 물: 체중 × 33ml (없으면 2L), 운동한 날 +500ml. 50ml 단위
 const ymdOf = (d) => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+// AI 반영 내역: 대기 중인 건 날짜 상관없이, 끝난 건 오늘 보낸 것만 보여줌 (지난 날 것은 이미 반영됐으니 숨김)
+export const aiShown = (r, day) => r.status === 'sent' || !r.createdAt || ymdOf(r.createdAt) === day;
 export const workedOn = (state, day) => state.workouts.some((x) => x.finished && ymdOf(x.date) === day);
 export function waterTarget(state, day) {
   const w = state.body.filter((b) => b.weight).sort((a, b) => a.date.localeCompare(b.date)).at(-1)?.weight;
