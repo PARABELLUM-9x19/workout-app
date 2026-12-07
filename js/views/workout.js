@@ -28,6 +28,8 @@ let stuckIds = new Set(); // 정체 종목 (화면 그릴 때 한 번 계산)
 const warm = { id: null, i: -1, end: 0, left: null, fin: false }; // 운동 전 워밍업: 지금 동작, 도는 중이면 끝 시각, 멈췄으면 남은 초
 
 const RPES = ['', 6, 7, 7.5, 8, 8.5, 9, 9.5, 10];
+// RPE 뜻: 그 세트 끝나고 몇 개 더 할 수 있었나
+const RPE_TXT = { 6: '4개 이상 더 가능', 7: '3개 더 가능', 7.5: '2~3개 더', 8: '2개 더 가능', 8.5: '1~2개 더', 9: '1개 더 가능', 9.5: '겨우 끝냄', 10: '한계, 더 못 함' };
 const usesDb = (ex) => ex?.kind === 'w' && ex.needs?.includes('덤벨');
 const dbOpts = () => dumbbellOptions(store.state.settings.db);
 const deloadOn = () => !!deloadAdvice(store.state)?.active; // 디로드 주간엔 무게 안 올림
@@ -316,7 +318,7 @@ function entryCard(wo, e, i) {
     ${setup}
     <div class="row2 opts">
       <button class="chip t-${d.type}" data-act="cycleType" ${k}>${SET_TYPES[d.type]} 세트</button>
-      <select data-change="draftRpe" ${k} aria-label="RPE">${RPES.map((v) => `<option value="${v}" ${String(v) === String(d.rpe) ? 'selected' : ''}>${v ? `RPE ${v}` : '힘든 정도 -'}</option>`).join('')}</select>
+      <select data-change="draftRpe" ${k} aria-label="RPE">${RPES.map((v) => `<option value="${v}" ${String(v) === String(d.rpe) ? 'selected' : ''}>${v ? `${v} · ${RPE_TXT[v]}` : '힘든 정도 (몇 개 더 가능?)'}</option>`).join('')}</select>
     </div>
     ${ex.kind === 't'
       ? `<div class="row2"><button data-act="addSet" data-i="${i}">✓ 기록만</button><button class="primary" data-act="runTimed" data-i="${i}">${d.r}초 시작</button></div>`
