@@ -6,6 +6,8 @@ on:
   push:
     branches: [main]
     paths: ['native/**', '.github/workflows/apk.yml', 'icon-512.png']
+  pull_request:
+    paths: ['native/**', '.github/workflows/apk.yml', 'icon-512.png']
 permissions:
   contents: write
 concurrency: apk
@@ -18,7 +20,8 @@ jobs:
         with: { node-version: 24 }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
-      - uses: android-actions/setup-android@v3
+      - name: 안드로이드 SDK 약관 동의 (러너에 SDK는 이미 깔려 있음)
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
       - name: Capacitor 설치와 android 프로젝트 생성
         working-directory: native
         run: |
@@ -29,7 +32,12 @@ jobs:
       - name: APK 빌드
         working-directory: native/android
         run: ./gradlew assembleRelease --no-daemon
+      - name: PR이면 빌드 파일만 보관
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with: { name: fitlog-apk, path: native/android/app/build/outputs/apk/release/app-release.apk }
       - name: Releases에 올리기
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
