@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { findIngr, item, totals, recipeItems, mineItems, labelIngr, searchIngr, chosung, searchRecipes, stepOf, deductPantry } from '../js/ingredients.js';
+import { findIngr, item, totals, recipeItems, mineItems, labelIngr, searchIngr, chosung, searchRecipes, stepOf, deductPantry, scaleQty, scaleUses, convertUnit, unitGuess } from '../js/ingredients.js';
 
 test('findIngr: 구체적인 이름 먼저, 별칭', () => {
   assert.equal(findIngr('계란 흰자').name, '달걀 흰자');
@@ -87,4 +87,34 @@ test('deductPantry: 같은 재료(계란=달걀), 단위 달라도 무게로', (
 test('recipeItems: 표 재료만으로 넘치면 줄여서 레시피 합계에 맞춤', () => {
   const r = { kcal: 200, p: 10, c: 5, f: 10, uses: [{ name: '두부', qty: 200, unit: 'g' }, { name: '달걀', qty: 2, unit: '개' }, { name: '비밀소스', qty: 20, unit: 'g' }] };
   assert.equal(totals(recipeItems(r)).kcal, 200);
+});
+
+test('scaleQty/scaleUses: 인분 바꾸면 개수는 0.5 단위, g은 정수', () => {
+  assert.deepEqual(scaleUses([{ name: '사과', qty: 1, unit: '개' }, { name: '계란', qty: 1, unit: '개' }, { name: '오트밀', qty: 30, unit: 'g' }], 2).map((u) => u.qty), [2, 2, 60]);
+  assert.equal(scaleQty(1, '개', 0.5), 0.5);
+  assert.equal(scaleQty(1, '개', 1.5), 1.5);
+  assert.equal(scaleQty(3, '개', 0.5), 1.5);
+  assert.equal(scaleQty(0.3, '큰술', 1), 0.3); // 1인분은 그대로
+  assert.equal(scaleQty(35, 'g', 1.5), 53);
+  assert.deepEqual(scaleUses(['소금'], 2), ['소금']);
+});
+
+test('convertUnit: 단위 바꾸면 양(무게)·칼로리 유지, 스푼 환산은 표 우선', () => {
+  const x = item('설탕', 12, 'g');
+  const y = convertUnit(x, '큰술');
+  assert.equal(y.qty, 1); // 설탕 큰술 12g
+  assert.equal(Math.round(y.per.kcal * y.qty), Math.round(x.per.kcal * x.qty));
+  assert.equal(unitGuess('설탕', '큰술'), false);
+  assert.equal(unitGuess('전분가루', '작은술'), true);
+  assert.equal(convertUnit(item('계란', 0, 'g'), '개').qty, 0);
+});
+
+test('recipeItems: 양 없는 재료는 맞는 단위로 (계란 0g → 0개)', () => {
+  const rows = recipeItems({ kcal: 130, uses: [{ name: '사과', qty: 1, unit: '개' }, { name: '계란', qty: 0, unit: 'g' }, { name: '설탕', qty: 0, unit: 'g' }] });
+  assert.deepEqual(rows.map((x) => x.unit), ['개', '개', 'g']);
+});
+
+test('recipeItems: 양 비어 있던 표 재료는 레시피 합계 맞추기에 안 끌려감', () => {
+  const rows = recipeItems({ kcal: 130, p: 3.5, uses: [{ name: '사과', qty: 1, unit: '개' }, { name: '계란', qty: 0, unit: 'g' }] });
+  assert.equal(Math.round(rows[1].per.p * 10) / 10, 6.2); // 계란 1개 표 값
 });
