@@ -178,3 +178,11 @@ export function mealMenus(aiReqs = []) {
   }
   return [...by.values()];
 }
+
+// AI 반영 내역에 보일 요청: 대기 중은 늘, 결과 난 건 그날(d) 것만 (지난 날 건 이미 반영돼서 숨김)
+export function aiShownOn(r, d) {
+  if (r.status === 'sent') return true;
+  const at = r.createdAt ? new Date(r.createdAt) : null;
+  const day = r.date ?? (at && new Date(at - at.getTimezoneOffset() * 6e4).toISOString().slice(0, 10));
+  return day === d;
+}

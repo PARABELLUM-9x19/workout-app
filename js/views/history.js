@@ -14,7 +14,7 @@ function capturePending(s) {
   const wait = list.filter((r) => r.status === 'sent').length;
   return aiFold('cardio', '운동 캡처', list.map((r) => `<section class="card"><div class="row"><b>${r.status === 'sent' ? '운동 캡처 읽는 중…' : '캡처를 못 읽었어'}</b>
       ${r.status === 'sent' ? '' : `<button class="icon" data-act="cardioSeen" data-id="${r.id}" aria-label="닫기">✕</button>`}</div>
-    <p class="muted small">${r.status === 'sent' ? '3시간마다(아침 7시~밤 10시) 읽어서 기록에 넣어. 끝나면 달력에 바로 떠' : esc(r.result?.note || '거리나 시간이 안 보여. 요약 화면으로 다시 캡처해줘')}</p></section>`), { wait, fresh: list.length - wait });
+    <p class="muted small">${r.status === 'sent' ? '하루 3번(08:30·13:30·22:00) 읽어서 기록에 넣어. 끝나면 달력에 바로 떠' : esc(r.result?.note || '거리나 시간이 안 보여. 요약 화면으로 다시 캡처해줘')}</p></section>`), { wait, fresh: list.length - wait });
 }
 
 const pad2 = (n) => String(n).padStart(2, '0');
