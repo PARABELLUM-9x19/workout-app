@@ -7,6 +7,7 @@ import { dumbbellOptions, dbCount, nearest, stepWeight, sideText, changeText, du
 import { recommendToday } from '../recommend.js';
 import { openPicker } from './picker.js';
 import { GUIDES, videoLink } from '../guides.js';
+import { targetTags, countNote } from '../target.js';
 import { setupForm } from './setup.js';
 import { quickPlan } from '../generator.js';
 import { ROTATE_DAYS } from '../rotate.js';
@@ -318,8 +319,9 @@ function entryCard(wo, e, i) {
       ${i < wo.entries.length - 1 ? `<button class="icon" data-act="moveEntry" data-i="${i}" data-d="1" aria-label="아래로">↓</button>` : ''}
       <button class="icon ${swapI === i ? 'on' : ''}" data-act="swapOpen" data-i="${i}" aria-label="종목 바꾸기"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg></button>
       <button class="icon" data-act="rmEntry" data-i="${i}" aria-label="종목 빼기">✕</button></span></div>
+    ${targetTags(ex)}
     ${swapI === i ? swapList(wo, e, i) : ''}
-    <p class="muted small">${e.target ? `목표 ${big && (wPend || e.sets.some((x) => x.type === 'w')) ? '웜업 1 + ' : ''}${fmtTarget(ex, e.target)}` : ''}${prev ? `${e.target ? ' · ' : ''}지난번 ${prev.map((x) => `${x.type === 'w' ? 'W' : ''}${fmtSet(ex, x, true)}`).join(', ')}` : ''}</p>
+    <p class="muted small">${e.target ? `목표 ${big && (wPend || e.sets.some((x) => x.type === 'w')) ? '웜업 1 + ' : ''}${fmtTarget(ex, e.target)}${countNote(ex) ? ` · <b class="cnt">${countNote(ex)}</b>` : ''}` : ''}${prev ? `${e.target ? ' · ' : ''}지난번 ${prev.map((x) => `${x.type === 'w' ? 'W' : ''}${fmtSet(ex, x, true)}`).join(', ')}` : ''}</p>
     ${e.target ? setProgress(e.target.sets, done, wPend ? 'next' : big && e.sets.some((x) => x.type === 'w') ? 'on' : '') : ''}
     ${aiFor(e.exerciseId)?.why ? `<p class="note">🤖 ${esc(aiFor(e.exerciseId).why)}</p>` : ''}
     ${ex.note ? `<p class="note">${esc(ex.note)}</p>` : ''}
