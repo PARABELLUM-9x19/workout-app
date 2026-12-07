@@ -11,7 +11,9 @@ test('매일 전신 벌크업 60분: 팔 위주 구성과 주간 세트', () => 
   const day = (name) => Object.fromEntries(routines.find((r) => r.name === name).items.map((i) => [byId[i.exerciseId].name, `${i.sets}x${i.reps}`]));
   const A = day('전신 A'), B = day('전신 B');
   assert.equal(A['해머컬'], '2x12');
-  assert.equal(A['덤벨 카프 레이즈'], '3x12');
+  assert.equal(A['덤벨 카프 레이즈'], '3x15');
+  assert.equal(A['덤벨 벤치프레스'].split('x')[1], '8'); // 상체 복합 저반복
+  assert.equal(A['고블릿 스쿼트'].split('x')[1], '12'); // 하체는 덤벨 무게 한계라 12
   assert.equal(B['오버헤드 트라이셉스 익스텐션'], '2x12');
   assert.equal(B['라잉 트라이셉스 익스텐션'], undefined);
   const w = Object.fromEntries(MUSCLES.map((m) => [m, 0]));

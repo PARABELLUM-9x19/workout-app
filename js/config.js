@@ -152,3 +152,16 @@ export const DEFAULT_EXERCISES = [
 
 // 장비 라벨 → 바벨(봉 무게 원판 계산용) 여부
 export const BARBELL = new Set(['벤치프레스', '스쿼트', '데드리프트', '오버헤드프레스', '바벨로우']);
+
+// 벌크업 목표 횟수: 저반복(무겁게)과 고반복(가볍게)을 종목 성격으로 나눔
+// - 상체 큰 복합(프레스·로우): 8회. 무게를 올리기 좋고 근력도 같이 늚
+// - 하체 복합(스쿼트·힌지·런지·힙): 12회. 덤벨 무게 한계가 있어서 횟수로 강도를 채움
+// - 팔·코어, 플라이·풀오버처럼 늘어난 자세 고립: 12회
+// - 측면·후면 어깨, 종아리: 15회. 작은 근육·관절 부담 적게 (근육 성장은 6~30회 모두 비슷, 한계 가까이만 가면 됨)
+const UPPER = new Set(['push_h', 'push_v', 'pull_h', 'pull_v']);
+const HIGH = new Set(['side', 'rear', 'calf']);
+export function hyperReps(ex, pattern = ex?.pattern) {
+  if (HIGH.has(pattern)) return 15;
+  if (UPPER.has(pattern) && !/플라이|풀오버/.test(ex?.name ?? '')) return 8;
+  return 12;
+}
