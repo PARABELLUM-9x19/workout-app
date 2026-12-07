@@ -574,8 +574,13 @@ a.lrow { text-decoration: none; }
 /* 기록: 이 달 전체 한 줄 목록, 접힌 메모 */
 .daylink { width: 100%; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 12px 0; font-weight: 500; text-align: left; }
 .daylink:last-child { border-bottom: 0; }
-details.more .note { margin: 0 0 6px; }
+.memo { background: var(--surface2); border-radius: 8px; margin: 0 0 6px; overflow: hidden; }
+.memo b { display: flex; align-items: center; gap: 8px; padding: 8px 12px; font-size: .88rem; border-bottom: 1px solid var(--line2); }
+.memo p { margin: 0; padding: 8px 12px 10px; font-size: .88rem; font-weight: 400; line-height: 1.55; color: var(--sub); white-space: pre-wrap; }
+button.danger-link { display: block; margin: 14px auto 0; color: var(--danger); text-decoration-color: currentColor; }
+#toast .link { font-size: inherit; margin-left: 6px; }
 .cook-card b.ok { color: var(--ok); }
 .cook-go { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
 .cook-go .serv { margin: 0; flex-wrap: nowrap; }
 .cook-go .primary { flex: 1; white-space: nowrap; }
+.memo b .tdots { margin-right: 0; }

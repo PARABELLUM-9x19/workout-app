@@ -1,5 +1,5 @@
 // 기록 탭: 달력, 연속 기록, 운동 목록 (수정·삭제)
-import { store, commit, esc, aiFold, exName, exById, active, unit, fmtDate, fmtDur, go, toast, fmtSet } from '../store.js';
+import { store, commit, removeWorkout, esc, aiFold, exName, exById, active, unit, fmtDate, fmtDur, go, toast, fmtSet } from '../store.js';
 import { workoutVolume, weekStreak, working } from '../stats.js';
 import { uid } from '../db.js';
 import { syncOn, sendAiRequest } from '../sync.js';
@@ -30,7 +30,8 @@ function cardioBody(wo) {
       <label>거리(km) <input type="number" name="km" step="0.01" inputmode="decimal" value="${c.km || ''}"></label>
       <label>시간(시:분:초) <input name="t" inputmode="numeric" value="${hms(c.sec || 0)}"></label>
       <label>상승 고도(m) <input type="number" name="elev" inputmode="numeric" value="${c.elev ?? ''}"></label>
-      <div class="row2"><button type="button" class="ghost" data-act="cardioEdit" data-id="">취소</button><button>저장</button></div></form>`;
+      <div class="row2"><button type="button" class="ghost" data-act="cardioEdit" data-id="">취소</button><button>저장</button></div>
+      <button type="button" class="link danger-link" data-act="rmWorkout" data-id="${wo.id}">이 기록 삭제</button></form>`;
   }
   const sp = c.splits?.length ? `<details><summary class="small muted">구간 ${c.splits.length}개</summary>${c.splits.map((x, i) => `<p class="small">${i + 1}. ${x.km ? `${x.km}km ` : ''}${hms(x.sec)}${x.km && x.sec ? ` · ${Math.round((x.km / (x.sec / 3600)) * 10) / 10}km/h` : ''}</p>`).join('')}</details>` : '';
   return `<p>${esc(cardioLine(c))}</p>
@@ -40,10 +41,11 @@ function cardioBody(wo) {
 
 // 메모(운동 전체·종목별·안 한 종목)는 접어두고 눌러서 펼침
 function notes(wo) {
-  const list = [...(wo.note ? [['', wo.note]] : []), ...wo.entries.filter((e) => e.note).map((e) => [exName(e.exerciseId), e.note]),
-    ...(wo.left ?? []).filter(({ e }) => e.note).map(({ e }) => [`${exName(e.exerciseId)} (안 함)`, e.note])];
+  const list = [...(wo.note ? [['오늘 운동', wo.note]] : []), ...wo.entries.filter((e) => e.note).map((e) => [exName(e.exerciseId), e.note, e.exerciseId]),
+    ...(wo.left ?? []).filter(({ e }) => e.note).map(({ e }) => [`${exName(e.exerciseId)} (안 함)`, e.note, e.exerciseId])];
   if (!list.length) return '';
-  return `<details class="more"><summary class="small muted">메모 ${list.length}개</summary>${list.map(([n, x]) => `<p class="note small">${n ? `<b>${esc(n)}</b> ` : ''}${esc(x)}</p>`).join('')}</details>`;
+  // 위: 종목명(주동 부위 색 점, 기록 목록과 같은 점), 아래: 메모 본문
+  return `<details class="more"><summary class="small muted">메모 ${list.length}개</summary>${list.map(([n, x, id]) => `<div class="memo"><b>${id ? targetDots(exById(id)) : ''}${esc(n)}</b><p>${esc(x)}</p></div>`).join('')}</details>`;
 }
 
 function calendar(days, shownDay) {
@@ -85,13 +87,13 @@ export function historyView() {
     ${shownDay ? `<div class="row"><p class="label">${view.sel == null && !(isThisMonth && shownDay === t.getDate()) ? '최근 · ' : ''}${view.m + 1}월 ${shownDay}일${dayMeals.length ? ` · 식단 ${Math.round(dayMeals.reduce((n, m) => n + m.kcal * (m.qty ?? 1), 0))}kcal, 단백질 ${Math.round(dayMeals.reduce((n, m) => n + m.p * (m.qty ?? 1), 0))}g` : ''}</p>${inMonth.length > shown.length ? '<button class="chip" data-act="calDay" data-d="all">이 달 전체</button>' : ''}</div>` : ''}
     ${shown.map((wo) => `<section class="card">
       <div class="row"><h3>${fmtDate(wo.date)}${routineName(wo.routineId, wo) ? ` <span class="muted small">${esc(routineName(wo.routineId, wo))}</span>` : ''}</h3>
-        <span>${wo.cardio ? `<button class="icon" data-act="cardioEdit" data-id="${wo.id}" aria-label="고치기"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg></button>` : ''}${wo.entries.length ? `<button class="icon" data-act="editWorkout" data-id="${wo.id}" aria-label="수정"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg></button>` : ''}
-        <button class="icon" data-act="rmWorkout" data-id="${wo.id}" aria-label="삭제">✕</button></span></div>
+        <span>${wo.cardio ? `<button class="icon" data-act="cardioEdit" data-id="${wo.id}" aria-label="고치기"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg></button>` : ''}${wo.entries.length ? `<button class="icon" data-act="editWorkout" data-id="${wo.id}" aria-label="수정"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg></button>` : ''}</span></div>
       ${wo.cardio ? cardioBody(wo) : ''}
       ${wo.entries.map((e) => `<p>${targetDots(exById(e.exerciseId))}${esc(exName(e.exerciseId))} <span class="muted small">${e.sets.map((x) => `${x.type === 'w' ? 'W' : ''}${fmtSet(exById(e.exerciseId), x, true)}${x.pr ? ' PR' : ''}`).join(', ')}</span></p>`).join('')}
       ${(wo.left ?? []).filter(({ e }) => e.note).map(({ e }) => `<p>${esc(exName(e.exerciseId))} <span class="muted small">안 함</span></p>`).join('')}
       <p class="muted small">${wo.warmup === 'done' ? '워밍업 ✓ · ' : ''}${wo.end ? `${fmtDur(new Date(wo.end) - new Date(wo.date))}${wo.entries.length ? ' · ' : ''}` : ''}${wo.entries.length ? `${wo.entries.reduce((n, e) => n + working(e.sets).length, 0)}세트` : ''}${workoutVolume(wo) ? ` · 볼륨 ${workoutVolume(wo).toLocaleString()}${unit()}` : ''}</p>
       ${notes(wo)}
+      ${wo.entries.length || wo.cardio ? '' : `<button class="link small danger-link" data-act="rmWorkout" data-id="${wo.id}">기록 삭제</button>`}
     </section>`).join('') || (all ? '' : `<p class="muted">${view.sel ? '이 날은 운동 기록이 없어.' : '이 달엔 기록이 없어.'}</p>`)}`;
 }
 
@@ -132,9 +134,5 @@ export const historyActions = {
     go('#today');
     commit();
   },
-  rmWorkout({ id }) {
-    if (!confirm('이 기록을 삭제할까?')) return;
-    store.state.workouts = store.state.workouts.filter((w) => w.id !== id);
-    commit();
-  },
+  rmWorkout({ id }) { if (removeWorkout(store.state.workouts.find((w) => w.id === id))) view.edit = null; }, // 삭제는 수정 화면 안에만
 };

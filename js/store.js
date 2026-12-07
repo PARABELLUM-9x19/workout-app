@@ -50,12 +50,29 @@ export const today = () => {
   const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10);
 };
 
-export function toast(msg) {
+export function toast(msg, undo) {
   const el = document.getElementById('toast');
   el.textContent = msg;
+  if (undo) { // 되돌리기 버튼 달린 토스트는 조금 더 오래
+    const b = document.createElement('button'); b.className = 'link'; b.textContent = '되돌리기';
+    b.onclick = () => { el.classList.remove('show'); undo(); };
+    el.append(' ', b);
+  }
   el.classList.add('show');
   clearTimeout(toast.t);
-  toast.t = setTimeout(() => el.classList.remove('show'), 2600);
+  toast.t = setTimeout(() => el.classList.remove('show'), undo ? 6000 : 2600);
+}
+
+// 운동 기록 삭제: 확인 한 번 더 + 몇 초간 되돌리기. 수정 중이던 기록은 원래대로 돌려서 보관
+export function removeWorkout(wo) {
+  if (!confirm('이 날 운동 기록이 통째로 사라져. 삭제할까?')) return false;
+  const s = store.state;
+  if (wo.orig) { Object.assign(wo, wo.orig, { finished: true }); delete wo.orig; }
+  const i = s.workouts.indexOf(wo);
+  s.workouts.splice(i, 1);
+  commit();
+  toast('기록 삭제했어', () => { s.workouts.splice(Math.min(i, s.workouts.length), 0, wo); commit(); toast('되돌렸어'); });
+  return true;
 }
 
 export function download(name, text, type) {
