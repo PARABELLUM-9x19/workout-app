@@ -109,6 +109,7 @@ function syncCard() {
   return `<section class="card"><h3>자동 동기화</h3>
     <p class="small">${esc(store.state.settings.syncRepo)} · 마지막 동기화 ${at}</p>
     ${syncStatus.msg ? `<p class="warn small">${esc(syncStatus.msg)}</p>` : ''}
+    <p class="muted small">식단 AI "바로 처리"는 Gemini 무료 등급이라 보낸 글·사진이 구글 모델 학습·검토에 쓰일 수 있어.</p>
     <div class="row2"><button data-act="syncNow">${syncStatus.busy ? '동기화 중…' : '지금 동기화'}</button><button class="ghost" data-act="syncOff">연결 해제</button></div></section>`;
 }
 
