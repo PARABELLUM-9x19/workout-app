@@ -5,7 +5,7 @@ import { writeFileSync } from 'node:fs';
 import { jointsOf } from '../js/stickman.js';
 import { exModel } from '../js/exanim.js';
 
-const FLOOR = 200, INK = '#333', SW = 1.9, WS = 1.55; // WS: 몸 굵기 배율
+const FLOOR = 200, INK = '#333', SW = 2.4, WS = 1.7; // WS: 몸 굵기 배율
 const r1 = (n) => Math.round(n * 10) / 10;
 const rad = (d) => (d * Math.PI) / 180;
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1]], addv = (a, b) => [a[0] + b[0], a[1] + b[1]], mul = (a, k) => [a[0] * k, a[1] * k];
@@ -56,7 +56,7 @@ class Pic {
     const d = `M${points.map((p) => this.P(p)).join('L')}${close ? 'Z' : ''}`;
     this.s += `<path d="${d}" fill="${close ? fill : 'none'}" stroke="${stroke ? INK : 'none'}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"/>`;
   }
-  curve(points, w = 1) { // 근육선: 부드럽게
+  curve(points, w = 1.35) { // 근육선: 부드럽게
     if (points.length < 2) return;
     let d = `M${this.P(points[0])}`;
     for (let i = 1; i < points.length - 1; i++) { const m = lerp(points[i], points[i + 1], 0.5); d += `Q${this.P(points[i])} ${this.P(m)}`; }
@@ -98,7 +98,7 @@ function torsoDraw(pic, hip, sh, front, ph) {
     pic.poly([...left, ...right.reverse()]);
     const c = (s, o) => addv(lerp(hip, sh, s), mul(N, o));
     pic.curve([c(0.12, 0), c(0.5, 0.3), c(0.82, 0)], 1); // 가운데 선
-    for (const s of [0.2, 0.35, 0.5]) pic.curve([c(s, -5), c(s, 0), c(s, 5)], 1); // 복근 칸
+    for (const s of [0.2, 0.35, 0.5]) pic.curve([c(s, -5), c(s, 0), c(s, 5)], 1.35); // 복근 칸
     pic.curve([c(0.62, -10), c(0.68, -5), c(0.64, 0), c(0.68, 5), c(0.62, 10)], 1); // 가슴
     pic.curve([c(0.9, -12), c(0.95, 0), c(0.9, 12)], 1); // 승모
     return { hw, N, T };
@@ -108,7 +108,7 @@ function torsoDraw(pic, hip, sh, front, ph) {
   pic.poly(outline);
   const line = (a, b, off, k = 6) => pic.curve(Array.from({ length: k + 1 }, (_, i) => R.at(a + ((b - a) * i) / k, typeof off === 'function' ? off(i / k) : off)));
   line(0.12, 0.58, 0.18, 5); // 복직근 선
-  for (const s of [0.2, 0.33, 0.46]) pic.curve([R.at(s, 0.05), R.at(s + 0.01, 0.4), R.at(s, 0.8)], 1); // 복근 칸
+  for (const s of [0.2, 0.33, 0.46]) pic.curve([R.at(s, 0.05), R.at(s + 0.01, 0.4), R.at(s, 0.8)], 1.35); // 복근 칸
   pic.curve([R.at(0.62, 0.95), R.at(0.7, 0.45), R.at(0.8, 0.7)], 1); // 가슴
   line(0.5, 0.88, (t) => -0.5 - 0.1 * t, 5); // 광배·등
   pic.curve([R.at(0.86, -0.9), R.at(0.94, -0.3), R.at(0.96, 0.3)], 1); // 승모
@@ -189,8 +189,8 @@ function heatOf(J, front, Np, ox, oy) {
   add('chest', [E(on(0.76, front ? 0 : 3), front ? 15 : 8, front ? 5 : 5.5, front ? 0 : ta)]);
   add('upper_back', [E(on(0.7, front ? 0 : -3), 12, 5, ta)]);
   add('lower_back', [E(on(0.25, front ? 0 : -3), 8, 4.5, ta)]);
-  add('abs', [E(on(0.32, front ? 0 : 2), front ? 6 : 9, front ? 12 : 4, front ? 90 : ta)]);
-  add('obliques', front ? [E(on(0.32, 8), 3.5, 11, 90), E(on(0.32, -8), 3.5, 11, 90)] : [E(on(0.34, 0), 8, 3, ta)]);
+  add('abs', [E(on(front ? 0.55 : 0.32, front ? 0 : 2), front ? 6 : 9, front ? 12 : 4, front ? 90 : ta)]);
+  add('obliques', front ? [E(on(0.55, 9), 3.5, 11, 90), E(on(0.55, -9), 3.5, 11, 90)] : [E(on(0.34, 0), 8, 3, ta)]);
   const seg = (a, b, w) => (front ? sides : [0]).length ? [S(a, b, w)] : [];
   add('gluteal', [E(addv(hip, mul(nf, -3)), 8.5, 7, ta)]);
   add('quadriceps', legs.map((l, i) => S(lerp(hip, l[0], 0.12), lerp(hip, l[0], 0.95), 9)));
@@ -218,7 +218,7 @@ for (const [name, id, over] of JOBS) {
   if (!m) throw new Error(`동작 없음: ${name}`);
   const frames = [m.keys[0].pose, m.keys[1].pose].map((p) => render(m, p));
   const xs = frames.flatMap((f) => f.pic.pts.map((p) => p[0])), ys = frames.flatMap((f) => f.pic.pts.map((p) => p[1]));
-  const pad = 8, x0 = Math.floor(Math.min(...xs) - pad), y0 = Math.floor(Math.min(...ys) - pad), w = Math.ceil(Math.max(...xs) + pad) - x0, h = Math.ceil(Math.max(...ys) + pad) - y0;
+  const pad = 4, x0 = Math.floor(Math.min(...xs) - pad), y0 = Math.floor(Math.min(...ys) - pad), w = Math.ceil(Math.max(...xs) + pad) - x0, h = Math.ceil(Math.max(...ys) + pad) - y0;
   ['r', 't'].forEach((k, i) => {
     writeFileSync(new URL(`../img/ex/${id}-${k}.svg`, import.meta.url), `<svg viewBox="${x0} ${y0} ${w} ${h}" xmlns="http://www.w3.org/2000/svg"><rect x="${x0}" y="${y0}" width="${w}" height="${h}" fill="#fff"/>${frames[i].pic.s}</svg>`);
   });
