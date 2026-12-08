@@ -9,6 +9,7 @@ import { applyNote } from './nutrition.js';
 import { addImported } from './share.js';
 import { allPhotos, putPhoto, delPhoto } from './photos.js';
 import { cardioWorkout, latestWeight } from './cardio.js';
+import { explain, NET_MSG } from './syncerr.js';
 import { noteRequests, applyNoteReply } from './notes.js';
 
 const TOKEN = 'workout-app/ghtoken';
@@ -31,12 +32,16 @@ const enc = (s) => {
 const dec = (b64) => new TextDecoder().decode(Uint8Array.from(atob(b64.replace(/\s/g, '')), (c) => c.charCodeAt(0)));
 
 async function gh(path, opt = {}, tk = token(), accept = 'application/vnd.github+json') {
-  const r = await fetch(`https://api.github.com/${path}`, {
-    ...opt, cache: 'no-store',
-    headers: { Authorization: `Bearer ${tk}`, Accept: accept, 'X-GitHub-Api-Version': '2022-11-28', ...(opt.body ? { 'Content-Type': 'application/json' } : {}) },
-  });
-  if (r.status === 404) return null;
-  if (!r.ok) throw new Error(r.status === 401 ? '토큰이 틀렸거나 만료됐어' : r.status === 403 ? '토큰 권한 부족 (Contents 읽기/쓰기 필요)' : `GitHub 오류 ${r.status}`);
+  let r;
+  try {
+    r = await fetch(`https://api.github.com/${path}`, {
+      ...opt, cache: 'no-store',
+      headers: { Authorization: `Bearer ${tk}`, Accept: accept, 'X-GitHub-Api-Version': '2022-11-28', ...(opt.body ? { 'Content-Type': 'application/json' } : {}) },
+    });
+  } catch { throw new Error(NET_MSG); }
+  const write = opt.method === 'PUT';
+  if (r.status === 404 && !write) return null;
+  if (!r.ok) throw new Error(explain(r.status, r.headers.get('x-ratelimit-remaining') === '0', write));
   return accept.endsWith('raw') ? r.text() : r.json();
 }
 
@@ -69,7 +74,9 @@ function take(remote) {
 
 // 양쪽 비교: 원격만 바뀜 → 받기, 폰만 바뀜 → 올리기, 둘 다 → 물어보기
 export async function sync(manual = false) {
-  if (!syncOn() || status.busy || !navigator.onLine || !check()) return;
+  if (!syncOn() || status.busy) return;
+  if (!navigator.onLine) { if (manual) toast(NET_MSG); return; }
+  if (!check()) { if (manual) toast('다른 창에서 앱이 열려 있어. 그 창에서 해줘'); return; }
   status.busy = true;
   try {
     if (refresh()) render(); // 다른 창이 더 최신을 저장했으면 그걸로 (오래된 기록으로 덮어쓰지 않게)
