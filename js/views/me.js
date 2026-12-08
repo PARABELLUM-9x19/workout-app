@@ -5,7 +5,7 @@ import { allPhotos, putPhoto, delPhoto, resize } from '../photos.js';
 import { weightTrend, trendText } from '../stats.js';
 import { enableRemind, disableRemind } from '../remind.js';
 import { beep, BEEP_LEVELS } from '../beep.js';
-import { isNative, askPermission } from '../native.js';
+import { isNative, askPermission, APK_PAGE } from '../native.js';
 
 const ph = { list: null, urls: {}, sel: [] };
 window.addEventListener('photos-changed', () => { if (ph.list) loadPhotos(); });
@@ -135,6 +135,7 @@ function alarmPage() {
       <button class="ghost" data-act="beepTest">소리 들어보기</button>
       <label>매일 운동 알림 (그 시간까지 안 했으면) <select data-change="remindHour">${[null, 7, 8, 12, 17, 18, 19, 20, 21, 22].map((h) => `<option value="${h ?? ''}" ${h === (st.remindHour ?? null) ? 'selected' : ''}>${h == null ? '끔' : `${h}시 이후`}</option>`).join('')}</select></label>
       ${st.remindHour != null ? `<p class="muted small">${remindNote[st.remindNote] ?? remindNote.ok}</p>` : ''}
+      ${isNative() ? '' : `<a class="ghost" href="${APK_PAGE}" target="_blank" rel="noopener">안드로이드 앱(APK) 받기 · 알림이 더 정확해져</a>`}
     </section>`;
 }
 

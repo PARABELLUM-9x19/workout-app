@@ -55,6 +55,7 @@ export async function scheduleDaily(state, now = new Date()) {
 
 // 새 APK 안내: 릴리스 태그(apk-<빌드번호>)가 설치된 APK의 versionCode(=빌드번호)보다 크면 팝업. 웹 화면 수정은 APK와 무관(자동 반영)
 export const REL_API = 'https://api.github.com/repos/parabellum-9x19/workout-app/releases/latest';
+export const APK_PAGE = 'https://github.com/parabellum-9x19/workout-app/releases/latest';
 export const APK_URL = 'https://github.com/parabellum-9x19/workout-app/releases/latest/download/fitlog.apk';
 export const newerApk = (tag, build) => { const n = Number(String(tag ?? '').replace(/^apk-/, '')); return n > Number(build) ? n : 0; };
 
