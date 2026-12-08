@@ -166,3 +166,12 @@ test('scaleMealStock·editMeal: 양 바꾸면 깎은 재고도 비율대로, 되
   undoNote(st, done, id);
   assert.equal(st.pantry[0].qty, 1000);
 });
+
+test('vitaminStreak: 오늘 안 먹었어도 어제까지 이어졌으면 유지', async () => {
+  const { vitaminStreak, vitaminOn } = await import('../js/nutrition.js');
+  const st = { vitamin: [{ id: 'a', date: '2026-12-06' }, { id: 'b', date: '2026-12-07' }, { id: 'c', date: '2026-12-04' }] };
+  assert.equal(vitaminStreak(st, '2026-12-08'), 2);
+  assert.equal(vitaminStreak(st, '2026-12-07'), 2);
+  assert.equal(vitaminStreak(st, '2026-12-10'), 0);
+  assert.equal(vitaminOn(st, '2026-12-08'), false);
+});
