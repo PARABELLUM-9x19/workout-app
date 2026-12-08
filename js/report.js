@@ -8,8 +8,8 @@ const DAY = 864e5;
 const monday = (d) => { const m = new Date(d); m.setHours(0, 0, 0, 0); m.setDate(m.getDate() - ((m.getDay() + 6) % 7)); return m; };
 const ymd = (d) => { const x = new Date(d); x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0, 10); };
 
-function weekStats(state, start) {
-  const end = new Date(+start + 7 * DAY);
+function weekStats(state, start, days = 7) {
+  const end = new Date(+start + days * DAY);
   const wos = state.workouts.filter((w) => w.finished && new Date(w.date) >= start && new Date(w.date) < end);
   const ex = Object.fromEntries(state.exercises.map((e) => [e.id, e]));
   const mus = Object.fromEntries(MUSCLES.map((m) => [m, 0]));
@@ -33,6 +33,7 @@ export function weeklyReport(state, offset = 0, now = new Date()) {
   const start = new Date(+monday(now) - offset * 7 * DAY);
   const cur = weekStats(state, start), prev = weekStats(state, new Date(+start - 7 * DAY));
   const elapsed = offset ? 7 : Math.min(7, Math.floor((now - start) / DAY) + 1);
+  const prevSame = elapsed < 7 ? weekStats(state, new Date(+start - 7 * DAY), elapsed) : prev; // 이번 주가 덜 지났으면 지난주도 같은 요일까지만 비교
   const goal = state.settings.goal ?? '근비대';
   const lo = VOLUME_TARGET[goal] ?? VOLUME_TARGET.근비대;
   // 이번 주는 지난 날만큼만 기대 (7일 중 3일 지났으면 목표의 3/7)
@@ -40,7 +41,7 @@ export function weeklyReport(state, offset = 0, now = new Date()) {
   const tg = nutritionTargets(state, now);
   const protein = cur.mealDays.map((d) => dayTotals((state.meals ?? []).filter((m) => m.date === d)).p);
   return {
-    offset, start: cur.start, elapsed, days: cur.days, count: cur.count, sets: cur.sets, prevSets: prev.sets, prs: cur.prs, lacking, cmp: compareLine(cur, prev, '지난주'),
+    offset, start: cur.start, elapsed, days: cur.days, count: cur.count, sets: cur.sets, prevSets: prev.sets, prs: cur.prs, lacking, cmp: compareLine(cur, prevSame, elapsed < 7 ? '지난주 같은 요일' : '지난주'),
     weight: cur.weight, weightDelta: cur.weight != null && prev.weight != null ? Math.round((cur.weight - prev.weight) * 10) / 10 : null,
     protein: protein.length ? { logged: protein.length, avg: Math.round(protein.reduce((a, b) => a + b) / protein.length), hit: tg ? protein.filter((p) => p >= tg.p * 0.9).length : null, target: tg?.p ?? null } : null,
   };

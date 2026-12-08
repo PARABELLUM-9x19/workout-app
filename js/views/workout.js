@@ -16,13 +16,13 @@ import { ROTATE_DAYS } from '../rotate.js';
 import { reportUi } from './stats.js';
 import { routineLoad, adjustSets, volumeChallenge, weekHeat } from '../stats.js';
 import { MUSCLES } from '../config.js';
-import { bodyMap, rings, recColor } from './bodymap.js';
+import { rings, recColor } from './bodymap.js';
 import { warmupPlan, warmupSecs, bigLift, warmSet, cooldownPlan } from '../warmup.js';
 import { moveFrame, moveSvg } from '../stickman.js';
 import { hasExAnim, exFrame, exSvg, exPhase } from '../exanim.js';
 import { hasArt, artHtml, musclesOf } from '../exart.js';
 import { PART_COLOR } from '../target.js';
-import { muscleMap, muscleHeat } from '../muscles.js';
+import { muscleMap, muscleHeat, muscleRecovery } from '../muscles.js';
 import { beep } from '../beep.js';
 import { isNative, scheduleRest, cancelRest } from '../native.js';
 import { nutritionTargets, mealsOn, dayTotals } from '../nutrition.js';
@@ -218,12 +218,12 @@ function home() {
       const c = volumeChallenge(s);
       if (!c) return '';
       return `<section class="card vol-card"><div class="row"><h3>이번 달 볼륨 챌린지</h3><button class="link small" data-act="volGoal">목표 수정</button></div>
-        <div class="row"><b>${c.cur.toLocaleString()}<small class="muted"> / ${c.target.toLocaleString()}${unit()}</small></b><span class="small muted">${c.cur >= c.target ? '달성!' : `${c.pct}% · ${c.left}일 남음`}</span></div>
+        <div class="row"><b>${Math.round(c.cur).toLocaleString()}<small class="muted"> / ${Math.round(c.target).toLocaleString()}${unit()}</small></b><span class="small muted">${c.cur >= c.target ? '달성!' : `${c.pct}% · ${c.left}일 남음`}</span></div>
         ${bar(c.pct, '')}
         <p class="small muted">${c.auto ? `목표는 지난달 ${c.prev.toLocaleString()}${unit()}의 105%` : '직접 정한 목표'}${c.cur >= c.target ? ` · 남은 ${c.left}일` : ''}</p></section>`;
     })()}
     <section class="card map-card"><div class="row"><h3>근육 회복</h3><span class="small muted">${low.length ? `${low.map((r) => r.part).join('·')} 회복 중` : '전부 회복 완료'}</span></div>
-      ${bodyMap(rec.recovery)}
+      ${muscleRecovery(rec.recovery)}
       <div class="chips wrap">${rec.recovery.map((r) => `<span class="rchip"><i style="background:${recColor(r.pct)}"></i>${r.part} ${r.pct}%</span>`).join('')}</div></section>
     ${weekHeatCard(s)}
     <div class="group">${row('startEmpty', I.plus, 'gray', '빈 운동 시작', '종목을 직접 골라서', '›')}${row('goInterval', I.timer, 'gray', '인터벌 타이머', '타바타·서킷', '›')}
@@ -235,7 +235,7 @@ function home() {
 function weekHeatCard(s) {
   const h = weekHeat(s);
   const left = MUSCLES.filter((m) => !h.sets[m]);
-  return `<details class="card heat-card" data-fold="weekHeat" ${foldOpen.has('weekHeat') ? 'open' : ''}><summary><b>이번 주 근육</b><span class="small muted">${h.total ? `${h.total}세트` : '아직 기록 없어'}</span></summary>
+  return `<details class="card heat-card" data-fold="weekHeat" ${foldOpen.has('weekHeat') ? 'open' : ''}><summary><b>이번 주 근육</b><span class="small muted">${h.total ? `환산 ${h.total}세트` : '아직 기록 없어'}</span></summary>
     ${muscleHeat(h.poly)}
     <div class="chips wrap">${MUSCLES.filter((m) => h.sets[m]).sort((a, b) => h.sets[b] - h.sets[a]).map((m) => `<span class="rchip"><i style="background:color-mix(in srgb, var(--acc) ${Math.round(25 + h.level[m] * 75)}%, var(--surface2))"></i>${m} ${h.sets[m]}</span>`).join('')}</div>
     <p class="muted small">주동 1세트, 보조 0.5세트. 주 10세트면 가장 진해져.${left.length ? ` 아직 0세트: ${left.join('·')}` : ''}</p></details>`;

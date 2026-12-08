@@ -33,7 +33,7 @@ export function statsView() {
       <div class="row"><span>운동한 날</span><span><b>${m0.days}일</b> ${delta(m0.days, m1.days)}</span></div>
       <div class="row"><span>세트</span><span><b>${m0.sets}</b> ${delta(m0.sets, m1.sets)}</span></div>
       <div class="row"><span>볼륨</span><span><b>${m0.volume.toLocaleString()}${unit()}</b> ${delta(m0.volume, m1.volume)}</span></div>
-      ${(() => { const c = compareLine(m0, m1); return c ? `<p class="small cmp">${c.text}</p>` : ''; })()}
+      ${(() => { const c = compareLine(m0, monthSummary(s, 1, new Date(), new Date().getDate()), '지난달 같은 날'); return c ? `<p class="small cmp">${c.text}</p>` : ''; })()}
       ${m0.days > m1.days ? '<p class="small">지난달보다 더 자주 했어</p>' : ''}</section>` : ''}
     ${(() => { const c0 = cardioMonth(s, 0), c1 = cardioMonth(s, 1); if (!c0.count && !c1.count) return '';
       return `<section class="card"><h3>${m0.month}월 유산소</h3><p class="muted small">운동 앱 캡처로 넣은 자전거·러닝. 칼로리는 체중 기반 추정</p>

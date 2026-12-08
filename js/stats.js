@@ -345,9 +345,9 @@ export function prBoard(state) {
 }
 
 // 월간 비교: offset 0 = 이번 달, 1 = 지난달
-export function monthSummary(state, offset = 0, now = new Date()) {
+export function monthSummary(state, offset = 0, now = new Date(), untilDay = 0) {
   const start = new Date(now.getFullYear(), now.getMonth() - offset, 1);
-  const end = new Date(now.getFullYear(), now.getMonth() - offset + 1, 1);
+  const end = untilDay ? new Date(now.getFullYear(), now.getMonth() - offset, untilDay + 1) : new Date(now.getFullYear(), now.getMonth() - offset + 1, 1); // untilDay: 그 달 1일~untilDay일까지만
   const wos = state.workouts.filter((w) => w.finished && new Date(w.date) >= start && new Date(w.date) < end);
   return {
     month: start.getMonth() + 1,

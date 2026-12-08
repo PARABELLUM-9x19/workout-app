@@ -37,7 +37,11 @@ test('weeklyReport: 지난주 비교 줄', () => {
   const s = mk([wo('a', new Date(2026, 11, 8, 10).toISOString(), 40, S(50, 10, 3))]);
   assert.equal(weeklyReport(s, 0, now).cmp, null);
   s.workouts.push(wo('p', new Date(2026, 11, 1, 10).toISOString(), 20, S(50, 10, 3)));
-  assert.match(weeklyReport(s, 0, now).cmp.text, /^지난주보다 운동 시간 ▲100% · 볼륨 비슷 · 세트 비슷/);
+  assert.match(weeklyReport(s, 0, now).cmp.text, /^지난주 같은 요일보다 운동 시간 ▲100% · 볼륨 비슷 · 세트 비슷/);
+  // 이번 주가 덜 지났으면 지난주도 같은 요일까지만: 지난주 금요일 운동은 비교에서 빠짐
+  s.workouts.push(wo('q', new Date(2026, 11, 4, 10).toISOString(), 90, S(50, 10, 9)));
+  assert.match(weeklyReport(s, 0, now).cmp.text, /운동 시간 ▲100%/);
+  assert.match(weeklyReport(s, 1, now).cmp?.text ?? '', /^$|^지난주보다/);
 });
 
 test('volumeChallenge: 지난달 105%, 직접 목표, 맨몸만이면 null', () => {
