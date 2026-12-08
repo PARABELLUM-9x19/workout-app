@@ -592,6 +592,19 @@ button.danger-link { display: block; margin: 14px auto 0; color: var(--danger); 
 .cook-go .primary { flex: 1; white-space: nowrap; }
 .memo b .tdots { margin-right: 0; }
 /* 종목 카드 동작 그림 */
-.ex-stage { position: relative; margin: 8px 0; border-radius: 14px; background: var(--surface2); overflow: hidden; }
-.ex-stage svg { display: block; width: 100%; height: 150px; }
+.ex-stage { position: relative; display: flex; align-items: center; gap: 4px; margin: 8px 0; padding: 18px 8px 4px 0; border-radius: 14px; background: var(--surface2); overflow: hidden; }
+.ex-fig { position: relative; flex: 1; min-width: 0; }
+.ex-fig svg.stick { display: block; width: 100%; height: 150px; }
+/* 근육 선화(흰 바탕 검은 선) → 반전 + screen 섞기로 어두운 카드 위에 흰 선만 */
+.ex-art { display: none; position: relative; height: 150px; }
+.ex-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; filter: invert(1); mix-blend-mode: screen; }
+.ex-art .heat { position: absolute; inset: 0; width: 100%; height: 100%; filter: blur(3px) saturate(1.3); }
+.ex-art .fa { opacity: calc(1 - var(--p)); }
+.ex-art .heat.fa { opacity: calc(1 - var(--p)); }
+.ex-art .fb { opacity: var(--p); }
+.ex-art .heat.fb { opacity: var(--p); }
+.show-art .ex-art { display: block; }
+.musmap { flex: none; display: flex; gap: 2px; }
+.musmap svg { display: block; width: 48px; height: 96px; }
 .ex-phase { position: absolute; left: 10px; top: 8px; right: 10px; font-size: .75rem; font-weight: 700; color: var(--ok); }
+.credit { margin: 18px 4px 0; text-align: center; } .credit a { color: inherit; }

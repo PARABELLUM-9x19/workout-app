@@ -16,7 +16,9 @@ import { routineLoad, adjustSets } from '../stats.js';
 import { bodyMap, rings, recColor } from './bodymap.js';
 import { warmupPlan, warmupSecs, bigLift, warmSet } from '../warmup.js';
 import { moveFrame, moveSvg } from '../stickman.js';
-import { hasExAnim, exFrame, exSvg } from '../exanim.js';
+import { hasExAnim, exFrame, exSvg, exPhase } from '../exanim.js';
+import { hasArt, artHtml, musclesOf } from '../exart.js';
+import { muscleMap } from '../muscles.js';
 import { beep } from '../beep.js';
 import { isNative, scheduleRest, cancelRest } from '../native.js';
 import { nutritionTargets, mealsOn, dayTotals } from '../nutrition.js';
@@ -324,7 +326,7 @@ function entryCard(wo, e, i) {
     ${swapI === i ? swapList(wo, e, i) : ''}
     <p class="muted small">${e.target ? `목표 ${big && (wPend || e.sets.some((x) => x.type === 'w')) ? '웜업 1 + ' : ''}${fmtTarget(ex, e.target)}${countNote(ex) ? ` · <b class="cnt">${countNote(ex)}</b>` : ''}` : ''}${prev ? `${e.target ? ' · ' : ''}지난번 ${prev.map((x) => `${x.type === 'w' ? 'W' : ''}${fmtSet(ex, x, true)}`).join(', ')}` : ''}</p>
     ${e.target ? setProgress(e.target.sets, done, wPend ? 'next' : big && e.sets.some((x) => x.type === 'w') ? 'on' : '') : ''}
-    ${!isDone && hasExAnim(ex.name) ? `<div class="ex-stage" data-anim="${esc(ex.name)}">${exSvg(ex.name)}<span class="ex-phase"></span></div>` : ''}
+    ${!isDone ? exStage(ex) : ''}
     ${aiFor(e.exerciseId)?.why ? `<p class="note">🤖 ${esc(aiFor(e.exerciseId).why)}</p>` : ''}
     ${ex.note ? `<p class="note">${esc(ex.note)}</p>` : ''}
     ${notes.length ? `<button class="notechip" data-act="noteOpen" ${k}><span class="row"><b>📝 메모 ${notes.length}개</b><span class="muted small">최근 ${fmtDate(notes[0].date)} ›</span></span>${prevNote ? `<span class="np">${esc(prevNote.note)}</span>${prevNote.reply ? `<span class="np ans"><b>답변</b> ${esc(prevNote.reply)}</span>` : ''}` : ''}</button>` : ''}
@@ -407,6 +409,15 @@ function warmTick() {
   toast(next ? `다음: ${next.name}. 준비되면 시작 눌러` : '워밍업 끝, 이제 본운동 ㄱㄱ');
   warmMove(warm.i + 1);
 }
+// 종목 카드 그림: 근육 선화(있으면, 사용자: 스틱맨보다 선화) 아니면 스틱맨 + 쓰는 근육 지도
+function exStage(ex) {
+  const name = ex.name, art = hasArt(name), mus = musclesOf(ex);
+  if (!art && !hasExAnim(name)) return '';
+  return `<div class="ex-stage${art ? ' show-art' : ''}" data-anim="${esc(name)}">
+    <div class="ex-fig">${art ? artHtml(name, mus) : exSvg(name)}</div>
+    ${mus ? muscleMap(...mus) : ''}<span class="ex-phase"></span></div>`;
+}
+
 // 동작 그림 움직이기 (워밍업 카드·종목 카드 그림이 화면에 있는 동안만, 화면 밖 그림은 건너뜀)
 let animOn = false;
 const onScreen = (el) => { const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; };
@@ -421,8 +432,10 @@ function animate() {
     if (f) { wu.innerHTML = f.svg; wu.nextElementSibling.textContent = f.label; }
     for (const el of ex) {
       if (!onScreen(el)) continue;
-      const g = exFrame(el.dataset.anim, t);
-      if (g) { el.firstElementChild.innerHTML = g.svg; el.lastElementChild.textContent = g.label; }
+      const n = el.dataset.anim, g = exFrame(n, t);
+      if (el.classList.contains('show-art')) el.querySelector('.ex-art').style.setProperty('--p', exPhase(n, t).toFixed(2));
+      else if (g) el.querySelector('svg.stick').innerHTML = g.svg;
+      if (g) el.lastElementChild.textContent = g.label;
     }
     requestAnimationFrame(step);
   };

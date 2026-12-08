@@ -172,6 +172,14 @@ const ANIM = {
 };
 
 // 본 운동 종목 그림(js/exanim.js)도 같은 엔진으로 그림
+// 첫 장면 자세에서 얼마나 갔나 (0 = 첫 자세, 1 = 반대 자세). 그림 2장 겹쳐 보여줄 때 씀
+export function phaseOf(m, time) {
+  const ks = m.keys, total = ks.at(-1).t, tt = time % total, v = (k) => (k.pose === ks[0].pose ? 0 : 1);
+  let i = 0;
+  while (i < ks.length - 2 && tt >= ks[i + 1].t) i++;
+  const f = (tt - ks[i].t) / (ks[i + 1].t - ks[i].t || 1);
+  return v(ks[i]) + (v(ks[i + 1]) - v(ks[i])) * (m.linear ? f : ease(f));
+}
 export const frameOf = (m, t) => { const r = poseAt(m, t); return { svg: draw(m, r.pose), label: r.label }; };
 export const svgOf = (inner, vb = '0 0 300 215') => `<svg viewBox="${vb}" class="stick" role="img" aria-hidden="true">${inner}</svg>`;
 

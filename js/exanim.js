@@ -1,6 +1,6 @@
 // 본 운동 종목 동작 애니메이션: 워밍업과 같은 스틱맨 엔진(js/stickman.js), 종목 이름으로 찾음.
 // 옆모습이 기본, 옆으로 벌리는 동작(레터럴·플라이·숄더프레스)은 앞(위)에서 본 모습.
-import { frameOf, svgOf, straight, stand, front, fArms } from './stickman.js';
+import { frameOf, phaseOf, svgOf, straight, stand, front, fArms } from './stickman.js';
 
 const P = (x, y) => [x, y];
 const rad = (d) => (d * Math.PI) / 180;
@@ -184,3 +184,4 @@ export const hasExAnim = (name) => !!EX[name];
 export const exAnimNames = () => Object.keys(EX);
 export const exFrame = (name, t) => (EX[name] ? frameOf(EX[name], t) : null);
 export const exSvg = (name, t = 0) => svgOf(exFrame(name, t)?.svg ?? '', EX[name]?.vb);
+export const exPhase = (name, t) => (EX[name] ? phaseOf(EX[name], t) : (1 - Math.cos((t / 4) * 2 * Math.PI)) / 2);

@@ -1,15 +1,22 @@
 // 오프라인용 앱 셸 캐시. 파일 목록이 바뀌면 VERSION을 올리면 됨.
-const VERSION = 'v93';
-const FILES = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/config.js', 'js/db.js', 'js/stats.js', 'js/backup.js', 'js/recommend.js', 'js/store.js', 'js/dumbbell.js', 'js/generator.js', 'js/rotate.js', 'js/warmup.js', 'js/stickman.js', 'js/views/setup.js', 'js/views/coach.js', 'js/views/interval.js', 'js/photos.js', 'js/guides.js', 'js/sync.js', 'js/merge.js', 'js/vendor/anthropic.js',
+const VERSION = 'v94';
+const FILES = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/config.js', 'js/db.js', 'js/stats.js', 'js/backup.js', 'js/recommend.js', 'js/store.js', 'js/dumbbell.js', 'js/generator.js', 'js/rotate.js', 'js/warmup.js', 'js/stickman.js', 'js/exanim.js', 'js/exart.js', 'js/muscles.js', 'js/views/setup.js', 'js/views/coach.js', 'js/views/interval.js', 'js/photos.js', 'js/guides.js', 'js/sync.js', 'js/merge.js', 'js/vendor/anthropic.js',
   'js/views/picker.js', 'js/views/workout.js', 'js/views/history.js', 'js/views/routines.js', 'js/views/exercises.js', 'js/views/stats.js', 'js/views/diet.js', 'js/foods.js', 'js/nutrition.js', 'js/ingredients.js', 'js/fridge.js', 'js/report.js', 'js/views/bodycard.js', 'js/views/bodymap.js', 'js/views/me.js', 'js/remind.js', 'js/share.js', 'js/cardio.js', 'js/single.js', 'js/beep.js', 'js/native.js', 'manifest.webmanifest', 'icon.svg', 'icon-180.png', 'icon-512.png', 'fonts/PretendardVariable.woff2'];
 
 self.addEventListener('install', (e) => e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(
-  caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim())
+  caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== ART_CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())
 ));
+// 종목 근육 그림(img/ex/)은 안 바뀌니 한 번 받으면 버전 올라가도 계속 씀 (캐시 먼저)
+const ART_CACHE = 'exart-1';
+self.addEventListener('fetch', (e) => {
+  const u = new URL(e.request.url);
+  if (u.origin !== location.origin || !u.pathname.includes('/img/ex/')) return;
+  e.respondWith(caches.open(ART_CACHE).then(async (c) => (await c.match(e.request)) || fetch(e.request).then((res) => { if (res.ok) c.put(e.request, res.clone()); return res; })));
+});
 // 온라인이면 항상 새 버전(네트워크 먼저), 끊겼거나 4초 넘으면 캐시로
 self.addEventListener('fetch', (e) => {
-  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
+  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin || e.request.url.includes('/img/ex/')) return;
   e.respondWith(caches.open(VERSION).then(async (c) => {
     const net = fetch(e.request, { cache: 'no-cache' }).then((res) => { if (res.ok) c.put(e.request, res.clone()); return res; });
     const late = new Promise((ok) => setTimeout(ok, 4000));
