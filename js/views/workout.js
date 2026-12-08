@@ -409,15 +409,12 @@ function warmTick() {
   toast(next ? `다음: ${next.name}. 준비되면 시작 눌러` : '워밍업 끝, 이제 본운동 ㄱㄱ');
   warmMove(warm.i + 1);
 }
-// 종목 카드 그림: 스틱맨 또는 근육 선화(그림 누르면 바뀜, 폰에 기억) + 쓰는 근육 지도
-const VIEW_KEY = 'workout-app/exView';
-const artView = () => localStorage.getItem(VIEW_KEY) !== 'stick';
+// 종목 카드 그림: 근육 선화(있으면, 사용자: 스틱맨보다 선화) 아니면 스틱맨 + 쓰는 근육 지도
 function exStage(ex) {
-  const name = ex.name, stick = hasExAnim(name), art = hasArt(name), mus = musclesOf(ex);
-  if (!stick && !art) return '';
-  const showArt = art && (!stick || artView());
-  return `<div class="ex-stage${art ? ' has-art' : ''}${showArt ? ' show-art' : ''}" data-anim="${esc(name)}">
-    <div class="ex-fig">${stick ? exSvg(name) : ''}${art ? artHtml(name) : ''}${art && stick ? '<button class="ex-view" data-act="exView" aria-label="그림 바꾸기">' + (showArt ? '스틱맨' : '근육 그림') + '</button>' : ''}</div>
+  const name = ex.name, art = hasArt(name), mus = musclesOf(ex);
+  if (!art && !hasExAnim(name)) return '';
+  return `<div class="ex-stage${art ? ' show-art' : ''}" data-anim="${esc(name)}">
+    <div class="ex-fig">${art ? artHtml(name, mus) : exSvg(name)}</div>
     ${mus ? muscleMap(...mus) : ''}<span class="ex-phase"></span></div>`;
 }
 
@@ -436,7 +433,7 @@ function animate() {
     for (const el of ex) {
       if (!onScreen(el)) continue;
       const n = el.dataset.anim, g = exFrame(n, t);
-      if (el.classList.contains('show-art')) el.querySelector('.ex-art img:last-child').style.opacity = exPhase(n, t).toFixed(2);
+      if (el.classList.contains('show-art')) el.querySelector('.ex-art').style.setProperty('--p', exPhase(n, t).toFixed(2));
       else if (g) el.querySelector('svg.stick').innerHTML = g.svg;
       if (g) el.lastElementChild.textContent = g.label;
     }
@@ -645,15 +642,6 @@ function swapEntry(i, id) {
 }
 
 export const workoutActions = {
-  exView() {
-    const art = !artView();
-    localStorage.setItem(VIEW_KEY, art ? 'art' : 'stick');
-    for (const el of document.querySelectorAll('.ex-stage.has-art')) {
-      if (!el.querySelector('svg.stick')) continue;
-      el.classList.toggle('show-art', art);
-      el.querySelector('.ex-view').textContent = art ? '스틱맨' : '근육 그림';
-    }
-  },
   noteOpen({ ex }) { openNoteSheet(ex); },
   noteClose() { closeNoteSheet(); },
   noteSave() {

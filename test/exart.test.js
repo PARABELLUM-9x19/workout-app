@@ -50,3 +50,12 @@ test('표에 없는 종목은 부위 라벨로 근육 지도', async () => {
   assert.deepEqual(musclesOf({ name: '내 종목', part: '가슴', pattern: 'push_h' }), [['chest'], ['triceps', 'front_deltoids']]);
   assert.equal(musclesOf({ name: '유산소', part: '유산소', pattern: 'cardio' }), null);
 });
+
+test('근육 그림 종목은 히트맵이 있고, 주동 근육 색이 최소 하나 칠해짐', () => {
+  for (const n of Object.keys(ART)) {
+    const h = artHtml(n);
+    assert.ok(h.includes('class="heat fa"') && h.includes('class="heat fb"'), `${n} 히트맵`);
+    assert.ok(h.includes('var(--danger)'), `${n} 주동 근육 위치`);
+    assert.ok(!h.includes('NaN'), n);
+  }
+});
