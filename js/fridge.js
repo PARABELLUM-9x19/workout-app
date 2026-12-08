@@ -33,3 +33,23 @@ export const isLow = (x) => (Number(x.qty) || 0) <= (LOW[x.unit] ?? 1);
 
 // 기한 색: 지남·오늘·내일 빨강(흔들림), 3일 이내 주황, 그 뒤 초록, 기한 없음 회색
 export const expLevel = (d, n = 3) => (d == null ? 'none' : d <= 1 ? 'bad' : d <= n ? 'soon' : 'ok');
+
+// ---------- 보관 위치: 냉장·냉동·실온 (재료의 storage 필드. 없으면 냉장 = 예전 재고는 그대로 냉장) ----------
+export const STORAGES = [['fridge', '냉장', '🧊'], ['freezer', '냉동', '❄️'], ['room', '실온', '🧺']];
+const STG = new Set(STORAGES.map((s) => s[0]));
+export const storageOf = (x) => (STG.has(x?.storage) ? x.storage : 'fridge');
+// 기한 임박 경고는 냉장·냉동만 (실온은 기한을 비워 두는 게 보통)
+export const warnable = (x) => storageOf(x) !== 'room';
+
+// 이름으로 기본 위치 추정: 냉동 표시가 있거나 냉동식품이면 냉동, 상온 보관하는 것이면 실온, 나머지는 냉장
+const FREEZER = /냉동|얼린|만두|아이스|하겐다즈|닭가슴살 ?볶음밥/;
+const ROOM = new Set(['쌀', '현미밥', '오트밀', '통밀빵', '식빵', '또띠아', '베이글', '고구마', '감자', '양파', '마늘', '바나나', '파스타면', '우동면', '당면',
+  '참치캔', '식용유', '꿀', '땅콩버터', '견과', '김', '물', '프로틴 파우더', '아몬드 우유']);
+const ROOM_WORDS = /라면|햇반|통조림|시리얼|과자|견과|커피|차 ?티백|간장|소금|설탕|올리브유|참기름|식초|고춧가루|부침가루|밀가루|전분|쌀|즉석밥|프로틴/;
+export function guessStorage(name) {
+  const n = String(name ?? '');
+  if (FREEZER.test(n)) return 'freezer';
+  const ing = findIngr(n);
+  if (ROOM.has(ing?.name) || ROOM_WORDS.test(n)) return 'room';
+  return 'fridge';
+}

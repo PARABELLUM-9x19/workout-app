@@ -1,5 +1,6 @@
 // 식단 계산 (순수 함수): 하루 목표, 하루 합계
 import { weightTrend } from './stats.js';
+import { STORAGES, storageOf, warnable, guessStorage } from './fridge.js';
 
 const KG_KCAL = 32; // 매일 운동하는 사람 유지 칼로리 대략 체중×32 (나이·키·활동량에 따라 ±10%)
 const GOAL_ADD = { 근비대: 250, 근력: 150, 체력: -400 };
@@ -102,16 +103,20 @@ export function toUnit(qty, from, to) {
   return null; // 바꿀 수 없음 (개 ↔ g 등)
 }
 // exp: 소비기한 YYYY-MM-DD (선택). 같은 재료에 더 넣으면 더 이른 기한을 남김 (먼저 먹어야 할 것 기준)
-export function changeStock(pantry, name, delta, unit, newId = () => Math.random().toString(36).slice(2), exp) {
+// storage: 보관 위치(fridge·freezer·room). 직접 정하면 그 위치 재고에만 더하고(우유를 냉장·냉동에 따로),
+// 안 정하면(AI·빼기) 있는 재고에 합치고 새 재료만 이름으로 추정한 위치에 넣음
+export function changeStock(pantry, name, delta, unit, newId = () => Math.random().toString(36).slice(2), exp, storage) {
   const r = (x) => Math.round(x * 1000) / 1000;
-  const item = pantry.find((x) => norm(x.name) === norm(name) && toUnit(delta, unit, x.unit) != null);
+  const same = (x) => norm(x.name) === norm(name) && toUnit(delta, unit, x.unit) != null;
+  const stg = STORAGES.some((s) => s[0] === storage) ? storage : null;
+  const item = stg ? pantry.find((x) => same(x) && storageOf(x) === stg) : pantry.find(same);
   if (item) {
     item.qty = r(item.qty + toUnit(delta, unit, item.unit));
     if (item.qty <= 0) pantry.splice(pantry.indexOf(item), 1);
     else if (exp && delta > 0 && (!item.exp || exp < item.exp)) item.exp = exp;
     return pantry;
   }
-  if (delta > 0) pantry.push({ id: newId(), name: String(name).trim(), qty: r(delta), unit: unit || '개', ...(exp ? { exp } : {}) });
+  if (delta > 0) pantry.push({ id: newId(), name: String(name).trim(), qty: r(delta), unit: unit || '개', storage: stg ?? guessStorage(name), ...(exp ? { exp } : {}) });
   return pantry;
 }
 
@@ -122,7 +127,7 @@ export function expDays(exp, todayStr) {
 }
 // 레시피 추천에 먼저 쓰라고 보낼 재료: 기한이 오늘~n일 남은 것 (지난 건 먹으면 안 되니 뺌), 급한 순
 export function expiringSoon(pantry = [], todayStr, n = 3) {
-  return pantry.map((x) => ({ x, d: expDays(x.exp, todayStr) })).filter(({ d }) => d != null && d >= 0 && d <= n)
+  return pantry.filter(warnable).map((x) => ({ x, d: expDays(x.exp, todayStr) })).filter(({ d }) => d != null && d >= 0 && d <= n)
     .sort((a, b) => a.d - b.d).map(({ x, d }) => ({ name: x.name, exp: x.exp, days: d }));
 }
 export const stockOf = (pantry, name) => pantry.find((x) => norm(x.name) === norm(name));
@@ -136,7 +141,7 @@ export function applyNote(state, res, newId, at = {}, day) {
   for (const x of res.pantry ?? []) {
     const q = Number(x.qty);
     if (!x.name || !q) continue;
-    changeStock(state.pantry, x.name, q, x.unit, newId, x.exp);
+    changeStock(state.pantry, x.name, q, x.unit, newId, x.exp, x.storage);
     done.pantry.push({ name: x.name, qty: q, unit: x.unit });
   }
   for (const m0 of res.meals ?? []) {

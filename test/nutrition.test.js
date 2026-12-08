@@ -66,7 +66,7 @@ test('소비기한: 넣을 때 기록, 더 넣으면 이른 기한 유지, 소�
   changeStock(p, '우유', 1, 'L', id, '2026-12-20');
   assert.equal(p[0].exp, '2026-12-08');
   changeStock(p, '우유', -0.5, 'L', id);
-  assert.deepEqual(p, [{ id: 'i0', name: '우유', qty: 2.5, unit: 'L', exp: '2026-12-08' }]);
+  assert.deepEqual(p, [{ id: 'i0', name: '우유', qty: 2.5, unit: 'L', storage: 'fridge', exp: '2026-12-08' }]);
   changeStock(p, '계란', 10, '개', id);
   assert.equal('exp' in p[1], false);
   // 말로 적기 "계란 이제 5개 남음" → −5, 기한은 건드리지 않음
@@ -174,4 +174,32 @@ test('vitaminStreak: 오늘 안 먹었어도 어제까지 이어졌으면 유지
   assert.equal(vitaminStreak(st, '2026-12-07'), 2);
   assert.equal(vitaminStreak(st, '2026-12-10'), 0);
   assert.equal(vitaminOn(st, '2026-12-08'), false);
+});
+
+test('보관 위치: 없으면 냉장, 이름으로 추정, 같은 재료도 위치별로 따로, 실온은 기한 경고 제외', async () => {
+  const { storageOf, guessStorage, warnable } = await import('../js/fridge.js');
+  assert.equal(storageOf({}), 'fridge');
+  assert.equal(storageOf({ storage: '엉뚱' }), 'fridge');
+  assert.equal(storageOf({ storage: 'room' }), 'room');
+  assert.equal(guessStorage('냉동 만두'), 'freezer');
+  assert.equal(guessStorage('쌀'), 'room');
+  assert.equal(guessStorage('신라면'), 'room');
+  assert.equal(guessStorage('우유'), 'fridge');
+  assert.equal(warnable({ storage: 'room' }), false);
+  assert.equal(warnable({ storage: 'freezer' }), true);
+  let n = 0; const id = () => `s${n++}`;
+  const p = [];
+  changeStock(p, '우유', 1, 'L', id); // 위치 안 줌 → 이름으로 추정(냉장)
+  changeStock(p, '우유', 1, 'L', id, undefined, 'freezer'); // 직접 냉동 → 따로
+  changeStock(p, '우유', 1, 'L', id, undefined, 'freezer'); // 같은 위치 → 합침
+  assert.deepEqual(p.map((x) => [x.storage, x.qty]), [['fridge', 1], ['freezer', 2]]);
+  changeStock(p, '우유', 0.5, 'L', id); // 위치 안 줌 → 있는 재고에 합침(첫 번째)
+  assert.equal(p[0].qty, 1.5);
+  changeStock(p, '쌀', 1, 'kg', id);
+  assert.equal(p.at(-1).storage, 'room');
+  const st = { pantry: [] };
+  applyNote(st, { pantry: [{ name: '아이스크림', qty: 2, unit: '개', storage: 'freezer' }, { name: '두부', qty: 1, unit: '개' }] }, id, {}, '2026-12-08');
+  assert.deepEqual(st.pantry.map((x) => x.storage), ['freezer', 'fridge']);
+  const q = [{ id: 'a', name: '쌀', qty: 1, unit: 'kg', storage: 'room', exp: '2026-12-08' }, { id: 'b', name: '우유', qty: 1, unit: 'L', exp: '2026-12-09' }];
+  assert.deepEqual(expiringSoon(q, '2026-12-08', 3).map((x) => x.name), ['우유']);
 });
