@@ -7,6 +7,7 @@ import { claim, check, setOnLost } from './single.js';
 import { writeRemindMeta } from './remind.js';
 import { scheduleDaily, checkApkUpdate } from './native.js';
 import { pickerOpen, pickerView, pickerActions } from './views/picker.js';
+import { exInfoActions } from './views/exinfo.js';
 import { todayView, workoutActions, afterRender } from './views/workout.js';
 import { historyView, historyActions } from './views/history.js';
 import { routinesView, routineEditView, routineActions } from './views/routines.js';
@@ -18,7 +19,7 @@ import { coachView, coachActions } from './views/coach.js';
 import { intervalView, intervalActions } from './views/interval.js';
 import { dietView, dietAddView, cookView, buildView, recipesView, pantryView, dietActions, queueImport } from './views/diet.js';
 
-const actions = { ...pickerActions, ...workoutActions, ...historyActions, ...routineActions, ...exerciseActions, ...statsActions, ...meActions, ...setupActions, ...coachActions, ...intervalActions, ...dietActions };
+const actions = { ...pickerActions, ...exInfoActions, ...workoutActions, ...historyActions, ...routineActions, ...exerciseActions, ...statsActions, ...meActions, ...setupActions, ...coachActions, ...intervalActions, ...dietActions };
 const $main = document.getElementById('main');
 
 const routes = {

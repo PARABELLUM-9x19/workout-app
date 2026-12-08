@@ -106,3 +106,12 @@ export function save(state) {
 // 내 장비로 할 수 있는 종목인지 (맨몸은 항상 가능)
 export const canDo = (ex, equipment) => (ex.needs ?? []).every((n) => equipment.includes(n) || (n === '의자' && equipment.includes('벤치')));
 export const equipLabel = (ex) => (ex.needs?.length ? ex.needs.join('+') : '맨몸');
+
+// 같은 동작 패턴(없으면 같은 부위)이고 내 장비로 되는 다른 종목. 부위까지 같은 것·기록 방식이 같은 것 먼저
+export function alternatives(ex, all, equipment, n = 4, skip = []) {
+  if (!ex) return [];
+  const same = (x) => (ex.pattern ? x.pattern === ex.pattern : x.part === ex.part);
+  return all.filter((x) => x.id !== ex.id && !skip.includes(x.id) && same(x) && canDo(x, equipment))
+    .sort((a, b) => (b.part === ex.part) - (a.part === ex.part) || (b.kind === ex.kind) - (a.kind === ex.kind))
+    .slice(0, n);
+}

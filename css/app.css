@@ -684,3 +684,30 @@ h2.sec { font-size: .8rem; font-weight: 700; color: var(--muted); margin: 18px 2
 .vol-card p { margin: 0; }
 .cmp { color: var(--fg); }
 details > summary.small { margin: 8px 0; cursor: pointer; }
+/* 종목 고르기: 부위 스트립·즐겨찾기 */
+.pickrow { display: flex; align-items: center; gap: 2px; margin-bottom: 8px; }
+.pickrow .pick { flex: 1; min-width: 0; margin: 0; }
+.pickrow .icon { flex: none; font-size: 1.15rem; line-height: 1; }
+.pickrow .icon.star.on { color: var(--warn); }
+.partstrip .chip { display: inline-flex; align-items: center; gap: 6px; }
+.pdot { width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+.chip.on .pdot { box-shadow: 0 0 0 1.5px var(--on-acc); }
+/* 종목 이름 누르면 상세 시트 */
+.exname { background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; text-align: left; letter-spacing: inherit; }
+.exi-i { display: inline-grid; place-items: center; width: 16px; height: 16px; margin-left: 4px; border-radius: 50%; border: 1.5px solid var(--muted); color: var(--muted); font-size: .68rem; font-weight: 700; vertical-align: 2px; }
+/* 종목 상세 시트 */
+.exi { max-height: 85vh; }
+.exi-mus { display: flex; align-items: center; gap: 14px; margin: 10px 0; }
+.exi-mus .musmap { gap: 4px; }
+.exi-mus .musmap svg { width: 70px; height: 140px; }
+.exi-names { flex: 1; font-size: .92rem; line-height: 1.5; }
+.exi-names p { margin: 4px 0; }
+.exi-names b { margin-right: 6px; }
+.dot { display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; }
+.dot.main { background: var(--danger); } .dot.sub { background: var(--warn); }
+.exi .label { margin: 12px 0 6px; }
+/* 이번 주 근육 히트맵 */
+.heat-card summary { display: flex; align-items: center; gap: 10px; padding: 0; }
+.heat-card summary b { flex: 1; }
+.heat-card summary::after { margin-left: 0; color: var(--muted); }
+.heat-card[open] summary { margin-bottom: 4px; }

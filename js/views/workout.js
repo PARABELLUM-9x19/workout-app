@@ -1,11 +1,12 @@
 // 오늘 탭: 추천/시작 화면, 운동 중 기록 화면, 휴식·운동 타이머
 import { DEFAULT_SET, SET_TYPES, BARBELL, START_WEIGHT } from '../config.js';
-import { store, commit, removeWorkout, render, esc, exById, exName, active, unit, fmtDate, fmtDur, clock, toast, bar, go, fmtSet, fmtTarget, today as todayKey } from '../store.js';
+import { store, commit, removeWorkout, render, esc, exById, exName, active, unit, fmtDate, fmtDur, clock, toast, bar, go, foldOpen, fmtSet, fmtTarget, today as todayKey } from '../store.js';
 import { uid, canDo } from '../db.js';
 import { e1rm, working, planSummary, volumeDelta, editSet, setsLeft, exLeft, finishWorkout, resumeWorkout, unfinishedToday, lastSets, lastNote, exerciseNotes, checkPR, progression, plates, weeklySummary, workoutVolume, workoutSets, dayStreak, doneToday, plateaus, deloadAdvice } from '../stats.js';
 import { dumbbellOptions, dbCount, nearest, stepWeight, sideText, changeText, dumbbellSvg, plateLegend } from '../dumbbell.js';
 import { recommendToday } from '../recommend.js';
 import { openPicker, pickerOpen } from './picker.js';
+import { openExInfo } from './exinfo.js';
 import { GUIDES, videoLink } from '../guides.js';
 import { CUES } from '../cues.js';
 import { targetTags, countNote } from '../target.js';
@@ -13,14 +14,15 @@ import { setupForm } from './setup.js';
 import { quickPlan } from '../generator.js';
 import { ROTATE_DAYS } from '../rotate.js';
 import { reportUi } from './stats.js';
-import { routineLoad, adjustSets, volumeChallenge } from '../stats.js';
+import { routineLoad, adjustSets, volumeChallenge, weekHeat } from '../stats.js';
+import { MUSCLES } from '../config.js';
 import { bodyMap, rings, recColor } from './bodymap.js';
 import { warmupPlan, warmupSecs, bigLift, warmSet, cooldownPlan } from '../warmup.js';
 import { moveFrame, moveSvg } from '../stickman.js';
 import { hasExAnim, exFrame, exSvg, exPhase } from '../exanim.js';
 import { hasArt, artHtml, musclesOf } from '../exart.js';
 import { PART_COLOR } from '../target.js';
-import { muscleMap } from '../muscles.js';
+import { muscleMap, muscleHeat } from '../muscles.js';
 import { beep } from '../beep.js';
 import { isNative, scheduleRest, cancelRest } from '../native.js';
 import { nutritionTargets, mealsOn, dayTotals } from '../nutrition.js';
@@ -223,9 +225,20 @@ function home() {
     <section class="card map-card"><div class="row"><h3>근육 회복</h3><span class="small muted">${low.length ? `${low.map((r) => r.part).join('·')} 회복 중` : '전부 회복 완료'}</span></div>
       ${bodyMap(rec.recovery)}
       <div class="chips wrap">${rec.recovery.map((r) => `<span class="rchip"><i style="background:${recColor(r.pct)}"></i>${r.part} ${r.pct}%</span>`).join('')}</div></section>
+    ${weekHeatCard(s)}
     <div class="group">${row('startEmpty', I.plus, 'gray', '빈 운동 시작', '종목을 직접 골라서', '›')}${row('goInterval', I.timer, 'gray', '인터벌 타이머', '타바타·서킷', '›')}
       ${(() => { const n = (s.aiReqs ?? []).filter((r) => r.type === 'cardio_capture' && r.status === 'sent').length;
         return `<label class="lrow"><span class="ic gray">${I.pulse}</span><span class="tx">자전거·러닝 캡처로 기록<small>${n ? `캡처 ${n}개 읽는 중` : '운동 앱 화면 캡처 올리면 거리·시간 읽어서 저장'}</small></span><span class="end">›</span><input type="file" accept="image/*" data-change="cardioShot" hidden></label>`; })()}</div>`;
+}
+
+// 이번 주 근육 히트맵: 접어 두고, 펼치면 앞·뒤 몸 그림(세트 많을수록 진하게) + 근육별 세트 칩
+function weekHeatCard(s) {
+  const h = weekHeat(s);
+  const left = MUSCLES.filter((m) => !h.sets[m]);
+  return `<details class="card heat-card" data-fold="weekHeat" ${foldOpen.has('weekHeat') ? 'open' : ''}><summary><b>이번 주 근육</b><span class="small muted">${h.total ? `${h.total}세트` : '아직 기록 없어'}</span></summary>
+    ${muscleHeat(h.poly)}
+    <div class="chips wrap">${MUSCLES.filter((m) => h.sets[m]).sort((a, b) => h.sets[b] - h.sets[a]).map((m) => `<span class="rchip"><i style="background:color-mix(in srgb, var(--acc) ${Math.round(25 + h.level[m] * 75)}%, var(--surface2))"></i>${m} ${h.sets[m]}</span>`).join('')}</div>
+    <p class="muted small">주동 1세트, 보조 0.5세트. 주 10세트면 가장 진해져.${left.length ? ` 아직 0세트: ${left.join('·')}` : ''}</p></details>`;
 }
 
 function summaryCard(wo) {
@@ -328,7 +341,7 @@ function entryCard(wo, e, i) {
       <button data-act="step" ${k} data-k="${key}" data-d="1" data-mode="${mode}" aria-label="${label} 늘리기">+</button></div>`;
   return `<section class="card ex ${isDone ? 'complete' : ''} ${e.group ? 'ss' : ''}" id="entry-${i}">
     ${e.group ? `<p class="eyebrow ss-tag">슈퍼세트 ${group.indexOf(e) + 1}/${group.length}</p>` : ''}
-    <div class="row"><h3>${esc(ex.name)}</h3><span class="tools">
+    <div class="row"><h3><button class="exname" data-act="exInfoOpen" data-ex="${e.exerciseId}" data-i="${i}" aria-label="${esc(ex.name)} 상세">${esc(ex.name)} <span class="exi-i" aria-hidden="true">i</span></button></h3><span class="tools">
       ${i < wo.entries.length - 1 ? `<button class="icon ${e.group && e.group === wo.entries[i + 1].group ? 'on' : ''}" data-act="toggleSuperset" data-i="${i}" aria-label="다음 종목과 슈퍼세트"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg></button>` : ''}
       ${i > 0 ? `<button class="icon" data-act="moveEntry" data-i="${i}" data-d="-1" aria-label="위로">↑</button>` : ''}
       ${i < wo.entries.length - 1 ? `<button class="icon" data-act="moveEntry" data-i="${i}" data-d="1" aria-label="아래로">↓</button>` : ''}
@@ -810,6 +823,7 @@ function swapEntry(i, id) {
 
 export const workoutActions = {
   noteOpen({ ex }) { openNoteSheet(ex); },
+  exInfoOpen({ ex, i }) { const wo = active(); openExInfo(ex, (id) => swapEntry(Number(i), id), '교체', wo.entries.map((x) => x.exerciseId)); },
   noteClose() { closeNoteSheet(); },
   setEditOpen({ i, j }) { openSetSheet(Number(i), Number(j)); },
   setEditSave() {

@@ -34,6 +34,7 @@ function alignExercises(local, remote) {
   l.exercises = l.exercises.filter((x) => !map.has(x.id));
   for (const w of l.workouts ?? []) for (const e of w.entries) e.exerciseId = to(e.exerciseId);
   for (const r of l.routines ?? []) for (const i of r.items) i.exerciseId = to(i.exerciseId);
+  if (l.settings?.favs) l.settings.favs = [...new Set(l.settings.favs.map(to))];
   return l;
 }
 
@@ -48,6 +49,11 @@ export function mergeStates(base, local, remote) {
   for (const k of new Set([...Object.keys(ls), ...Object.keys(rs)])) {
     const v = pick(bs[k], ls[k], rs[k], localNewer);
     if (v !== undefined) out.settings[k] = v;
+  }
+  // 즐겨찾기 종목: 양쪽에서 담은 건 합치고, 한쪽이 뺀 건 뺌 (통째로 한쪽 값만 쓰면 다른 쪽 ★이 사라짐)
+  if (ls.favs || rs.favs) {
+    const b = bs.favs ?? [], l = ls.favs ?? b, r = rs.favs ?? b;
+    out.settings.favs = [...new Set([...l, ...r])].filter((id) => !(b.includes(id) && (!l.includes(id) || !r.includes(id))));
   }
   out.photoDeleted = [...new Set([...(local.photoDeleted ?? []), ...(remote.photoDeleted ?? [])])];
   out.lastBackup = [local.lastBackup, remote.lastBackup].filter(Boolean).sort().at(-1) ?? null;

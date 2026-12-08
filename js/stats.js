@@ -1,6 +1,6 @@
 // 통계 계산(순수 함수). 웜업 세트는 볼륨·기록·PR 계산에서 뺌.
 // 종목 기록 방식(kind): w 무게×횟수 → 추정 1RM, r 횟수 / t 시간 → 최고 횟수(초)
-import { PARTS, RECOVERY_HOURS, SECONDARY, MUSCLES, muscleLoad } from './config.js';
+import { PARTS, RECOVERY_HOURS, SECONDARY, MUSCLES, WEEKLY_SET_TARGET, muscleLoad } from './config.js';
 import { dumbbellOptions, stepWeight } from './dumbbell.js';
 
 const HOUR = 36e5;
@@ -276,6 +276,27 @@ export function muscleSets(state, days = 7, now = new Date()) {
     for (const e of wo.entries) addMuscles(out, ex[e.exerciseId], working(e.sets).length);
   }
   return out;
+}
+
+// 세부 근육 → 몸 그림(js/muscles.js) 다각형 이름. 측면 어깨는 앞·뒤에서 다 보임
+export const MUSCLE_POLY = {
+  가슴: ['chest'], 등: ['upper_back', 'trapezius'], 대퇴사두: ['quadriceps'], 둔근: ['gluteal'], 햄스트링: ['hamstring'],
+  전면어깨: ['front_deltoids'], 측면어깨: ['front_deltoids', 'back_deltoids'], 후면어깨: ['back_deltoids'],
+  이두: ['biceps'], 삼두: ['triceps'], 종아리: ['calves'], 코어: ['abs', 'obliques'],
+};
+// 이번 주(월요일부터) 세부 근육별 세트 (주동 1, 보조 0.5) + 주간 권장(WEEKLY_SET_TARGET) 대비 0~1 농도.
+// poly: 몸 그림 다각형별 농도 (같은 다각형을 칠하는 근육이 여럿이면 큰 값)
+export function weekHeat(state, now = new Date()) {
+  const ex = exMap(state), since = startOfWeek(now);
+  const sets = Object.fromEntries(MUSCLES.map((m) => [m, 0]));
+  for (const wo of state.workouts) {
+    if (!wo.finished || new Date(wo.date) < since || new Date(wo.date) > now) continue;
+    for (const e of wo.entries) addMuscles(sets, ex[e.exerciseId], working(e.sets).length);
+  }
+  const level = Object.fromEntries(MUSCLES.map((m) => [m, Math.min(1, sets[m] / WEEKLY_SET_TARGET)]));
+  const poly = {};
+  for (const m of MUSCLES) for (const p of MUSCLE_POLY[m] ?? []) poly[p] = Math.max(poly[p] ?? 0, level[m]);
+  return { sets, level, poly, total: MUSCLES.reduce((n, m) => n + sets[m], 0) };
 }
 
 // 최근 days일 동안 부위별 일반 세트 수 (보조 부위 0.5)
