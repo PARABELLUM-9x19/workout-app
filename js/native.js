@@ -52,3 +52,24 @@ export async function scheduleDaily(state, now = new Date()) {
     if (list.length) await n.schedule({ notifications: list });
   } catch { /* 권한 없음 */ }
 }
+
+// 새 APK 안내: 릴리스 태그(apk-<빌드번호>)가 설치된 APK의 versionCode(=빌드번호)보다 크면 팝업. 웹 화면 수정은 APK와 무관(자동 반영)
+export const REL_API = 'https://api.github.com/repos/parabellum-9x19/workout-app/releases/latest';
+export const APK_URL = 'https://github.com/parabellum-9x19/workout-app/releases/latest/download/fitlog.apk';
+export const newerApk = (tag, build) => { const n = Number(String(tag ?? '').replace(/^apk-/, '')); return n > Number(build) ? n : 0; };
+
+export async function checkApkUpdate() {
+  const app = window.Capacitor?.isNativePlatform?.() ? window.Capacitor.Plugins?.App : null;
+  if (!app) return;
+  try {
+    const { build } = await app.getInfo();
+    const rel = await (await fetch(REL_API)).json();
+    const n = newerApk(rel.tag_name, build);
+    if (!n || localStorage.getItem('apk-skip') === String(n)) return;
+    const el = document.createElement('div');
+    el.className = 'apk-pop';
+    el.innerHTML = `<div class="card"><h3>새 앱 버전이 있어</h3><p class="small muted">알림 같은 앱 기능이 바뀌었어. 받아서 설치하면 기록은 그대로 남아.</p><div class="row"><button class="ghost" data-x>나중에</button><a class="btn" href="${APK_URL}" target="_blank" rel="noopener">업데이트</a></div></div>`;
+    el.querySelector('[data-x]').onclick = () => { localStorage.setItem('apk-skip', String(n)); el.remove(); };
+    document.body.append(el);
+  } catch { /* 오프라인 등: 다음에 */ }
+}

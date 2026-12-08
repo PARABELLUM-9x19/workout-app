@@ -5,7 +5,7 @@ import { KEY, load } from './db.js';
 import { rotate } from './rotate.js';
 import { claim, check, setOnLost } from './single.js';
 import { writeRemindMeta } from './remind.js';
-import { scheduleDaily } from './native.js';
+import { scheduleDaily, checkApkUpdate } from './native.js';
 import { pickerOpen, pickerView, pickerActions } from './views/picker.js';
 import { todayView, workoutActions, afterRender } from './views/workout.js';
 import { historyView, historyActions } from './views/history.js';
@@ -101,6 +101,7 @@ rotateNow();
 setAfterCommit(() => { scheduleSync(); writeRemindMeta(store.state).catch(() => {}); scheduleDaily(store.state); });
 writeRemindMeta(store.state).catch(() => {});
 scheduleDaily(store.state);
+checkApkUpdate();
 sync();
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && check()) { if (refresh()) render(); rotateNow(); sync(); } });
 window.addEventListener('storage', (e) => { if (e.key === KEY && refresh()) render(); }); // 다른 창에서 저장함
