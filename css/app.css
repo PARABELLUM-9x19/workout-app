@@ -135,6 +135,7 @@ button.link { background: none; border: 0; padding: 0; color: var(--acc); font-w
 .tdots i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
 .note { background: var(--surface2); border-radius: 8px; padding: 8px 12px; font-size: .9rem; }
 .ex .exnote { margin: 10px 0 0; }
+textarea.grow { field-sizing: content; min-height: 0; max-height: 50vh; resize: none; } /* 메모: 엔터로 줄바꿈, 내용만큼 높이 늘어남 */
 .notechip { display: block; width: 100%; margin: 10px 0 0; padding: 10px 14px; text-align: left; font: inherit; color: var(--fg); background: var(--surface2); border: 1px solid var(--line); border-left: 2px solid var(--acc); border-radius: 10px; }
 .notechip .row { margin: 0; }
 .notechip .np { display: block; margin-top: 4px; font-size: .88rem; color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -158,6 +159,9 @@ body.sheet-on #timer { z-index: 9; bottom: auto; top: calc(10px + env(safe-area-
 .sets li { counter-increment: s; display: flex; justify-content: space-between; align-items: center; padding: 8px 4px 8px 0; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
 .sets li::before { content: counter(s); width: 26px; color: var(--muted); font-size: .85rem; }
 .sets li > span { flex: 1; }
+.sets .set-edit { flex: 1; min-height: 40px; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+.sheet .row2 { margin: 12px 0 8px; }
+.sheet label input, .sheet select { width: 100%; margin: 4px 0 12px; }
 .tag { font-size: .72rem; font-weight: 600; padding: 2px 6px; border-radius: 6px; background: rgba(255,255,255,.08); }
 .t-n { color: var(--fg); } .t-w { color: var(--warn); } .t-d { color: var(--violet); } .t-f { color: var(--danger); } .t-pr { color: var(--acc); }
 

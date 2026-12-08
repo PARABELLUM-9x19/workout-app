@@ -115,6 +115,19 @@ export function checkPR(state, exerciseId, workout, set) {
   return null;
 }
 
+// 끝낸 세트 고치기: 무게·횟수·RPE 바꾸고 PR 다시 판정 (고친 세트 자신은 비교에서 뺌)
+export function editSet(state, workout, i, j, { w, r, rpe }) {
+  const e = workout.entries[i], set = e?.sets[j];
+  if (!set || !(Number(r) > 0)) return null;
+  set.w = Number(w) || 0; set.r = Number(r);
+  if (rpe) set.rpe = Number(rpe); else delete set.rpe;
+  e.sets.splice(j, 1);
+  const pr = checkPR(state, e.exerciseId, workout, set);
+  e.sets.splice(j, 0, set);
+  if (pr) set.pr = true; else delete set.pr;
+  return set;
+}
+
 // 최근 n번 세션의 일반 세트 (최근 순)
 function recentSessions(state, exerciseId, n) {
   const out = [];

@@ -2,7 +2,7 @@
 import { DEFAULT_SET, SET_TYPES, BARBELL, START_WEIGHT } from '../config.js';
 import { store, commit, removeWorkout, render, esc, exById, exName, active, unit, fmtDate, fmtDur, clock, toast, bar, go, fmtSet, fmtTarget, today as todayKey } from '../store.js';
 import { uid, canDo } from '../db.js';
-import { setsLeft, exLeft, finishWorkout, resumeWorkout, unfinishedToday, lastSets, lastNote, exerciseNotes, checkPR, progression, plates, weeklySummary, workoutVolume, workoutSets, dayStreak, doneToday, plateaus, deloadAdvice } from '../stats.js';
+import { editSet, setsLeft, exLeft, finishWorkout, resumeWorkout, unfinishedToday, lastSets, lastNote, exerciseNotes, checkPR, progression, plates, weeklySummary, workoutVolume, workoutSets, dayStreak, doneToday, plateaus, deloadAdvice } from '../stats.js';
 import { dumbbellOptions, dbCount, nearest, stepWeight, sideText, changeText, dumbbellSvg, plateLegend } from '../dumbbell.js';
 import { recommendToday } from '../recommend.js';
 import { openPicker } from './picker.js';
@@ -332,7 +332,7 @@ function entryCard(wo, e, i) {
     ${notes.length ? `<button class="notechip" data-act="noteOpen" ${k}><span class="row"><b>📝 메모 ${notes.length}개</b><span class="muted small">최근 ${fmtDate(notes[0].date)} ›</span></span>${prevNote ? `<span class="np">${esc(prevNote.note)}</span>${prevNote.reply ? `<span class="np ans"><b>답변</b> ${esc(prevNote.reply)}</span>` : ''}` : ''}</button>` : ''}
     ${!e.sets.length && stuck.has(e.exerciseId) ? `<div class="tip">최근 3번 기록이 제자리야. 오늘은 자세·가동범위에 집중하거나 <button class="link" data-act="swapOpen" data-i="${i}">비슷한 종목으로 바꿔봐</button></div>` : ''}
     ${guide ? `<details class="guide"><summary>자세 팁</summary><ul>${guide.map((g) => `<li>${esc(g)}</li>`).join('')}</ul><a href="${videoLink(ex.name)}" target="_blank" rel="noopener">▶ 영상으로 보기</a></details>` : ''}
-    ${e.sets.length ? `<ol class="sets">${e.sets.map((x, j) => `<li><span>${x.type !== 'n' ? `<b class="tag t-${x.type}">${SET_TYPES[x.type]}</b> ` : ''}${fmtSet(ex, x)}${x.rpe ? ` <span class="muted">@${x.rpe}</span>` : ''}${x.pr ? ' <b class="tag t-pr">PR</b>' : ''}</span>
+    ${e.sets.length ? `<ol class="sets">${e.sets.map((x, j) => `<li><button class="set-edit" data-act="setEditOpen" data-i="${i}" data-j="${j}" aria-label="${j + 1}세트 고치기">${x.type !== 'n' ? `<b class="tag t-${x.type}">${SET_TYPES[x.type]}</b> ` : ''}${fmtSet(ex, x)}${x.rpe ? ` <span class="muted">@${x.rpe}</span>` : ''}${x.pr ? ' <b class="tag t-pr">PR</b>' : ''}</button>
       <button class="icon" data-act="rmSet" data-i="${i}" data-j="${j}" aria-label="세트 삭제">✕</button></li>`).join('')}</ol>` : ''}
     ${prog ? `<div class="tip">${esc(prog.reason)}${prog.w ? ` → <button class="link" data-act="useProg" ${k} data-k="w" data-v="${prog.w}">${prog.w}kg로</button>` : ''}${prog.r && ex.kind !== 'w' ? ` → <button class="link" data-act="useProg" ${k} data-k="r" data-v="${prog.r}">${prog.r}${ex.kind === 't' ? '초' : '회'}로</button>` : ''}${prog.r && ex.kind === 'w' ? ` → <button class="link" data-act="useProg" ${k} data-k="r" data-v="${prog.r}">${prog.r}회로</button>` : ''}${prog.harder ? `<br>또는 다음 단계 <button class="link" data-act="swapHarder" data-i="${i}">${esc(prog.harder)}</button>` : ''}</div>` : ''}
     ${wPend ? `<div class="tip">웜업 1세트 먼저: 본 무게 ${workWeight(wo, e)}kg의 절반쯤으로 8회 가볍게 <span class="muted small">(목표 세트·통계엔 안 들어가)</span> <button class="link" data-act="skipWarm" ${k}>건너뛰기</button></div>` : ''}
@@ -349,7 +349,7 @@ function entryCard(wo, e, i) {
     ${ex.kind === 't'
       ? `<div class="row2"><button data-act="addSet" data-i="${i}">✓ 기록만</button><button class="primary" data-act="runTimed" data-i="${i}">${d.r}초 시작</button></div>`
       : `<button class="primary add" data-act="addSet" data-i="${i}">✓ 세트 완료</button>`}
-    <input class="exnote" data-change="entryNote" data-i="${i}" value="${esc(e.note ?? '')}" placeholder="이 종목 메모 (어깨 아팠음, 무게 가벼웠음…)" aria-label="${esc(ex.name)} 메모">
+    <textarea class="exnote grow" data-change="entryNote" data-i="${i}" placeholder="이 종목 메모 (어깨 아팠음, 무게 가벼웠음…)" aria-label="${esc(ex.name)} 메모">${esc(e.note ?? '')}</textarea>
   </section>`;
 }
 
@@ -473,7 +473,7 @@ function workoutView(wo) {
     ${workoutLeft(wo)}
     ${cards}
     <button class="big ghost" data-act="addEntry">+ 종목 추가</button>
-    <textarea data-change="woNote" placeholder="오늘 전체 메모 (컨디션, 잠, 식사…)">${esc(wo.note)}</textarea>
+    <textarea class="grow" data-change="woNote" placeholder="오늘 전체 메모 (컨디션, 잠, 식사…)">${esc(wo.note)}</textarea>
     ${wo.pending
     ? '<button class="big ghost" data-act="discard">닫기</button>'
     : `<button class="big tint" data-act="finish">운동 끝내기</button>
@@ -557,8 +557,30 @@ function openNoteSheet(exId) {
       <div class="row"><h3 id="sheetT">${esc(ex.name)} 메모</h3><button class="icon" data-act="noteClose" aria-label="닫기">✕</button></div>
       <ol class="notelist">${notes.map((n) => `<li><div class="row"><b>${fmtDate(n.date)}</b><span class="muted small">${n.skipped ? '안 함' : n.sets.map((x) => fmtSet(ex, x, true)).join(', ')}</span></div><p>${esc(n.note)}</p>${n.reply ? `<p class="ans"><b>답변</b> ${esc(n.reply)}</p>` : ''}</li>`).join('')}</ol>
       <label class="small muted" for="sheetNote">오늘 메모</label>
-      <textarea id="sheetNote" rows="2" placeholder="오늘 느낌 (어깨 아팠음, 무게 가벼웠음…)">${esc(e.note ?? '')}</textarea>
+      <textarea id="sheetNote" class="grow" placeholder="오늘 느낌 (어깨 아팠음, 무게 가벼웠음…)">${esc(e.note ?? '')}</textarea>
       <button class="primary" data-act="noteSave">저장</button>
+    </div>`;
+  box.hidden = false;
+  document.body.classList.add('sheet-on');
+}
+// 끝낸 세트 고치기 시트: 같은 #sheet 자리 사용
+let sheetSet = null;
+function openSetSheet(i, j) {
+  const e = active()?.entries[i], x = e?.sets[j];
+  if (!x) return;
+  sheetSet = { i, j };
+  const ex = exById(e.exerciseId) ?? { name: '(삭제된 종목)', kind: 'w' };
+  const box = document.getElementById('sheet');
+  box.innerHTML = `<button class="sheet-bg" data-act="noteClose" aria-label="닫기"></button>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetT">
+      <div class="row"><h3 id="sheetT">${esc(ex.name)} ${j + 1}세트 고치기</h3><button class="icon" data-act="noteClose" aria-label="닫기">✕</button></div>
+      <div class="row2">
+        ${ex.kind === 'w' ? `<label>무게 (${unit()}) <input id="seW" inputmode="decimal" value="${x.w}"></label>` : ''}
+        <label>${ex.kind === 't' ? '시간 (초)' : '횟수'} <input id="seR" inputmode="decimal" value="${x.r}"></label>
+      </div>
+      <label class="small muted" for="seRpe">RPE</label>
+      <select id="seRpe">${RPES.map((v) => `<option value="${v}" ${String(v) === String(x.rpe ?? '') ? 'selected' : ''}>${v ? `${v} · ${RPE_TXT[v]}` : '안 적음'}</option>`).join('')}</select>
+      <button class="primary" data-act="setEditSave">저장</button>
     </div>`;
   box.hidden = false;
   document.body.classList.add('sheet-on');
@@ -566,7 +588,7 @@ function openNoteSheet(exId) {
 function closeNoteSheet() {
   const box = document.getElementById('sheet');
   if (box.hidden) return;
-  sheetEx = null; box.hidden = true; box.innerHTML = '';
+  sheetEx = null; sheetSet = null; box.hidden = true; box.innerHTML = '';
   document.body.classList.remove('sheet-on');
 }
 window.addEventListener('hashchange', closeNoteSheet);
@@ -644,6 +666,19 @@ function swapEntry(i, id) {
 export const workoutActions = {
   noteOpen({ ex }) { openNoteSheet(ex); },
   noteClose() { closeNoteSheet(); },
+  setEditOpen({ i, j }) { openSetSheet(Number(i), Number(j)); },
+  setEditSave() {
+    const wo = active(), at = sheetSet;
+    if (!wo || !at) return closeNoteSheet();
+    const val = (id) => document.getElementById(id)?.value.trim().replace(',', '.');
+    const x = wo.entries[at.i]?.sets[at.j], ex = exById(wo.entries[at.i]?.exerciseId);
+    let w = val('seW') ?? x?.w;
+    if (ex && usesDb(ex) && document.getElementById('seW')) w = nearest(dbOpts(), Number(w)).w;
+    if (!editSet(store.state, wo, at.i, at.j, { w, r: val('seR'), rpe: val('seRpe') })) return toast('횟수를 넣어줘');
+    closeNoteSheet();
+    toast('세트 고쳤어');
+    commit();
+  },
   noteSave() {
     const e = active()?.entries.find((x) => x.exerciseId === sheetEx), v = document.getElementById('sheetNote').value.trim();
     closeNoteSheet();
