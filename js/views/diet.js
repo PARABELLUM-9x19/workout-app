@@ -282,6 +282,7 @@ function openStock(id) {
       <div class="qty"><button class="icon" data-act="stock" data-id="${x.id}" data-d="-${st}" aria-label="줄이기">−</button>
         <input id="stockQ" type="number" inputmode="decimal" step="any" min="0" value="${x.qty}" data-change="stockQty" data-id="${x.id}" aria-label="${esc(x.name)} 수량">
         <button class="icon" data-act="stock" data-id="${x.id}" data-d="${st}" aria-label="늘리기">+</button></div>
+      <label class="small muted">단위 <select data-change="stockUnit" data-id="${x.id}" aria-label="${esc(x.name)} 단위">${[...new Set([x.unit, ...UNITS])].map((u) => `<option ${u === x.unit ? 'selected' : ''}>${u}</option>`).join('')}</select></label>
       <label class="small muted">기한 <input type="date" class="exp-date" data-change="stockExp" data-id="${x.id}" value="${x.exp ?? ''}" aria-label="${esc(x.name)} 소비기한"></label>
       <button class="ghost" data-act="stockDone" data-id="${x.id}">다 먹음</button>
     </div>`;
@@ -660,6 +661,7 @@ export const dietActions = {
   stock({ id, d }) { const x = store.state.pantry.find((y) => y.id === id); changeStock(store.state.pantry, x.name, Number(d), x.unit, uid); commit(); refreshStock(); },
   stockQty({ id }, el) { const x = store.state.pantry.find((y) => y.id === id), q = Number(el.value); if (!x || !(q >= 0)) return refreshStock(); if (q === 0) { store.state.pantry = store.state.pantry.filter((y) => y.id !== id); toast(`${x.name} 다 먹음`); commit(); closeStock(); return; } x.qty = Math.round(q * 1000) / 1000; commit(); refreshStock(); },
   stockAdd(_, f) { changeStock((store.state.pantry ??= []), String(f.get('name')).trim(), Number(f.get('qty')) || 1, f.get('unit'), uid, f.get('exp') || undefined); commit(); },
+  stockUnit({ id }, el) { const x = store.state.pantry.find((y) => y.id === id); if (x) { x.unit = el.value; commit(); } refreshStock(); },
   stockExp({ id }, el) { const x = store.state.pantry.find((y) => y.id === id); if (el.value) x.exp = el.value; else delete x.exp; commit(); refreshStock(); },
   fridgePick({ id }) { openStock(id); },
   // 냉장고에서 말로·사진으로 넣기: 말로 적기(note)와 같은 길. 사진이면 같은 이름 .jpg를 AI가 읽어 재고에 + 로 넣음
