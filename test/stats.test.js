@@ -446,3 +446,17 @@ test('종목 메모 모음: 최근 순, 지금 운동·메모 없는 세션 빼�
   assert.equal(exerciseNotes(s, 'b', null, 2).length, 2);
   assert.deepEqual(exerciseNotes(s, 'x'), []);
 });
+
+test('editSet: 끝낸 세트 횟수·RPE 고치면 반영, PR은 다시 판정', async () => {
+  const { editSet } = await import('../js/stats.js');
+  const s = mk();
+  s.workouts = [];
+  s.workouts.push({ id: 'old', date: '2026-01-01', finished: true, entries: [{ exerciseId: 'b', sets: [{ w: 60, r: 5, type: 'n' }] }] });
+  const wo = { id: 'now', date: '2026-01-02', entries: [{ exerciseId: 'b', sets: [{ w: 60, r: 5, type: 'n', rpe: 8 }] }] };
+  const set = editSet(s, wo, 0, 0, { w: 60, r: 8, rpe: '9' });
+  assert.equal(set.r, 8); assert.equal(set.rpe, 9); assert.equal(set.pr, true);
+  editSet(s, wo, 0, 0, { w: 60, r: 5, rpe: '' });
+  assert.equal(wo.entries[0].sets[0].rpe, undefined); assert.equal(wo.entries[0].sets[0].pr, undefined);
+  assert.equal(editSet(s, wo, 0, 0, { w: 60, r: '' }), null);
+  assert.equal(wo.entries[0].sets[0].r, 5);
+});
