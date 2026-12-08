@@ -13,6 +13,19 @@ export const working = (sets) => sets.filter((s) => s.type !== 'w');
 export const setsVolume = (sets) => working(sets).reduce((s, x) => s + x.w * x.r, 0);
 export const workoutVolume = (wo) => wo.entries.reduce((s, e) => s + setsVolume(e.sets), 0);
 export const workoutSets = (wo) => wo.entries.reduce((n, e) => n + working(e.sets).length, 0);
+// 시작 전 요약: items = [{kind, w, r, sets}] (계획 무게·횟수·세트). 볼륨은 무게형만, 맨몸 위주면 세트 수만 보여줌
+export function planSummary(items) {
+  const heavy = items.filter((i) => i.kind === 'w' && i.w > 0).length;
+  const volume = items.reduce((s, i) => s + (i.kind === 'w' ? i.w * i.r * (i.sets || 0) : 0), 0);
+  return { exercises: items.length, sets: items.reduce((n, i) => n + (i.sets || 0), 0), volume: Math.round(volume), showVolume: volume > 0 && heavy * 2 >= items.length };
+}
+// 이번 종목 볼륨 vs 지난번: 지금까지 한 세트 수만큼만 지난번 앞 세트와 비교 (처음 세트부터 마이너스로 뜨지 않게)
+export function volumeDelta(cur, prev) {
+  const c = working(cur), p = working(prev ?? []);
+  if (!c.length || !p.length) return null;
+  const now = setsVolume(c), before = setsVolume(p.slice(0, c.length));
+  return { now, before, diff: Math.round((now - before) * 10) / 10, n: c.length };
+}
 // 목표까지 남은 본세트 수 (끝내기 전 확인용)
 export const setsLeft = (wo) => wo.entries.reduce((n, e) => n + (e.target ? Math.max(0, e.target.sets - working(e.sets).length) : 0), 0);
 // 목표 세트를 아직 다 못 채운 종목 수

@@ -2,10 +2,10 @@
 import { DEFAULT_SET, SET_TYPES, BARBELL, START_WEIGHT } from '../config.js';
 import { store, commit, removeWorkout, render, esc, exById, exName, active, unit, fmtDate, fmtDur, clock, toast, bar, go, fmtSet, fmtTarget, today as todayKey } from '../store.js';
 import { uid, canDo } from '../db.js';
-import { editSet, setsLeft, exLeft, finishWorkout, resumeWorkout, unfinishedToday, lastSets, lastNote, exerciseNotes, checkPR, progression, plates, weeklySummary, workoutVolume, workoutSets, dayStreak, doneToday, plateaus, deloadAdvice } from '../stats.js';
+import { e1rm, working, planSummary, volumeDelta, editSet, setsLeft, exLeft, finishWorkout, resumeWorkout, unfinishedToday, lastSets, lastNote, exerciseNotes, checkPR, progression, plates, weeklySummary, workoutVolume, workoutSets, dayStreak, doneToday, plateaus, deloadAdvice } from '../stats.js';
 import { dumbbellOptions, dbCount, nearest, stepWeight, sideText, changeText, dumbbellSvg, plateLegend } from '../dumbbell.js';
 import { recommendToday } from '../recommend.js';
-import { openPicker } from './picker.js';
+import { openPicker, pickerOpen } from './picker.js';
 import { GUIDES, videoLink } from '../guides.js';
 import { CUES } from '../cues.js';
 import { targetTags, countNote } from '../target.js';
@@ -19,6 +19,7 @@ import { warmupPlan, warmupSecs, bigLift, warmSet, cooldownPlan } from '../warmu
 import { moveFrame, moveSvg } from '../stickman.js';
 import { hasExAnim, exFrame, exSvg, exPhase } from '../exanim.js';
 import { hasArt, artHtml, musclesOf } from '../exart.js';
+import { PART_COLOR } from '../target.js';
 import { muscleMap } from '../muscles.js';
 import { beep } from '../beep.js';
 import { isNative, scheduleRest, cancelRest } from '../native.js';
@@ -35,6 +36,7 @@ let stuckIds = new Set(); // 정체 종목 (화면 그릴 때 한 번 계산)
 const cool = { id: null, i: -1, end: 0, left: null, fin: false }; // 운동 뒤 쿨다운(정적 스트레칭) 진행 상태
 const warm = { id: null, i: -1, end: 0, left: null, fin: false }; // 운동 전 워밍업: 지금 동작, 도는 중이면 끝 시각, 멈췄으면 남은 초
 
+let curEx = null; // 전체 보기에서 마지막으로 만진 종목 (하단 바가 이 종목 세트를 기록)
 const RPES = ['', 6, 7, 7.5, 8, 8.5, 9, 9.5, 10];
 // RPE 뜻: 그 세트 끝나고 몇 개 더 할 수 있었나
 const RPE_TXT = { 6: '4개 이상 더 가능', 7: '3개 더 가능', 7.5: '2~3개 더', 8: '2개 더 가능', 8.5: '1~2개 더', 9: '1개 더 가능', 9.5: '겨우 끝냄', 10: '한계, 더 못 함' };
@@ -351,6 +353,7 @@ function entryCard(wo, e, i) {
       ${ex.kind === 'w' ? stepper('w', '무게', unit(), 'w') : ''}
       ${stepper('r', ex.kind === 't' ? '시간' : '횟수', ex.kind === 't' ? '초' : '회', ex.kind)}
     </div>
+    <p class="live" data-ex="${e.exerciseId}">${liveText(wo, e, ex, d)}</p>
     ${setup}
     <div class="row2 opts">
       <button class="chip t-${d.type}" data-act="cycleType" ${k}>${SET_TYPES[d.type]} 세트</button>
@@ -361,6 +364,84 @@ function entryCard(wo, e, i) {
       : `<button class="primary add" data-act="addSet" data-i="${i}">✓ 세트 완료</button>`}
     <textarea class="exnote grow" data-change="entryNote" data-i="${i}" placeholder="이 종목 메모 (어깨 아팠음, 무게 가벼웠음…)" aria-label="${esc(ex.name)} 메모">${esc(e.note ?? '')}</textarea>
   </section>`;
+}
+
+// 세트 입력 중 한 줄: 추정 1RM + 이번 종목 볼륨이 지난번 대비 몇 kg (무게형 본세트만)
+function liveText(wo, e, ex, d) {
+  const w = Number(d.w), r = Number(d.r);
+  if (ex.kind !== 'w' || d.type === 'w' || !(w > 0) || !(r > 0)) return '';
+  const vd = volumeDelta([...working(e.sets), { w, r }], lastSets(store.state, e.exerciseId, wo.id));
+  const sign = (n) => (n > 0 ? '+' : n < 0 ? '−' : '±') + Math.abs(n).toLocaleString();
+  return `추정 1RM <b>${Math.round(e1rm(w, r) * 10) / 10}${unit()}</b>${vd ? ` · 볼륨 지난번보다 <b class="${vd.diff > 0 ? 'up' : vd.diff < 0 ? 'down' : ''}">${sign(vd.diff)}${unit()}</b>` : ''}`;
+}
+function liveUpdate(exId) {
+  const wo = active(), e = wo?.entries.find((x) => x.exerciseId === exId), el = [...document.querySelectorAll('.live')].find((x) => x.dataset.ex === exId);
+  if (e && el && draft[exId]) el.innerHTML = liveText(wo, e, exById(exId) ?? { kind: 'w' }, draft[exId]);
+}
+
+// 시작 전 요약: 총 예상 볼륨(계획 무게×횟수×세트)·종목 수·부위 태그·오늘 쓸 근육 앞뒤 그림
+function preSummary(wo) {
+  if (!wo.entries.length) return '';
+  const items = wo.entries.map((e) => { const ex = exById(e.exerciseId), p = plannedSet(wo.id, e); return { kind: ex?.kind, w: p.w, r: p.r, sets: e.target?.sets ?? 0, part: ex?.part }; });
+  const sum = planSummary(items);
+  const parts = [...new Set(items.map((x) => x.part).filter(Boolean))];
+  const prim = new Set(), sec = new Set();
+  for (const e of wo.entries) { const m = musclesOf(exById(e.exerciseId)); (m?.[0] ?? []).forEach((x) => prim.add(x)); (m?.[1] ?? []).forEach((x) => sec.add(x)); }
+  prim.forEach((x) => sec.delete(x));
+  const stat = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
+  return `<section class="card presum"><div class="presum-top"><div class="stats3 presum-stats">${sum.showVolume ? stat(sum.volume.toLocaleString(), `예상 볼륨 ${unit()}`) : ''}${stat(sum.exercises, '종목')}${sum.sets ? stat(sum.sets, '세트') : ''}</div>
+    ${prim.size || sec.size ? muscleMap([...prim], [...sec]) : ''}</div>
+    <div class="tgt">${parts.map((p) => `<span class="main" style="--c:${PART_COLOR[p] ?? '#8b95a1'}"><i></i>${esc(p)}</span>`).join('')}</div></section>`;
+}
+
+// ---------- 하단 고정 바: 세트 완료 큰 버튼 / 휴식 타이머, 다른 탭에서는 진행 중 운동 미니바 ----------
+const workN = (x) => x.sets.filter((y) => y.type !== 'w').length;
+// 바가 기록할 종목: 한 종목씩 보기면 보이는 종목, 전체 보기면 마지막으로 만진 종목(다 했으면 처음 덜 한 종목)
+function curIndex(wo) {
+  const n = wo.entries.length;
+  if (!n) return -1;
+  if (focus.on) return Math.min(focus.i, n - 1);
+  const open = (e) => !(e.target && workN(e) >= e.target.sets);
+  const c = wo.entries.findIndex((e) => e.exerciseId === curEx);
+  if (c >= 0 && open(wo.entries[c])) return c;
+  const f = wo.entries.findIndex(open);
+  return f >= 0 ? f : n - 1;
+}
+function barMode(wo) {
+  if (!wo || wo.orig || document.body.dataset.route !== 'today' || pickerOpen()) return null;
+  if (timer.end && timer.mode === 'rest') return 'rest';
+  if (timer.end || (warm.id === wo.id && warm.i >= 0)) return null; // 운동 타이머·워밍업 도는 중엔 숨김
+  const i = curIndex(wo), ex = i >= 0 && exById(wo.entries[i].exerciseId);
+  return ex && ex.kind !== 't' ? 'next' : null; // 시간형은 버튼 숨김 (종목 카드의 시작 버튼 사용)
+}
+function barUpdate(wo, left) {
+  const bar = document.getElementById('wobar'), mini = document.getElementById('minibar');
+  const mode = barMode(wo);
+  if (bar.dataset.mode !== (mode ?? '')) {
+    bar.dataset.mode = mode ?? '';
+    bar.innerHTML = mode === 'rest'
+      ? '<i></i><div class="wb-time"><span>휴식</span><b>0:00</b></div><button data-act="timerAdd" data-d="-10" aria-label="10초 줄이기">−10</button><button data-act="timerAdd" data-d="10" aria-label="10초 늘리기">+10</button><button class="skip" data-act="timerSkip">건너뛰기</button>'
+      : mode === 'next' ? '<button class="primary wb-next" data-act="barLog"><b>다음 세트 완료</b><small></small></button>' : '';
+  }
+  bar.hidden = !mode;
+  if (mode === 'rest') {
+    bar.querySelector('span').textContent = timer.label;
+    bar.querySelector('b').textContent = clock(Math.ceil(left));
+    bar.querySelector('i').style.width = `${(left / timer.total) * 100}%`;
+  } else if (mode === 'next') {
+    const e = wo.entries[curIndex(wo)], ex = exById(e.exerciseId), d = draftFor(wo, e);
+    bar.querySelector('small').textContent = `${ex.name} · ${d.type === 'w' ? '웜업 ' : ''}${fmtSet(ex, d)}`;
+  }
+  const started = wo && !wo.orig && (!wo.pending || wo.timed) && document.body.dataset.route !== 'today';
+  mini.hidden = !started;
+  if (started) {
+    const e = wo.entries[curIndex(wo)];
+    mini.querySelector('b').textContent = clock((Date.now() - new Date(wo.date)) / 1000);
+    mini.querySelector('.mb-n').textContent = e ? exName(e.exerciseId) : '';
+  }
+  document.body.classList.toggle('bar-on', !!mode);
+  document.body.classList.toggle('mini-on', started);
+  return mode;
 }
 
 // 운동 전 워밍업(동적 스트레칭): 오늘 종목 패턴대로. 했는지만 wo.warmup에 남기고 세트·통계엔 안 넣음
@@ -526,6 +607,7 @@ function workoutView(wo) {
     : wo.entries.map((e, i) => entryCard(wo, e, i)).join('');
   const title = wo.orig ? '기록 수정' : wo.pending ? '오늘 운동' : '운동 중';
   return `<div class="row"><div><p class="eyebrow">${fmtDate(wo.date)}</p><h1 class="hello">${title}</h1></div>${wo.orig ? '' : `<span class="pill" id="elapsed">${wo.pending && !wo.timed ? '시작 전' : ''}</span>`}</div>
+    ${wo.pending && !wo.orig ? preSummary(wo) : ''}
     ${warmupCard(wo)}
     ${wo.pending ? planChooser(wo) : ''}
     <div class="row2 modebar"><button class="chip ${focus.on ? '' : 'on'}" data-act="setFocus" data-v="0">전체 보기</button><button class="chip ${focus.on ? 'on' : ''}" data-act="setFocus" data-v="1">한 종목씩</button></div>
@@ -575,8 +657,10 @@ function tick() {
     notify(done ? `${timer.label} 끝` : '휴식 끝, 다음 세트 ㄱㄱ');
     if (done) done(); else toast('휴식 끝, 다음 세트 ㄱㄱ');
   }
-  box.hidden = !timer.end;
-  document.body.classList.toggle('timer-on', !!timer.end);
+  const mode = barUpdate(wo, left);
+  const showOld = !!timer.end && mode !== 'rest'; // 하단 바가 휴식을 보여주면 옛 타이머 박스는 숨김
+  box.hidden = !showOld;
+  document.body.classList.toggle('timer-on', showOld);
   box.className = timer.mode;
   if (timer.end) {
     box.querySelector('span').textContent = timer.label;
@@ -676,7 +760,6 @@ function logSet(i, override = {}) {
   const secs = wo.rest || ex?.rest || store.state.settings.rest; // 짧은 버전이면 그 휴식이 우선
   const routineDone = !wo.orig && set.type !== 'w' && wo.entries.some((x) => x.target) && setsLeft(wo) === 0; // 마지막 세트까지 다 함
   const allDone = e.target && e.sets.filter((x) => x.type !== 'w').length >= e.target.sets;
-  const workN = (x) => x.sets.filter((y) => y.type !== 'w').length;
   // 슈퍼세트: 묶음 안에 아직 덜 한 종목이 있으면 쉬지 않고 바로 다음 종목
   let nextI = -1;
   if (e.group && set.type !== 'w') {
@@ -684,6 +767,7 @@ function logSet(i, override = {}) {
     const behind = members.find(([x, j]) => j > i && workN(x) < workN(e)) ?? members.find(([x]) => workN(x) < workN(e));
     if (behind) nextI = behind[1];
   }
+  curEx = nextI >= 0 ? wo.entries[nextI].exerciseId : e.exerciseId;
   if (routineDone) {
     timer.end = 0; tick(); // 쉴 필요 없음: 타이머 대신 끝내기 안내
     toast('오늘 운동 다 끝냈어! 운동 끝내기 눌러');
@@ -781,9 +865,10 @@ export const workoutActions = {
       cur[k] = Math.max(0, Math.round((Number(cur[k]) + dir * delta) * 100) / 100);
     }
     noteWork(ex, k);
+    curEx = ex;
     render();
   },
-  draft({ ex, k }, el) { draft[ex][k] = el.value; noteWork(ex, k); },
+  draft({ ex, k }, el) { draft[ex][k] = el.value; noteWork(ex, k); curEx = ex; liveUpdate(ex); },
   draftRpe({ ex }, el) { draft[ex].rpe = el.value; },
   cycleType({ ex }) {
     const keys = Object.keys(SET_TYPES);
@@ -808,6 +893,13 @@ export const workoutActions = {
     commit();
   },
   addSet({ i }) { logSet(Number(i)); },
+  barLog() {
+    const wo = active(), i = wo ? curIndex(wo) : -1, e = wo?.entries[i];
+    if (!e || exById(e.exerciseId)?.kind === 't') return;
+    draftFor(wo, e);
+    logSet(i);
+  },
+  backToWorkout() { go('#today'); },
   setPlan({ v }) {
     const wo = active(), r = srcRoutine(wo);
     if (!wo.pending || !r) return;

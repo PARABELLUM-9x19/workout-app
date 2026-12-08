@@ -31,6 +31,7 @@ function render() {
   const [name, arg] = location.hash.slice(1).split('/');
   const route = routes[name] ? name : 'today';
   $main.innerHTML = pickerOpen() ? pickerView() : routes[route](arg);
+  document.body.dataset.route = route;
   const tab = tabOf[route] ?? route;
   document.querySelectorAll('nav a').forEach((a) => a.classList.toggle('on', a.hash === `#${tab}`));
   afterRender();
