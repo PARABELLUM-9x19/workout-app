@@ -135,6 +135,7 @@ button.link { background: none; border: 0; padding: 0; color: var(--acc); font-w
 .tdots i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
 .note { background: var(--surface2); border-radius: 8px; padding: 8px 12px; font-size: .9rem; }
 .ex .exnote { margin: 10px 0 0; }
+textarea.grow { field-sizing: content; min-height: 0; max-height: 50vh; resize: none; } /* 메모: 엔터로 줄바꿈, 내용만큼 높이 늘어남 */
 .notechip { display: block; width: 100%; margin: 10px 0 0; padding: 10px 14px; text-align: left; font: inherit; color: var(--fg); background: var(--surface2); border: 1px solid var(--line); border-left: 2px solid var(--acc); border-radius: 10px; }
 .notechip .row { margin: 0; }
 .notechip .np { display: block; margin-top: 4px; font-size: .88rem; color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
