@@ -5,7 +5,7 @@ import { planVolume, routineLoad } from '../stats.js';
 import { uid } from '../db.js';
 import { openPicker } from './picker.js';
 import { startWorkout } from './workout.js';
-import { setupForm } from './setup.js';
+import { setupForm, presetCard } from './setup.js';
 
 const find = (id) => store.state.routines.find((r) => r.id === id);
 
@@ -26,7 +26,8 @@ export function routinesView() {
       <div class="row2"><button data-act="editRoutine" data-id="${r.id}">편집</button><button class="tint" data-act="startRoutine" data-id="${r.id}">시작</button></div>
     </section>`; }).join('')}
     <button class="big ghost" data-act="newRoutine">+ 직접 만들기</button>
-    ${setupForm('장비·목표로 루틴 추천받기', '가진 장비로 할 수 있는 운동만 골라서 짜줘.')}`;
+    ${presetCard()}
+    ${setupForm('장비·목표로 루틴 추천받기', '가진 장비로 할 수 있는 운동만 골라서 짜줘.', false)}`;
 }
 
 export function routineEditView(id) {

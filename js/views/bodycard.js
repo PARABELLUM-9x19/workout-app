@@ -2,7 +2,9 @@
 import { store, render, esc, lineChart, sparkline } from '../store.js';
 import { weightTrend, trendText } from '../stats.js';
 
-const METRICS = [['weight', '체중', 'kg'], ['muscle', '골격근량', 'kg'], ['fat', '체지방', '%'], ['waist', '허리', 'cm']];
+const METRICS = [['weight', '체중', 'kg'], ['muscle', '골격근량', 'kg'], ['fat', '체지방', '%'], ['waist', '허리', 'cm'],
+  ['chest', '가슴', 'cm'], ['arm', '팔', 'cm'], ['thigh', '허벅지', 'cm'], ['hip', '엉덩이', 'cm'], ['calf', '종아리', 'cm']];
+export const EXTRA = ['chest', 'arm', 'thigh', 'hip', 'calf']; // 부위 치수 (허리는 기존 waist 필드 그대로)
 const RANGES = [[28, '4주'], [90, '3개월'], [0, '전체']];
 const ui = { k: 'weight', days: 90 };
 const r1 = (x) => Math.round(x * 10) / 10;
@@ -32,7 +34,10 @@ export function bodyCard(s) {
   const since = ui.days ? Date.now() - ui.days * 864e5 : 0;
   const inRange = body.filter((b) => +new Date(b.date) >= since);
   const t = weightTrend(s.body, s.settings.goal);
-  const tiles = METRICS.map(([k, name, u]) => {
+  // 부위 치수는 한 번이라도 적은 것만 타일로
+  const shown = METRICS.filter(([k]) => !EXTRA.includes(k) || body.some((b) => b[k] != null));
+  if (!shown.some(([k]) => k === ui.k)) ui.k = 'weight';
+  const tiles = shown.map(([k, name, u]) => {
     const all = body.filter((b) => b[k] != null);
     const vals = inRange.filter((b) => b[k] != null).map((b) => b[k]);
     const last = all.at(-1)?.[k];

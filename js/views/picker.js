@@ -2,29 +2,38 @@
 import { PARTS, KINDS } from '../config.js';
 import { store, esc, render, commit } from '../store.js';
 import { uid, canDo, equipLabel } from '../db.js';
+import { PART_COLOR } from '../target.js';
+import { openExInfo } from './exinfo.js';
 
-const p = { onPick: null, exclude: new Set(), q: '', part: '', mine: true };
+const p = { onPick: null, exclude: new Set(), q: '', part: '', mine: true, fav: false };
+const favs = () => store.state.settings.favs ?? [];
 
 export const pickerOpen = () => !!p.onPick;
 
 export function openPicker(onPick, exclude = []) {
-  Object.assign(p, { onPick, exclude: new Set(exclude), q: '', part: '', mine: true });
+  Object.assign(p, { onPick, exclude: new Set(exclude), q: '', part: '', mine: true, fav: false });
   render();
   window.scrollTo(0, 0);
 }
 
 function list() {
   const q = p.q.trim().toLowerCase();
-  const eq = store.state.settings.equipment;
-  const items = store.state.exercises.filter((x) => !p.exclude.has(x.id) && (!p.mine || canDo(x, eq)) && (!p.part || x.part === p.part) && (!q || x.name.toLowerCase().includes(q)));
-  if (!items.length) return '<p class="muted">없어. 아래에서 새로 만들 수 있어.</p>';
-  return items.map((x) => `<button class="pick" data-act="pick" data-id="${x.id}">${esc(x.name)}<span class="muted small">${esc(x.part)} · ${esc(equipLabel(x))}</span></button>`).join('');
+  const eq = store.state.settings.equipment, fv = new Set(favs());
+  const items = store.state.exercises.filter((x) => !p.exclude.has(x.id) && (!p.mine || canDo(x, eq)) && (!p.part || x.part === p.part) && (!p.fav || fv.has(x.id)) && (!q || x.name.toLowerCase().includes(q)))
+    .sort((a, b) => fv.has(b.id) - fv.has(a.id)); // 즐겨찾기 먼저 (나머진 원래 순서)
+  if (!items.length) return p.fav && !fv.size ? '<p class="muted">즐겨찾기가 없어. 종목 옆 ☆를 눌러 담아봐.</p>' : '<p class="muted">없어. 아래에서 새로 만들 수 있어.</p>';
+  return items.map((x) => `<div class="pickrow"><button class="pick" data-act="pick" data-id="${x.id}">${esc(x.name)}<span class="muted small">${esc(x.part)} · ${esc(equipLabel(x))}</span></button>
+    <button class="icon star ${fv.has(x.id) ? 'on' : ''}" data-act="pickFav" data-id="${x.id}" aria-label="즐겨찾기 ${fv.has(x.id) ? '빼기' : '담기'}" aria-pressed="${fv.has(x.id)}">${fv.has(x.id) ? '★' : '☆'}</button>
+    <button class="icon" data-act="pickInfo" data-id="${x.id}" aria-label="${esc(x.name)} 상세">ⓘ</button></div>`).join('');
 }
 
 export function pickerView() {
   return `<div class="row"><h2>종목 추가</h2><button class="icon" data-act="closePicker" aria-label="닫기">✕</button></div>
     <input type="search" placeholder="검색" data-input="pickQ" value="${esc(p.q)}">
-    <div class="chips">${['', ...PARTS].map((x) => `<button class="chip ${p.part === x ? 'on' : ''}" data-act="pickPart" data-part="${x}">${x || '전체'}</button>`).join('')}</div>
+    <div class="chips partstrip" role="group" aria-label="부위">
+      <button class="chip ${!p.part && !p.fav ? 'on' : ''}" data-act="pickPart" data-part="">전체</button>
+      <button class="chip ${p.fav ? 'on' : ''}" data-act="pickFavOnly">★ 즐겨찾기${favs().length ? ` ${favs().length}` : ''}</button>
+      ${PARTS.map((x) => `<button class="chip ${p.part === x ? 'on' : ''}" data-act="pickPart" data-part="${x}"><i class="pdot" style="--c:${PART_COLOR[x] ?? '#8b95a1'}"></i>${x}</button>`).join('')}</div>
     <label class="check"><input type="checkbox" data-change="pickMine" ${p.mine ? 'checked' : ''}> 내 장비로 가능한 것만</label>
     <div id="pickList">${list()}</div>
     <form class="card" data-submit="newExercise"><h3>새 종목 만들기</h3>
@@ -36,7 +45,14 @@ export function pickerView() {
 
 export const pickerActions = {
   closePicker() { p.onPick = null; render(); },
-  pickPart({ part }) { p.part = part; render(); },
+  pickPart({ part }) { p.part = part; if (!part) p.fav = false; render(); },
+  pickFavOnly() { p.fav = !p.fav; render(); },
+  pickFav({ id }) {
+    const f = favs();
+    store.state.settings.favs = f.includes(id) ? f.filter((x) => x !== id) : [...f, id];
+    commit();
+  },
+  pickInfo({ id }) { openExInfo(id, (alt) => pickerActions.pick({ id: alt }), '추가', [...p.exclude]); },
   pickMine(_, el) { p.mine = el.checked; render(); },
   pickQ(_, el) { p.q = el.value; document.getElementById('pickList').innerHTML = list(); },
   pick({ id }) { const fn = p.onPick; p.onPick = null; fn(id); },

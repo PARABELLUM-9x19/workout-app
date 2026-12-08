@@ -1,24 +1,28 @@
 // 오늘 탭: 추천/시작 화면, 운동 중 기록 화면, 휴식·운동 타이머
 import { DEFAULT_SET, SET_TYPES, BARBELL, START_WEIGHT } from '../config.js';
-import { store, commit, removeWorkout, render, esc, exById, exName, active, unit, fmtDate, fmtDur, clock, toast, bar, go, fmtSet, fmtTarget, today as todayKey } from '../store.js';
+import { store, commit, removeWorkout, render, esc, exById, exName, active, unit, fmtDate, fmtDur, clock, toast, bar, go, foldOpen, fmtSet, fmtTarget, today as todayKey } from '../store.js';
 import { uid, canDo } from '../db.js';
-import { editSet, setsLeft, exLeft, finishWorkout, resumeWorkout, unfinishedToday, lastSets, lastNote, exerciseNotes, checkPR, progression, plates, weeklySummary, workoutVolume, workoutSets, dayStreak, doneToday, plateaus, deloadAdvice } from '../stats.js';
+import { e1rm, working, planSummary, volumeDelta, editSet, setsLeft, exLeft, finishWorkout, resumeWorkout, unfinishedToday, lastSets, lastNote, exerciseNotes, checkPR, progression, plates, weeklySummary, workoutVolume, workoutSets, dayStreak, doneToday, plateaus, deloadAdvice } from '../stats.js';
 import { dumbbellOptions, dbCount, nearest, stepWeight, sideText, changeText, dumbbellSvg, plateLegend } from '../dumbbell.js';
 import { recommendToday } from '../recommend.js';
-import { openPicker } from './picker.js';
+import { openPicker, pickerOpen } from './picker.js';
+import { openExInfo } from './exinfo.js';
 import { GUIDES, videoLink } from '../guides.js';
+import { CUES } from '../cues.js';
 import { targetTags, countNote } from '../target.js';
 import { setupForm } from './setup.js';
 import { quickPlan } from '../generator.js';
 import { ROTATE_DAYS } from '../rotate.js';
 import { reportUi } from './stats.js';
-import { routineLoad, adjustSets } from '../stats.js';
-import { bodyMap, rings, recColor } from './bodymap.js';
-import { warmupPlan, warmupSecs, bigLift, warmSet } from '../warmup.js';
+import { routineLoad, adjustSets, volumeChallenge, weekHeat } from '../stats.js';
+import { MUSCLES } from '../config.js';
+import { rings, recColor } from './bodymap.js';
+import { warmupPlan, warmupSecs, bigLift, warmSet, cooldownPlan } from '../warmup.js';
 import { moveFrame, moveSvg } from '../stickman.js';
 import { hasExAnim, exFrame, exSvg, exPhase } from '../exanim.js';
 import { hasArt, artHtml, musclesOf } from '../exart.js';
-import { muscleMap } from '../muscles.js';
+import { PART_COLOR } from '../target.js';
+import { muscleMap, muscleHeat, muscleRecovery } from '../muscles.js';
 import { beep } from '../beep.js';
 import { isNative, scheduleRest, cancelRest } from '../native.js';
 import { nutritionTargets, mealsOn, dayTotals } from '../nutrition.js';
@@ -31,8 +35,10 @@ const focus = { on: true, i: 0 }; // 포커스 모드: 한 종목씩
 let wakeLock = null;
 let swapI = -1; // 종목 바꾸기 목록을 펼친 카드
 let stuckIds = new Set(); // 정체 종목 (화면 그릴 때 한 번 계산)
+const cool = { id: null, i: -1, end: 0, left: null, fin: false }; // 운동 뒤 쿨다운(정적 스트레칭) 진행 상태
 const warm = { id: null, i: -1, end: 0, left: null, fin: false }; // 운동 전 워밍업: 지금 동작, 도는 중이면 끝 시각, 멈췄으면 남은 초
 
+let curEx = null; // 전체 보기에서 마지막으로 만진 종목 (하단 바가 이 종목 세트를 기록)
 const RPES = ['', 6, 7, 7.5, 8, 8.5, 9, 9.5, 10];
 // RPE 뜻: 그 세트 끝나고 몇 개 더 할 수 있었나
 const RPE_TXT = { 6: '4개 이상 더 가능', 7: '3개 더 가능', 7.5: '2~3개 더', 8: '2개 더 가능', 8.5: '1~2개 더', 9: '1개 더 가능', 9.5: '겨우 끝냄', 10: '한계, 더 못 함' };
@@ -208,12 +214,31 @@ function home() {
         ...(tg ? [{ v: pr, max: tg.p, color: 'var(--warn)', label: '오늘 단백질', val: `${pr}<small>/${tg.p}g</small>` }] : [])];
       return `<section class="card ring-card">${rings(list)}<div class="ring-legend">${list.map((r) => `<div><i style="background:${r.color}"></i><span>${r.label}</span><b>${r.val}</b></div>`).join('')}</div></section>`;
     })()}
+    ${(() => {
+      const c = volumeChallenge(s);
+      if (!c) return '';
+      return `<section class="card vol-card"><div class="row"><h3>이번 달 볼륨 챌린지</h3><button class="link small" data-act="volGoal">목표 수정</button></div>
+        <div class="row"><b>${Math.round(c.cur).toLocaleString()}<small class="muted"> / ${Math.round(c.target).toLocaleString()}${unit()}</small></b><span class="small muted">${c.cur >= c.target ? '달성!' : `${c.pct}% · ${c.left}일 남음`}</span></div>
+        ${bar(c.pct, '')}
+        <p class="small muted">${c.auto ? `목표는 지난달 ${c.prev.toLocaleString()}${unit()}의 105%` : '직접 정한 목표'}${c.cur >= c.target ? ` · 남은 ${c.left}일` : ''}</p></section>`;
+    })()}
     <section class="card map-card"><div class="row"><h3>근육 회복</h3><span class="small muted">${low.length ? `${low.map((r) => r.part).join('·')} 회복 중` : '전부 회복 완료'}</span></div>
-      ${bodyMap(rec.recovery)}
+      ${muscleRecovery(rec.recovery)}
       <div class="chips wrap">${rec.recovery.map((r) => `<span class="rchip"><i style="background:${recColor(r.pct)}"></i>${r.part} ${r.pct}%</span>`).join('')}</div></section>
+    ${weekHeatCard(s)}
     <div class="group">${row('startEmpty', I.plus, 'gray', '빈 운동 시작', '종목을 직접 골라서', '›')}${row('goInterval', I.timer, 'gray', '인터벌 타이머', '타바타·서킷', '›')}
       ${(() => { const n = (s.aiReqs ?? []).filter((r) => r.type === 'cardio_capture' && r.status === 'sent').length;
         return `<label class="lrow"><span class="ic gray">${I.pulse}</span><span class="tx">자전거·러닝 캡처로 기록<small>${n ? `캡처 ${n}개 읽는 중` : '운동 앱 화면 캡처 올리면 거리·시간 읽어서 저장'}</small></span><span class="end">›</span><input type="file" accept="image/*" data-change="cardioShot" hidden></label>`; })()}</div>`;
+}
+
+// 이번 주 근육 히트맵: 접어 두고, 펼치면 앞·뒤 몸 그림(세트 많을수록 진하게) + 근육별 세트 칩
+function weekHeatCard(s) {
+  const h = weekHeat(s);
+  const left = MUSCLES.filter((m) => !h.sets[m]);
+  return `<details class="card heat-card" data-fold="weekHeat" ${foldOpen.has('weekHeat') ? 'open' : ''}><summary><b>이번 주 근육</b><span class="small muted">${h.total ? `환산 ${h.total}세트` : '아직 기록 없어'}</span></summary>
+    ${muscleHeat(h.poly)}
+    <div class="chips wrap">${MUSCLES.filter((m) => h.sets[m]).sort((a, b) => h.sets[b] - h.sets[a]).map((m) => `<span class="rchip"><i style="background:color-mix(in srgb, var(--acc) ${Math.round(25 + h.level[m] * 75)}%, var(--surface2))"></i>${m} ${h.sets[m]}</span>`).join('')}</div>
+    <p class="muted small">주동 1세트, 보조 0.5세트. 주 10세트면 가장 진해져.${left.length ? ` 아직 0세트: ${left.join('·')}` : ''}</p></details>`;
 }
 
 function summaryCard(wo) {
@@ -221,7 +246,7 @@ function summaryCard(wo) {
   const vol = workoutVolume(wo);
   return `<section class="card done"><div class="row"><p class="eyebrow">운동 완료</p><button class="icon" data-act="closeSummary" aria-label="닫기">✕</button></div>
     <div class="stats3"><div><b>${fmtDur(new Date(wo.end) - new Date(wo.date))}</b><span>시간</span></div><div><b>${workoutSets(wo)}</b><span>세트</span></div><div><b>${vol ? vol.toLocaleString() : wo.entries.length}</b><span>${vol ? `볼륨 ${unit()}` : '종목'}</span></div></div>
-    ${prs.length ? `<p>기록 갱신 ${prs.length}개 · ${[...new Set(prs)].map(esc).join(', ')}</p>` : ''}</section>`;
+    ${prs.length ? `<p>기록 갱신 ${prs.length}개 · ${[...new Set(prs)].map(esc).join(', ')}</p>` : ''}</section>${coolCard(wo)}`;
 }
 
 // ---------- 운동 중 화면 ----------
@@ -294,7 +319,7 @@ function entryCard(wo, e, i) {
   const k = `data-ex="${e.exerciseId}"`;
   const done = e.sets.filter((x) => x.type !== 'w').length;
   const isDone = e.target && done >= e.target.sets;
-  const guide = GUIDES[ex.name];
+  const guide = GUIDES[ex.name], cue = CUES[ex.name];
   const prevTop = prev ? Math.max(0, ...prev.filter((x) => x.type !== 'w').map((x) => x.w)) : 0;
   const big = bigLift(ex);
   const wPend = warmPending(wo, e);
@@ -316,7 +341,7 @@ function entryCard(wo, e, i) {
       <button data-act="step" ${k} data-k="${key}" data-d="1" data-mode="${mode}" aria-label="${label} 늘리기">+</button></div>`;
   return `<section class="card ex ${isDone ? 'complete' : ''} ${e.group ? 'ss' : ''}" id="entry-${i}">
     ${e.group ? `<p class="eyebrow ss-tag">슈퍼세트 ${group.indexOf(e) + 1}/${group.length}</p>` : ''}
-    <div class="row"><h3>${esc(ex.name)}</h3><span class="tools">
+    <div class="row"><h3><button class="exname" data-act="exInfoOpen" data-ex="${e.exerciseId}" data-i="${i}" aria-label="${esc(ex.name)} 상세">${esc(ex.name)} <span class="exi-i" aria-hidden="true">i</span></button></h3><span class="tools">
       ${i < wo.entries.length - 1 ? `<button class="icon ${e.group && e.group === wo.entries[i + 1].group ? 'on' : ''}" data-act="toggleSuperset" data-i="${i}" aria-label="다음 종목과 슈퍼세트"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg></button>` : ''}
       ${i > 0 ? `<button class="icon" data-act="moveEntry" data-i="${i}" data-d="-1" aria-label="위로">↑</button>` : ''}
       ${i < wo.entries.length - 1 ? `<button class="icon" data-act="moveEntry" data-i="${i}" data-d="1" aria-label="아래로">↓</button>` : ''}
@@ -331,7 +356,7 @@ function entryCard(wo, e, i) {
     ${ex.note ? `<p class="note">${esc(ex.note)}</p>` : ''}
     ${notes.length ? `<button class="notechip" data-act="noteOpen" ${k}><span class="row"><b>📝 메모 ${notes.length}개</b><span class="muted small">최근 ${fmtDate(notes[0].date)} ›</span></span>${prevNote ? `<span class="np">${esc(prevNote.note)}</span>${prevNote.reply ? `<span class="np ans"><b>답변</b> ${esc(prevNote.reply)}</span>` : ''}` : ''}</button>` : ''}
     ${!e.sets.length && stuck.has(e.exerciseId) ? `<div class="tip">최근 3번 기록이 제자리야. 오늘은 자세·가동범위에 집중하거나 <button class="link" data-act="swapOpen" data-i="${i}">비슷한 종목으로 바꿔봐</button></div>` : ''}
-    ${guide ? `<details class="guide"><summary>자세 팁</summary><ul>${guide.map((g) => `<li>${esc(g)}</li>`).join('')}</ul><a href="${videoLink(ex.name)}" target="_blank" rel="noopener">▶ 영상으로 보기</a></details>` : ''}
+    ${guide || cue ? `<details class="guide"><summary>${cue ? '자세·자극 팁' : '자세 팁'}</summary>${cue ? `<p class="cue"><b>자극 포인트</b> ${esc(cue[0])}</p><p class="cue warn"><b>흔한 실수</b> ${esc(cue[1])}</p>` : ''}${guide ? `<ul>${guide.map((g) => `<li>${esc(g)}</li>`).join('')}</ul>` : ''}<a href="${videoLink(ex.name)}" target="_blank" rel="noopener">▶ 영상으로 보기</a></details>` : ''}
     ${e.sets.length ? `<ol class="sets">${e.sets.map((x, j) => `<li><button class="set-edit" data-act="setEditOpen" data-i="${i}" data-j="${j}" aria-label="${j + 1}세트 고치기">${x.type !== 'n' ? `<b class="tag t-${x.type}">${SET_TYPES[x.type]}</b> ` : ''}${fmtSet(ex, x)}${x.rpe ? ` <span class="muted">@${x.rpe}</span>` : ''}${x.pr ? ' <b class="tag t-pr">PR</b>' : ''}</button>
       <button class="icon" data-act="rmSet" data-i="${i}" data-j="${j}" aria-label="세트 삭제">✕</button></li>`).join('')}</ol>` : ''}
     ${prog ? `<div class="tip">${esc(prog.reason)}${prog.w ? ` → <button class="link" data-act="useProg" ${k} data-k="w" data-v="${prog.w}">${prog.w}kg로</button>` : ''}${prog.r && ex.kind !== 'w' ? ` → <button class="link" data-act="useProg" ${k} data-k="r" data-v="${prog.r}">${prog.r}${ex.kind === 't' ? '초' : '회'}로</button>` : ''}${prog.r && ex.kind === 'w' ? ` → <button class="link" data-act="useProg" ${k} data-k="r" data-v="${prog.r}">${prog.r}회로</button>` : ''}${prog.harder ? `<br>또는 다음 단계 <button class="link" data-act="swapHarder" data-i="${i}">${esc(prog.harder)}</button>` : ''}</div>` : ''}
@@ -341,6 +366,7 @@ function entryCard(wo, e, i) {
       ${ex.kind === 'w' ? stepper('w', '무게', unit(), 'w') : ''}
       ${stepper('r', ex.kind === 't' ? '시간' : '횟수', ex.kind === 't' ? '초' : '회', ex.kind)}
     </div>
+    <p class="live" data-ex="${e.exerciseId}">${liveText(wo, e, ex, d)}</p>
     ${setup}
     <div class="row2 opts">
       <button class="chip t-${d.type}" data-act="cycleType" ${k}>${SET_TYPES[d.type]} 세트</button>
@@ -351,6 +377,84 @@ function entryCard(wo, e, i) {
       : `<button class="primary add" data-act="addSet" data-i="${i}">✓ 세트 완료</button>`}
     <textarea class="exnote grow" data-change="entryNote" data-i="${i}" placeholder="이 종목 메모 (어깨 아팠음, 무게 가벼웠음…)" aria-label="${esc(ex.name)} 메모">${esc(e.note ?? '')}</textarea>
   </section>`;
+}
+
+// 세트 입력 중 한 줄: 추정 1RM + 이번 종목 볼륨이 지난번 대비 몇 kg (무게형 본세트만)
+function liveText(wo, e, ex, d) {
+  const w = Number(d.w), r = Number(d.r);
+  if (ex.kind !== 'w' || d.type === 'w' || !(w > 0) || !(r > 0)) return '';
+  const vd = volumeDelta([...working(e.sets), { w, r }], lastSets(store.state, e.exerciseId, wo.id));
+  const sign = (n) => (n > 0 ? '+' : n < 0 ? '−' : '±') + Math.abs(n).toLocaleString();
+  return `추정 1RM <b>${Math.round(e1rm(w, r) * 10) / 10}${unit()}</b>${vd ? ` · 볼륨 지난번보다 <b class="${vd.diff > 0 ? 'up' : vd.diff < 0 ? 'down' : ''}">${sign(vd.diff)}${unit()}</b>` : ''}`;
+}
+function liveUpdate(exId) {
+  const wo = active(), e = wo?.entries.find((x) => x.exerciseId === exId), el = [...document.querySelectorAll('.live')].find((x) => x.dataset.ex === exId);
+  if (e && el && draft[exId]) el.innerHTML = liveText(wo, e, exById(exId) ?? { kind: 'w' }, draft[exId]);
+}
+
+// 시작 전 요약: 총 예상 볼륨(계획 무게×횟수×세트)·종목 수·부위 태그·오늘 쓸 근육 앞뒤 그림
+function preSummary(wo) {
+  if (!wo.entries.length) return '';
+  const items = wo.entries.map((e) => { const ex = exById(e.exerciseId), p = plannedSet(wo.id, e); return { kind: ex?.kind, w: p.w, r: p.r, sets: e.target?.sets ?? 0, part: ex?.part }; });
+  const sum = planSummary(items);
+  const parts = [...new Set(items.map((x) => x.part).filter(Boolean))];
+  const prim = new Set(), sec = new Set();
+  for (const e of wo.entries) { const m = musclesOf(exById(e.exerciseId)); (m?.[0] ?? []).forEach((x) => prim.add(x)); (m?.[1] ?? []).forEach((x) => sec.add(x)); }
+  prim.forEach((x) => sec.delete(x));
+  const stat = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
+  return `<section class="card presum"><div class="presum-top"><div class="stats3 presum-stats">${sum.showVolume ? stat(sum.volume.toLocaleString(), `예상 볼륨 ${unit()}`) : ''}${stat(sum.exercises, '종목')}${sum.sets ? stat(sum.sets, '세트') : ''}</div>
+    ${prim.size || sec.size ? muscleMap([...prim], [...sec]) : ''}</div>
+    <div class="tgt">${parts.map((p) => `<span class="main" style="--c:${PART_COLOR[p] ?? '#8b95a1'}"><i></i>${esc(p)}</span>`).join('')}</div></section>`;
+}
+
+// ---------- 하단 고정 바: 세트 완료 큰 버튼 / 휴식 타이머, 다른 탭에서는 진행 중 운동 미니바 ----------
+const workN = (x) => x.sets.filter((y) => y.type !== 'w').length;
+// 바가 기록할 종목: 한 종목씩 보기면 보이는 종목, 전체 보기면 마지막으로 만진 종목(다 했으면 처음 덜 한 종목)
+function curIndex(wo) {
+  const n = wo.entries.length;
+  if (!n) return -1;
+  if (focus.on) return Math.min(focus.i, n - 1);
+  const open = (e) => !(e.target && workN(e) >= e.target.sets);
+  const c = wo.entries.findIndex((e) => e.exerciseId === curEx);
+  if (c >= 0 && open(wo.entries[c])) return c;
+  const f = wo.entries.findIndex(open);
+  return f >= 0 ? f : n - 1;
+}
+function barMode(wo) {
+  if (!wo || wo.orig || document.body.dataset.route !== 'today' || pickerOpen()) return null;
+  if (timer.end && timer.mode === 'rest') return 'rest';
+  if (timer.end || (warm.id === wo.id && warm.i >= 0)) return null; // 운동 타이머·워밍업 도는 중엔 숨김
+  const i = curIndex(wo), ex = i >= 0 && exById(wo.entries[i].exerciseId);
+  return ex && ex.kind !== 't' ? 'next' : null; // 시간형은 버튼 숨김 (종목 카드의 시작 버튼 사용)
+}
+function barUpdate(wo, left) {
+  const bar = document.getElementById('wobar'), mini = document.getElementById('minibar');
+  const mode = barMode(wo);
+  if (bar.dataset.mode !== (mode ?? '')) {
+    bar.dataset.mode = mode ?? '';
+    bar.innerHTML = mode === 'rest'
+      ? '<i></i><div class="wb-time"><span>휴식</span><b>0:00</b></div><button data-act="timerAdd" data-d="-10" aria-label="10초 줄이기">−10</button><button data-act="timerAdd" data-d="10" aria-label="10초 늘리기">+10</button><button class="skip" data-act="timerSkip">건너뛰기</button>'
+      : mode === 'next' ? '<button class="primary wb-next" data-act="barLog"><b>다음 세트 완료</b><small></small></button>' : '';
+  }
+  bar.hidden = !mode;
+  if (mode === 'rest') {
+    bar.querySelector('span').textContent = timer.label;
+    bar.querySelector('b').textContent = clock(Math.ceil(left));
+    bar.querySelector('i').style.width = `${(left / timer.total) * 100}%`;
+  } else if (mode === 'next') {
+    const e = wo.entries[curIndex(wo)], ex = exById(e.exerciseId), d = draftFor(wo, e);
+    bar.querySelector('small').textContent = `${ex.name} · ${d.type === 'w' ? '웜업 ' : ''}${fmtSet(ex, d)}`;
+  }
+  const started = wo && !wo.orig && (!wo.pending || wo.timed) && document.body.dataset.route !== 'today';
+  mini.hidden = !started;
+  if (started) {
+    const e = wo.entries[curIndex(wo)];
+    mini.querySelector('b').textContent = clock((Date.now() - new Date(wo.date)) / 1000);
+    mini.querySelector('.mb-n').textContent = e ? exName(e.exerciseId) : '';
+  }
+  document.body.classList.toggle('bar-on', !!mode);
+  document.body.classList.toggle('mini-on', started);
+  return mode;
 }
 
 // 운동 전 워밍업(동적 스트레칭): 오늘 종목 패턴대로. 했는지만 wo.warmup에 남기고 세트·통계엔 안 넣음
@@ -409,6 +513,56 @@ function warmTick() {
   toast(next ? `다음: ${next.name}. 준비되면 시작 눌러` : '워밍업 끝, 이제 본운동 ㄱㄱ');
   warmMove(warm.i + 1);
 }
+// 운동 뒤 쿨다운(정적 스트레칭): 그날 쓴 종목 패턴대로. 했는지만 wo.cooldown에 남기고 운동 시간·세트엔 안 넣음
+const coolPlan = (wo) => cooldownPlan(wo.entries.filter((e) => e.sets.length).map((e) => exById(e.exerciseId)?.pattern).filter(Boolean));
+const coolLeft = (m) => (cool.end ? Math.max(0, (cool.end - Date.now()) / 1000) : cool.left ?? m.secs);
+function coolCard(wo) {
+  if (wo.cooldown === 'skip' || wo.cooldown === 'done') return wo.cooldown === 'done' ? '<p class="woleft ok">쿨다운 했어 ✓</p>' : '';
+  const plan = coolPlan(wo), cur = cool.id === wo.id ? cool.i : -1;
+  if (cur < 0) {
+    return `<section class="card warmup"><div class="row"><b>쿨다운 <span class="muted small">약 ${Math.round(warmupSecs(plan) / 60)}분</span></b><span class="muted small">오늘 쓴 근육 늘려서 뭉침·근육통 줄이기</span></div>
+    <ol class="wu-list">${plan.map((m) => `<li><div class="row"><span>${esc(m.name)}</span><span class="muted small">${m.secs}초</span></div><small>${esc(m.how)}</small></li>`).join('')}</ol>
+    <p class="muted small">반동 없이 천천히 늘리고 버티는 스트레칭. 아프기 직전까지만.</p>
+    <div class="row2"><button class="ghost" data-act="coolSkip">괜찮아</button><button class="primary" data-act="coolStart">쿨다운 시작</button></div></section>`;
+  }
+  const dots = `<span class="wu-dots">${plan.map((_, j) => `<i class="${cool.fin || j < cur ? 'ok' : j === cur ? 'cur' : ''}"></i>`).join('')}</span>`;
+  if (cool.fin) {
+    return `<section class="card warmup"><div class="row"><b>쿨다운 끝 ✓</b>${dots}</div>
+    <p class="small">수고했어. 물 마시고 단백질 챙기자</p>
+    <div class="row2"><button data-act="coolPrev">‹ 마지막 동작 다시</button><button class="primary" data-act="coolDone">마치기</button></div></section>`;
+  }
+  const m = plan[cur], left = coolLeft(m);
+  const go = cool.end ? ['일시정지', 'pause'] : cool.left != null && cool.left < m.secs ? ['계속', 'go'] : ['시작', 'go'];
+  return `<section class="card warmup"><div class="row"><b>쿨다운 <span class="muted small">${cur + 1}/${plan.length}</span></b>${dots}</div>
+    <div class="row wu-head"><b>${esc(m.name)}</b><b class="cool-clock">${clock(Math.ceil(left))}</b></div>
+    <div class="wu-bar"><i class="cool-bar" style="width:${(left / m.secs) * 100}%"></i></div>
+    <p class="small">${esc(m.how)}</p>
+    ${m.tip ? `<p class="small muted">팁: ${esc(m.tip)}</p>` : ''}
+    <div class="wu-ctrl"><button data-act="coolPrev" ${cur === 0 ? 'disabled' : ''}>‹ 이전</button><button class="primary" data-act="coolGo" data-v="${go[1]}">${go[0]}</button><button data-act="coolNext">다음 ›</button></div>
+    <p class="muted small"><button class="link" data-act="coolDone">쿨다운 그만하기</button></p></section>`;
+}
+function coolMove(i) {
+  const wo = store.state.workouts.find((w) => w.id === cool.id), plan = coolPlan(wo);
+  Object.assign(cool, { end: 0, left: null, fin: i >= plan.length, i: Math.max(0, Math.min(i, plan.length - 1)) });
+  render();
+}
+function coolTick() {
+  if (!cool.end || cool.id !== summaryId) return;
+  const wo = store.state.workouts.find((w) => w.id === cool.id);
+  if (!wo) return;
+  const plan = coolPlan(wo), m = plan[cool.i], left = coolLeft(m);
+  if (left > 0) {
+    const c = document.querySelector('.cool-clock'), bar = document.querySelector('.cool-bar');
+    if (c) c.textContent = clock(Math.ceil(left));
+    if (bar) bar.style.width = `${(left / m.secs) * 100}%`;
+    return;
+  }
+  navigator.vibrate?.([300, 150, 300]);
+  beep();
+  const next = plan[cool.i + 1];
+  toast(next ? `다음: ${next.name}. 준비되면 시작 눌러` : '쿨다운 끝, 수고했어');
+  coolMove(cool.i + 1);
+}
 // 종목 카드 그림: 근육 선화(있으면, 사용자: 스틱맨보다 선화) 아니면 스틱맨 + 쓰는 근육 지도
 function exStage(ex) {
   const name = ex.name, art = hasArt(name), mus = musclesOf(ex);
@@ -465,7 +619,8 @@ function workoutView(wo) {
         <button data-act="focusGo" data-d="1" ${focus.i >= n - 1 ? 'disabled' : ''} aria-label="다음 종목"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button></div>${entryCard(wo, wo.entries[focus.i], focus.i)}`
     : wo.entries.map((e, i) => entryCard(wo, e, i)).join('');
   const title = wo.orig ? '기록 수정' : wo.pending ? '오늘 운동' : '운동 중';
-  return `<div class="row"><div><p class="eyebrow">${fmtDate(wo.date)}</p><h1 class="hello">${title}</h1></div>${wo.orig ? '' : `<span class="pill" id="elapsed">${wo.pending ? '시작 전' : ''}</span>`}</div>
+  return `<div class="row"><div><p class="eyebrow">${fmtDate(wo.date)}</p><h1 class="hello">${title}</h1></div>${wo.orig ? '' : `<span class="pill" id="elapsed">${wo.pending && !wo.timed ? '시작 전' : ''}</span>`}</div>
+    ${wo.pending && !wo.orig ? preSummary(wo) : ''}
     ${warmupCard(wo)}
     ${wo.pending ? planChooser(wo) : ''}
     <div class="row2 modebar"><button class="chip ${focus.on ? '' : 'on'}" data-act="setFocus" data-v="0">전체 보기</button><button class="chip ${focus.on ? 'on' : ''}" data-act="setFocus" data-v="1">한 종목씩</button></div>
@@ -502,8 +657,9 @@ function startTimer(secs, mode, label, onDone) {
 function tick() {
   const wo = active();
   const el = document.getElementById('elapsed');
-  if (wo && el && !wo.pending) el.textContent = `${clock((Date.now() - new Date(wo.date)) / 1000)}`;
+  if (wo && el && (!wo.pending || wo.timed)) el.textContent = `${clock((Date.now() - new Date(wo.date)) / 1000)}`;
   warmTick();
+  coolTick();
   const box = document.getElementById('timer');
   const left = (timer.end - Date.now()) / 1000;
   if (timer.end && left <= 0) {
@@ -514,8 +670,10 @@ function tick() {
     notify(done ? `${timer.label} 끝` : '휴식 끝, 다음 세트 ㄱㄱ');
     if (done) done(); else toast('휴식 끝, 다음 세트 ㄱㄱ');
   }
-  box.hidden = !timer.end;
-  document.body.classList.toggle('timer-on', !!timer.end);
+  const mode = barUpdate(wo, left);
+  const showOld = !!timer.end && mode !== 'rest'; // 하단 바가 휴식을 보여주면 옛 타이머 박스는 숨김
+  box.hidden = !showOld;
+  document.body.classList.toggle('timer-on', showOld);
   box.className = timer.mode;
   if (timer.end) {
     box.querySelector('span').textContent = timer.label;
@@ -609,13 +767,12 @@ function logSet(i, override = {}) {
   if (d.rpe) set.rpe = Number(d.rpe);
   const pr = checkPR(store.state, e.exerciseId, wo, set);
   if (pr) { set.pr = true; toast(`새 기록 · ${exName(e.exerciseId)} ${pr}`); navigator.vibrate?.(80); }
-  if (wo.pending) { delete wo.pending; wo.date = new Date().toISOString(); } // 첫 세트 = 운동 시작
+  if (wo.pending) { delete wo.pending; if (!wo.timed) wo.date = new Date().toISOString(); } // 첫 세트 = 운동 시작 (워밍업을 했으면 워밍업 시작부터 잼)
   e.sets.push(set);
   delete draft[e.exerciseId];
   const secs = wo.rest || ex?.rest || store.state.settings.rest; // 짧은 버전이면 그 휴식이 우선
   const routineDone = !wo.orig && set.type !== 'w' && wo.entries.some((x) => x.target) && setsLeft(wo) === 0; // 마지막 세트까지 다 함
   const allDone = e.target && e.sets.filter((x) => x.type !== 'w').length >= e.target.sets;
-  const workN = (x) => x.sets.filter((y) => y.type !== 'w').length;
   // 슈퍼세트: 묶음 안에 아직 덜 한 종목이 있으면 쉬지 않고 바로 다음 종목
   let nextI = -1;
   if (e.group && set.type !== 'w') {
@@ -623,6 +780,7 @@ function logSet(i, override = {}) {
     const behind = members.find(([x, j]) => j > i && workN(x) < workN(e)) ?? members.find(([x]) => workN(x) < workN(e));
     if (behind) nextI = behind[1];
   }
+  curEx = nextI >= 0 ? wo.entries[nextI].exerciseId : e.exerciseId;
   if (routineDone) {
     timer.end = 0; tick(); // 쉴 필요 없음: 타이머 대신 끝내기 안내
     toast('오늘 운동 다 끝냈어! 운동 끝내기 눌러');
@@ -665,6 +823,7 @@ function swapEntry(i, id) {
 
 export const workoutActions = {
   noteOpen({ ex }) { openNoteSheet(ex); },
+  exInfoOpen({ ex, i }) { const wo = active(); openExInfo(ex, (id) => swapEntry(Number(i), id), '교체', wo.entries.map((x) => x.exerciseId)); },
   noteClose() { closeNoteSheet(); },
   setEditOpen({ i, j }) { openSetSheet(Number(i), Number(j)); },
   setEditSave() {
@@ -699,6 +858,16 @@ export const workoutActions = {
     startWorkout({ id: 'mini', name: '5분 미니', items });
   },
   startRec({ ids }) { startWorkout(null, ids.split(',').filter(Boolean)); },
+  volGoal() {
+    const c = volumeChallenge(store.state);
+    const v = prompt(`이번 달 목표 볼륨(${unit()}). 비우면 지난달 105%로 돌아가`, c?.target ?? '');
+    if (v === null) return;
+    const n = Math.round(Number(v));
+    if (v.trim() === '') delete store.state.settings.volGoal;
+    else if (n > 0) store.state.settings.volGoal = { month: c?.key ?? todayKey().slice(0, 7), target: n };
+    else return toast('숫자로 넣어줘');
+    commit();
+  },
   closeSummary() { summaryId = null; render(); },
   step({ ex, k, d }) {
     const cur = draft[ex];
@@ -710,9 +879,10 @@ export const workoutActions = {
       cur[k] = Math.max(0, Math.round((Number(cur[k]) + dir * delta) * 100) / 100);
     }
     noteWork(ex, k);
+    curEx = ex;
     render();
   },
-  draft({ ex, k }, el) { draft[ex][k] = el.value; noteWork(ex, k); },
+  draft({ ex, k }, el) { draft[ex][k] = el.value; noteWork(ex, k); curEx = ex; liveUpdate(ex); },
   draftRpe({ ex }, el) { draft[ex].rpe = el.value; },
   cycleType({ ex }) {
     const keys = Object.keys(SET_TYPES);
@@ -737,6 +907,13 @@ export const workoutActions = {
     commit();
   },
   addSet({ i }) { logSet(Number(i)); },
+  barLog() {
+    const wo = active(), i = wo ? curIndex(wo) : -1, e = wo?.entries[i];
+    if (!e || exById(e.exerciseId)?.kind === 't') return;
+    draftFor(wo, e);
+    logSet(i);
+  },
+  backToWorkout() { go('#today'); },
   setPlan({ v }) {
     const wo = active(), r = srcRoutine(wo);
     if (!wo.pending || !r) return;
@@ -780,7 +957,7 @@ export const workoutActions = {
     startTimer(secs, 'work', exName(e.exerciseId), () => { toast('끝, 기록했어'); logSet(Number(i), { r: secs }); });
   },
   timerAdd({ d }) { if (timer.end) { timer.end += Number(d) * 1000; timer.total += Number(d); tick(); } },
-  warmStart() { warm.id = active().id; warmMove(0); document.querySelector('.warmup')?.scrollIntoView({ block: 'start' }); },
+  warmStart() { const wo = active(); if (wo.pending && !wo.timed) { wo.timed = true; wo.date = new Date().toISOString(); } warm.id = wo.id; warmMove(0); document.querySelector('.warmup')?.scrollIntoView({ block: 'start' }); },
   warmGo({ v }) {
     const m = warmPlan(active())[warm.i];
     if (v === 'pause') Object.assign(warm, { left: warmLeft(m), end: 0 });
@@ -790,6 +967,17 @@ export const workoutActions = {
   warmPrev() { warmMove(warm.fin ? warm.i : warm.i - 1); },
   warmNext() { warmMove(warm.i + 1); },
   warmDone() { Object.assign(warm, { i: -1, end: 0, left: null, fin: false }); active().warmup = 'done'; commit(); window.scrollTo(0, 0); },
+  coolStart() { cool.id = summaryId; coolMove(0); },
+  coolGo({ v }) {
+    const wo = store.state.workouts.find((w) => w.id === cool.id), m = coolPlan(wo)[cool.i];
+    if (v === 'pause') Object.assign(cool, { left: coolLeft(m), end: 0 });
+    else Object.assign(cool, { end: Date.now() + coolLeft(m) * 1000, left: null });
+    render();
+  },
+  coolPrev() { coolMove(cool.fin ? cool.i : cool.i - 1); },
+  coolNext() { coolMove(cool.i + 1); },
+  coolDone() { const wo = store.state.workouts.find((w) => w.id === cool.id); Object.assign(cool, { id: null, i: -1, end: 0, left: null, fin: false }); if (wo) wo.cooldown = 'done'; commit(); },
+  coolSkip() { const wo = store.state.workouts.find((w) => w.id === summaryId); if (wo) wo.cooldown = 'skip'; commit(); },
   warmBand() { store.state.settings.equipment.push('밴드'); toast('장비에 고무 밴드 추가했어'); commit(); },
   warmSkip() { active().warmup = 'skip'; commit(); },
   timerSkip() {

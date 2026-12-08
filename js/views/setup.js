@@ -1,12 +1,30 @@
 // 내 장비·목표 입력 폼 (첫 실행 온보딩, 루틴 추천에서 공용)
 import { EQUIPMENT, GOALS } from '../config.js';
-import { store, commit, esc, exName, fmtTarget, exById, toast, go, today as todayKey } from '../store.js';
+import { store, commit, render, esc, exName, fmtTarget, exById, toast, go, today as todayKey } from '../store.js';
 import { uid } from '../db.js';
-import { generateRoutines } from '../generator.js';
+import { generateRoutines, presetEquipment, EQ_PRESET } from '../generator.js';
 
 let preview = null;
+// 빠른 선택: 목표·장비·시간 칩만 고르면 기존 자동 생성(generator.js)으로 뽑음. 설정은 안 바꿈
+const MIN_PRESET = [20, 30, 45, 60];
+const pre = { goal: null, eq: null, minutes: null };
+const presetNow = () => {
+  const st = store.state.settings;
+  return { goal: pre.goal ?? st.goal, eq: pre.eq ?? (st.equipment.includes('덤벨') ? '덤벨' : '맨몸'), minutes: pre.minutes ?? (MIN_PRESET.includes(st.minutes) ? st.minutes : 30) };
+};
 
-export function setupForm(title, intro) {
+export function presetCard() {
+  const v = presetNow();
+  const chips = (k, items) => `<div class="chips wrap">${items.map(([val, label]) => `<button class="chip ${String(v[k]) === String(val) ? 'on' : ''}" data-act="presetSet" data-k="${k}" data-v="${val}" aria-pressed="${String(v[k]) === String(val)}">${label}</button>`).join('')}</div>`;
+  return `<section class="card"><h3>빠르게 루틴 뽑기</h3>
+    <p class="label">목표</p>${chips('goal', Object.entries(GOALS).map(([k, g]) => [k, `${k} · ${g}`]))}
+    <p class="label">장비</p>${chips('eq', Object.keys(EQ_PRESET).map((k) => [k, k]))}
+    <p class="label">한 번에</p>${chips('minutes', MIN_PRESET.map((m) => [m, `${m}분`]))}
+    <button class="primary big" data-act="presetGen">이대로 뽑기</button><p class="muted small">주 ${store.state.settings.days}회, ${store.state.settings.split === 'split' ? '부위별 분할' : '매일 전신'} 기준 (아래에서 바꿀 수 있어)</p></section>
+    ${preview ? previewCard() : ''}`;
+}
+
+export function setupForm(title, intro, withPreview = true) {
   const st = store.state.settings;
   const radio = (name, vals, cur) => `<div class="seg">${vals.map(([v, label]) => `<label><input type="radio" name="${name}" value="${v}" ${String(v) === String(cur) ? 'checked' : ''}><span>${label}</span></label>`).join('')}</div>`;
   return `<form class="card" data-submit="genRoutines"><h3>${title}</h3>${intro ? `<p class="muted small">${intro}</p>` : ''}
@@ -17,7 +35,7 @@ export function setupForm(title, intro) {
     <p class="label">주 몇 회</p>${radio('days', [2, 3, 4, 5, 6, 7].map((d) => [d, `${d}회`]), st.days)}
     <p class="label">한 번에</p>${radio('minutes', [20, 30, 45, 60].map((m) => [m, `${m}분`]), st.minutes)}
     <button class="primary big">루틴 뽑기</button></form>
-    ${preview ? previewCard() : ''}`;
+    ${withPreview && preview ? previewCard() : ''}`;
 }
 
 function previewCard() {
@@ -31,15 +49,23 @@ export const setupActions = {
   genRoutines(_, f) {
     const st = store.state.settings;
     Object.assign(st, { equipment: f.getAll('eq'), goal: f.get('goal'), days: Number(f.get('days')), minutes: Number(f.get('minutes')), split: f.get('split') || 'full' });
-    preview = generateRoutines(store.state.exercises, st);
+    preview = { ...generateRoutines(store.state.exercises, st), goal: st.goal };
     if (!preview.routines.some((r) => r.items.length)) { preview = null; toast('이 장비로 만들 수 있는 루틴이 없어'); }
     commit();
+    setTimeout(() => document.querySelector('.glow')?.scrollIntoView({ behavior: 'smooth' }), 50);
+  },
+  presetSet({ k, v }) { pre[k] = k === 'minutes' ? Number(v) : v; render(); },
+  presetGen() {
+    const st = store.state.settings, v = presetNow();
+    preview = { ...generateRoutines(store.state.exercises, { ...st, goal: v.goal, minutes: v.minutes, equipment: presetEquipment(v.eq, st.equipment) }), goal: v.goal };
+    if (!preview.routines.some((r) => r.items.length)) { preview = null; toast('이 장비로 만들 수 있는 루틴이 없어'); }
+    render();
     setTimeout(() => document.querySelector('.glow')?.scrollIntoView({ behavior: 'smooth' }), 50);
   },
   dropPreview() { preview = null; commit(); },
   savePreview() {
     const s = store.state;
-    const tag = GOALS[s.settings.goal]?.replace(/ \S+$/, '') ?? s.settings.goal;
+    const goal = preview.goal ?? s.settings.goal, tag = GOALS[goal]?.replace(/ \S+$/, '') ?? goal;
     for (const r of preview.routines) s.routines.push({ id: uid(), name: `${r.name} · ${tag}`, items: r.items });
     s.settings.onboarded = true;
     s.settings.rotatedAt = todayKey(); delete s.settings.rotateNote; // 새 루틴은 오늘부터 4주 셈
