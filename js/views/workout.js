@@ -347,7 +347,7 @@ function entryCard(wo, e, i) {
     ${ex.kind === 't'
       ? `<div class="row2"><button data-act="addSet" data-i="${i}">✓ 기록만</button><button class="primary" data-act="runTimed" data-i="${i}">${d.r}초 시작</button></div>`
       : `<button class="primary add" data-act="addSet" data-i="${i}">✓ 세트 완료</button>`}
-    <input class="exnote" data-change="entryNote" data-i="${i}" value="${esc(e.note ?? '')}" placeholder="이 종목 메모 (어깨 아팠음, 무게 가벼웠음…)" aria-label="${esc(ex.name)} 메모">
+    <textarea class="exnote grow" data-change="entryNote" data-i="${i}" placeholder="이 종목 메모 (어깨 아팠음, 무게 가벼웠음…)" aria-label="${esc(ex.name)} 메모">${esc(e.note ?? '')}</textarea>
   </section>`;
 }
 
@@ -460,7 +460,7 @@ function workoutView(wo) {
     ${workoutLeft(wo)}
     ${cards}
     <button class="big ghost" data-act="addEntry">+ 종목 추가</button>
-    <textarea data-change="woNote" placeholder="오늘 전체 메모 (컨디션, 잠, 식사…)">${esc(wo.note)}</textarea>
+    <textarea class="grow" data-change="woNote" placeholder="오늘 전체 메모 (컨디션, 잠, 식사…)">${esc(wo.note)}</textarea>
     ${wo.pending
     ? '<button class="big ghost" data-act="discard">닫기</button>'
     : `<button class="big tint" data-act="finish">운동 끝내기</button>
@@ -544,7 +544,7 @@ function openNoteSheet(exId) {
       <div class="row"><h3 id="sheetT">${esc(ex.name)} 메모</h3><button class="icon" data-act="noteClose" aria-label="닫기">✕</button></div>
       <ol class="notelist">${notes.map((n) => `<li><div class="row"><b>${fmtDate(n.date)}</b><span class="muted small">${n.skipped ? '안 함' : n.sets.map((x) => fmtSet(ex, x, true)).join(', ')}</span></div><p>${esc(n.note)}</p>${n.reply ? `<p class="ans"><b>답변</b> ${esc(n.reply)}</p>` : ''}</li>`).join('')}</ol>
       <label class="small muted" for="sheetNote">오늘 메모</label>
-      <textarea id="sheetNote" rows="2" placeholder="오늘 느낌 (어깨 아팠음, 무게 가벼웠음…)">${esc(e.note ?? '')}</textarea>
+      <textarea id="sheetNote" class="grow" placeholder="오늘 느낌 (어깨 아팠음, 무게 가벼웠음…)">${esc(e.note ?? '')}</textarea>
       <button class="primary" data-act="noteSave">저장</button>
     </div>`;
   box.hidden = false;
