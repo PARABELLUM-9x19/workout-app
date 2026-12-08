@@ -41,3 +41,32 @@ export function muscleMap(prim = [], sec = []) {
   return `<div class="musmap" role="img" aria-label="쓰는 근육">${fig('front')}${fig('back')}</div>`;
 }
 export const muscleNames = () => [...new Set(Object.values(SHAPES).flat().map(([m]) => m))];
+// 지도 이름 → 화면에 보여줄 한글 이름
+export const MUSCLE_KO = {
+  chest: '가슴', upper_back: '등(광배·중부)', lower_back: '허리', trapezius: '승모근', front_deltoids: '앞쪽 어깨', back_deltoids: '뒤쪽 어깨',
+  biceps: '이두', triceps: '삼두', forearm: '전완', abs: '복근', obliques: '옆구리 복근', quadriceps: '허벅지 앞', hamstring: '허벅지 뒤',
+  gluteal: '엉덩이', adductor: '허벅지 안쪽', calves: '종아리',
+};
+// 근육 히트맵: level {지도이름: 0~1}을 색 농도로 (앱 강조색, 0이면 회색)
+export function muscleHeat(level = {}) {
+  const color = (m) => {
+    const v = Math.max(0, Math.min(1, level[m] ?? 0));
+    return v > 0 ? `color-mix(in srgb, var(--acc) ${Math.round(25 + v * 75)}%, #3b414b)` : BASE.has(m) ? '#2c3139' : '#3b414b';
+  };
+  const fig = (side, label) => `<figure><svg viewBox="0 0 100 200" aria-hidden="true">${SHAPES[side].map(([m, ps]) => ps.map((p) => `<polygon points="${p}" style="fill:${color(m)}"/>`).join('')).join('')}</svg><figcaption>${label}</figcaption></figure>`;
+  return `<div class="bodymap heat-map" role="img" aria-label="이번 주 근육별 세트">${fig('front', '앞')}${fig('back', '뒤')}</div>`;
+}
+
+// 근육 회복 지도: 부위별 회복률(%)을 같은 근육 그림에 칠함. 80%↑ 회복(연하게), 50~79 주황, 50 미만 빨강
+const REC_PART = { 가슴: ['chest'], 등: ['upper_back', 'lower_back', 'trapezius'], 하체: ['quadriceps', 'hamstring', 'gluteal', 'adductor', 'calves'], 어깨: ['front_deltoids', 'back_deltoids'], 팔: ['biceps', 'triceps', 'forearm'], 코어: ['abs', 'obliques'] };
+export function muscleRecovery(recovery = []) {
+  const pct = {};
+  for (const r of recovery) for (const m of REC_PART[r.part] ?? []) pct[m] = r.pct;
+  const color = (m) => {
+    const v = pct[m];
+    if (v == null) return BASE.has(m) ? '#2c3139' : '#3b414b';
+    return v >= 80 ? 'color-mix(in srgb, var(--acc) 38%, #3b414b)' : v >= 50 ? 'var(--warn)' : 'var(--danger)';
+  };
+  const fig = (side, label) => `<figure><svg viewBox="0 0 100 200" aria-hidden="true">${SHAPES[side].map(([m, ps]) => ps.map((q) => `<polygon points="${q}" style="fill:${color(m)}"/>`).join('')).join('')}</svg><figcaption>${label}</figcaption></figure>`;
+  return `<div class="bodymap heat-map" role="img" aria-label="근육 회복">${fig('front', '앞')}${fig('back', '뒤')}</div>`;
+}

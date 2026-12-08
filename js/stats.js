@@ -1,6 +1,6 @@
 // 통계 계산(순수 함수). 웜업 세트는 볼륨·기록·PR 계산에서 뺌.
 // 종목 기록 방식(kind): w 무게×횟수 → 추정 1RM, r 횟수 / t 시간 → 최고 횟수(초)
-import { PARTS, RECOVERY_HOURS, SECONDARY, MUSCLES, muscleLoad } from './config.js';
+import { PARTS, RECOVERY_HOURS, SECONDARY, MUSCLES, WEEKLY_SET_TARGET, muscleLoad } from './config.js';
 import { dumbbellOptions, stepWeight } from './dumbbell.js';
 
 const HOUR = 36e5;
@@ -13,6 +13,19 @@ export const working = (sets) => sets.filter((s) => s.type !== 'w');
 export const setsVolume = (sets) => working(sets).reduce((s, x) => s + x.w * x.r, 0);
 export const workoutVolume = (wo) => wo.entries.reduce((s, e) => s + setsVolume(e.sets), 0);
 export const workoutSets = (wo) => wo.entries.reduce((n, e) => n + working(e.sets).length, 0);
+// 시작 전 요약: items = [{kind, w, r, sets}] (계획 무게·횟수·세트). 볼륨은 무게형만, 맨몸 위주면 세트 수만 보여줌
+export function planSummary(items) {
+  const heavy = items.filter((i) => i.kind === 'w' && i.w > 0).length;
+  const volume = items.reduce((s, i) => s + (i.kind === 'w' ? i.w * i.r * (i.sets || 0) : 0), 0);
+  return { exercises: items.length, sets: items.reduce((n, i) => n + (i.sets || 0), 0), volume: Math.round(volume), showVolume: volume > 0 && heavy * 2 >= items.length };
+}
+// 이번 종목 볼륨 vs 지난번: 지금까지 한 세트 수만큼만 지난번 앞 세트와 비교 (처음 세트부터 마이너스로 뜨지 않게)
+export function volumeDelta(cur, prev) {
+  const c = working(cur), p = working(prev ?? []);
+  if (!c.length || !p.length) return null;
+  const now = setsVolume(c), before = setsVolume(p.slice(0, c.length));
+  return { now, before, diff: Math.round((now - before) * 10) / 10, n: c.length };
+}
 // 목표까지 남은 본세트 수 (끝내기 전 확인용)
 export const setsLeft = (wo) => wo.entries.reduce((n, e) => n + (e.target ? Math.max(0, e.target.sets - working(e.sets).length) : 0), 0);
 // 목표 세트를 아직 다 못 채운 종목 수
@@ -265,6 +278,27 @@ export function muscleSets(state, days = 7, now = new Date()) {
   return out;
 }
 
+// 세부 근육 → 몸 그림(js/muscles.js) 다각형 이름. 측면 어깨는 앞·뒤에서 다 보임
+export const MUSCLE_POLY = {
+  가슴: ['chest'], 등: ['upper_back', 'trapezius'], 대퇴사두: ['quadriceps'], 둔근: ['gluteal'], 햄스트링: ['hamstring'],
+  전면어깨: ['front_deltoids'], 측면어깨: ['front_deltoids', 'back_deltoids'], 후면어깨: ['back_deltoids'],
+  이두: ['biceps'], 삼두: ['triceps'], 종아리: ['calves'], 코어: ['abs', 'obliques'],
+};
+// 이번 주(월요일부터) 세부 근육별 세트 (주동 1, 보조 0.5) + 주간 권장(WEEKLY_SET_TARGET) 대비 0~1 농도.
+// poly: 몸 그림 다각형별 농도 (같은 다각형을 칠하는 근육이 여럿이면 큰 값)
+export function weekHeat(state, now = new Date()) {
+  const ex = exMap(state), since = startOfWeek(now);
+  const sets = Object.fromEntries(MUSCLES.map((m) => [m, 0]));
+  for (const wo of state.workouts) {
+    if (!wo.finished || new Date(wo.date) < since || new Date(wo.date) > now) continue;
+    for (const e of wo.entries) addMuscles(sets, ex[e.exerciseId], working(e.sets).length);
+  }
+  const level = Object.fromEntries(MUSCLES.map((m) => [m, Math.min(1, sets[m] / WEEKLY_SET_TARGET)]));
+  const poly = {};
+  for (const m of MUSCLES) for (const p of MUSCLE_POLY[m] ?? []) poly[p] = Math.max(poly[p] ?? 0, level[m]);
+  return { sets, level, poly, total: MUSCLES.reduce((n, m) => n + sets[m], 0) };
+}
+
 // 최근 days일 동안 부위별 일반 세트 수 (보조 부위 0.5)
 export function partSets(state, days = 7, now = new Date()) {
   const ex = exMap(state);
@@ -311,9 +345,9 @@ export function prBoard(state) {
 }
 
 // 월간 비교: offset 0 = 이번 달, 1 = 지난달
-export function monthSummary(state, offset = 0, now = new Date()) {
+export function monthSummary(state, offset = 0, now = new Date(), untilDay = 0) {
   const start = new Date(now.getFullYear(), now.getMonth() - offset, 1);
-  const end = new Date(now.getFullYear(), now.getMonth() - offset + 1, 1);
+  const end = untilDay ? new Date(now.getFullYear(), now.getMonth() - offset, untilDay + 1) : new Date(now.getFullYear(), now.getMonth() - offset + 1, 1); // untilDay: 그 달 1일~untilDay일까지만
   const wos = state.workouts.filter((w) => w.finished && new Date(w.date) >= start && new Date(w.date) < end);
   return {
     month: start.getMonth() + 1,
@@ -321,7 +355,36 @@ export function monthSummary(state, offset = 0, now = new Date()) {
     days: new Set(wos.map((w) => w.date.slice(0, 10))).size,
     sets: wos.reduce((n, w) => n + workoutSets(w), 0),
     volume: wos.reduce((n, w) => n + workoutVolume(w), 0),
+    ms: wos.reduce((n, w) => n + workoutMs(w), 0),
   };
+}
+
+// 운동 시간(ms): 끝 시각이 없거나 이상하면 0
+export const workoutMs = (wo) => { const ms = new Date(wo.end) - new Date(wo.date); return ms > 0 ? ms : 0; };
+
+// 전기간 대비 한 줄: 운동 시간·볼륨·세트 증감(%). cur·prev는 { count, ms, volume, sets }. 지난 기록이 없으면 null
+export function compareLine(cur, prev, label = '지난달') {
+  if (!prev?.count) return null;
+  const part = (name, a, b) => {
+    if (!b) return null; // 비교할 값이 0이면 퍼센트를 못 냄
+    const p = Math.round(((a - b) / b) * 100);
+    return { name, pct: p, text: `${name} ${p > 0 ? '▲' : p < 0 ? '▼' : ''}${p === 0 ? '비슷' : `${Math.abs(p)}%`}` };
+  };
+  const parts = [part('운동 시간', cur.ms, prev.ms), part('볼륨', cur.volume, prev.volume), part('세트', cur.sets, prev.sets)].filter(Boolean);
+  return parts.length ? { parts, text: `${label}보다 ${parts.map((x) => x.text).join(' · ')}` } : null;
+}
+
+// 이번 달 총 볼륨 챌린지: 목표 = 직접 정한 값(settings.volGoal, 그 달만 유효) 또는 지난달 볼륨의 105%.
+// 목표를 낼 수 없으면(지난달 볼륨 0 = 맨몸만, 직접 정한 값도 없음) null
+export function volumeChallenge(state, now = new Date()) {
+  const cur = monthSummary(state, 0, now).volume, prev = monthSummary(state, 1, now).volume;
+  const key = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const g = state.settings?.volGoal;
+  const custom = g?.month === key && g.target > 0 ? g.target : null;
+  const target = custom ?? (prev > 0 ? Math.round(prev * 1.05) : 0);
+  if (!target) return null;
+  const last = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  return { target, auto: !custom, cur, pct: Math.round((cur / target) * 100), left: last - now.getDate() + 1, prev, key };
 }
 
 // 체중 변화 속도: 최근 28일 체중을 직선으로 맞춘 기울기(kg/주)를 목표 속도와 비교

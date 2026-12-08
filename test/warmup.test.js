@@ -59,3 +59,28 @@ test('웜업 세트는 본세트 수·통계에 안 들어감', () => {
   const wo = { entries: [{ exerciseId: 'a', target: { sets: 2, reps: 10 }, sets: [{ w: 12, r: 8, type: 'w' }, { w: 20, r: 10, type: 'n' }] }] };
   assert.equal(workoutSets(wo), 1);
 });
+
+import { cooldownPlan } from '../js/warmup.js';
+import { CUES } from '../js/cues.js';
+import { DEFAULT_EXERCISES } from '../js/config.js';
+
+test('쿨다운: 그날 쓴 근육만 늘리고 마지막은 호흡, 시간은 적당히', () => {
+  const full = cooldownPlan(FULL);
+  assert.equal(full.at(-1).name, '깊은 호흡');
+  const secs = warmupSecs(full);
+  assert.ok(secs >= 150 && secs <= 330, `${secs}초`);
+  assert.ok(full.every((m) => m.how && m.secs > 0));
+  const upper = names(cooldownPlan(['push_h', 'pull_h']));
+  assert.ok(upper.includes('문틀 가슴 늘리기') && !upper.includes('서서 허벅지 앞 당기기'));
+  const legs = names(cooldownPlan(['squat', 'hinge']));
+  assert.ok(legs.includes('서서 허벅지 앞 당기기') && !legs.includes('문틀 가슴 늘리기'));
+});
+
+test('쿨다운: 패턴이 없어도 최소 3동작 + 호흡', () => {
+  assert.ok(cooldownPlan([]).length >= 4);
+});
+
+test('자극 포인트: 기본 종목 전부 킥과 실수가 있음', () => {
+  const miss = DEFAULT_EXERCISES.map((e) => (Array.isArray(e) ? e[0] : e.name)).filter((n) => !(CUES[n]?.[0] && CUES[n]?.[1]));
+  assert.deepEqual(miss, []);
+});

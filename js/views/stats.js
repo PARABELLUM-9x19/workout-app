@@ -1,7 +1,7 @@
 // 통계 탭: 부위 균형, 주간 추이, 종목별 추이, 체중
 import { PARTS, WEEKLY_SET_TARGET, MUSCLES, volumeZone } from '../config.js';
 import { store, render, esc, unit, fmtDate, lineChart, bar, exById, fmtSet } from '../store.js';
-import { exerciseHistory, weeklySummary, partSets, muscleSets, workoutVolume, prBoard, monthSummary } from '../stats.js';
+import { exerciseHistory, weeklySummary, partSets, muscleSets, workoutVolume, prBoard, monthSummary, compareLine } from '../stats.js';
 import { bodyCard, bodyActions } from './bodycard.js';
 import { weeklyReport } from '../report.js';
 import { cardioMonth } from '../cardio.js';
@@ -33,6 +33,7 @@ export function statsView() {
       <div class="row"><span>운동한 날</span><span><b>${m0.days}일</b> ${delta(m0.days, m1.days)}</span></div>
       <div class="row"><span>세트</span><span><b>${m0.sets}</b> ${delta(m0.sets, m1.sets)}</span></div>
       <div class="row"><span>볼륨</span><span><b>${m0.volume.toLocaleString()}${unit()}</b> ${delta(m0.volume, m1.volume)}</span></div>
+      ${(() => { const c = compareLine(m0, monthSummary(s, 1, new Date(), new Date().getDate()), '지난달 같은 날'); return c ? `<p class="small cmp">${c.text}</p>` : ''; })()}
       ${m0.days > m1.days ? '<p class="small">지난달보다 더 자주 했어</p>' : ''}</section>` : ''}
     ${(() => { const c0 = cardioMonth(s, 0), c1 = cardioMonth(s, 1); if (!c0.count && !c1.count) return '';
       return `<section class="card"><h3>${m0.month}월 유산소</h3><p class="muted small">운동 앱 캡처로 넣은 자전거·러닝. 칼로리는 체중 기반 추정</p>
@@ -70,6 +71,7 @@ function reportCard(s) {
       ${tile('신기록', r.prs, r.prs ? '갱신' : '이번엔 없음')}
       ${tile('체중', r.weight != null ? `${r.weight}<small>kg</small>` : '–', r.weightDelta != null ? `지난주 평균보다 ${r.weightDelta > 0 ? '+' : ''}${r.weightDelta}kg` : '평균 비교 기록 부족')}
     </div>
+    ${r.cmp ? `<p class="small cmp" style="margin-top:12px">${r.cmp.text}</p>` : ''}
     ${r.protein ? `<p class="small" style="margin-top:12px">단백질 ${r.protein.target ? `목표(${r.protein.target}g) 채운 날 <b>${r.protein.hit}/${r.protein.logged}일</b> · ` : ''}평균 ${r.protein.avg}g <span class="muted">(식단 적은 날 기준)</span></p>` : '<p class="small muted" style="margin-top:12px">식단을 적으면 단백질 목표 달성도 같이 보여줘.</p>'}
     ${r.lacking.length ? `<p class="small warn">덜 한 근육: ${r.lacking.join(', ')}</p>` : r.sets ? '<p class="small muted">근육별 세트 고르게 채우는 중</p>' : ''}</section>`;
 }

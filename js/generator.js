@@ -125,6 +125,10 @@ function balance(routines, byId, days, goal, minutes, avail, rank) {
   }
 }
 
+// 빠른 선택 장비 칩 → 장비 목록. 덤벨은 내가 가진 다른 장비(벤치 등)도 같이 씀
+export const EQ_PRESET = { 맨몸: ['매트'], 덤벨: ['매트', '덤벨'], 밴드: ['매트', '밴드'] };
+export const presetEquipment = (eq, mine = []) => (eq === '덤벨' ? [...new Set([...mine, ...EQ_PRESET.덤벨])] : EQ_PRESET[eq] ?? EQ_PRESET.맨몸);
+
 const GOAL_NAME = { 근비대: '벌크업', 근력: '스트렝스', 체력: '커팅' };
 
 export function generateRoutines(exercises, { equipment, goal, days, minutes, split: mode = 'full' }) {

@@ -6,6 +6,9 @@ import { weightTrend, trendText } from '../stats.js';
 import { enableRemind, disableRemind } from '../remind.js';
 import { beep, BEEP_LEVELS } from '../beep.js';
 import { isNative, askPermission, APK_PAGE } from '../native.js';
+import { EXTRA } from './bodycard.js';
+
+const EXTRA_LABEL = { chest: '가슴', arm: '팔', thigh: '허벅지', hip: '엉덩이', calf: '종아리' };
 
 const ph = { list: null, urls: {}, sel: [] };
 window.addEventListener('photos-changed', () => { if (ph.list) loadPhotos(); });
@@ -75,7 +78,9 @@ export function meView(sub) {
   const days = s.lastBackup ? Math.floor((Date.now() - new Date(s.lastBackup)) / 864e5) : null;
   const opts = dumbbellOptions(st.db);
   const at = syncStatus.at ? `${Math.max(0, Math.round((Date.now() - syncStatus.at) / 60000))}분 전` : '';
+  const battery = isNative() && !st.batteryTipDone ? `<section class="card tip"><div class="row"><b>알림이 안 올 수 있어요</b><button class="icon" data-act="batteryTipClose" aria-label="닫기">✕</button></div><p class="small">휴식·운동 알림이 안 올 수 있어요. 휴대폰 설정 &gt; 앱 &gt; 핏로그 &gt; 배터리 &gt; 제한 없음으로 바꿔줘</p></section>` : '';
   return `<h1 class="hello">나</h1>
+    ${battery}
     <div class="group">${row('#history', 'history', '기록', '지난 운동, 달력')}${row('#stats', 'stats', '통계', '세트, 신기록, 주간 리포트')}${row('#coach', 'coach', 'AI 코치', '물어보기, 메모 반영')}${row('#routines', 'routines', '루틴 설정', '종목 묶음, 장비·목표 바꿔 다시 추천')}${row('#exercises', 'exercises', '종목 관리', '메모, 부위, 휴식 시간')}</div>
     <div class="group">${row('#me/body', 'body', '신체 기록', esc(bodySub))}${row('#me/photo', 'photo', '눈바디', ph.list?.length ? `사진 ${ph.list.length}장` : '사진 찍어 비교')}</div>
     <div class="group">${row('#me/db', 'db', '내 덤벨', `1개 ${opts[0].w}~${opts.at(-1).w}kg · ${opts.length}단계`)}${row('#me/settings', 'settings', '운동 설정', `${st.unit} · 휴식 ${st.rest ? `${st.rest}초` : '끔'}${st.wakeLock ? ' · 화면 켜둠' : ''}`)}${row('#me/alarm', 'alarm', '알림·소리', `알림음 ${BEEP_LEVELS[st.beepVol ?? 'high']?.[0] ?? ''} · 매일 알림 ${st.remindHour == null ? '끔' : `${st.remindHour}시`}`)}${row('#me/sync', 'sync', '자동 동기화', syncOn() ? `연결됨${at ? ` · ${at}` : ''}${syncStatus.msg ? ' · 오류' : ''}` : '꺼짐', syncStatus.msg ? 'warn' : '')}${row('#me/backup', 'backup', '백업', `마지막 파일 백업 ${days === null ? '없음' : `${days}일 전`}`, !syncOn() && (days === null || days > 7) ? 'warn' : '')}</div>
@@ -92,11 +97,13 @@ function bodyPage() {
         <input name="fat" inputmode="decimal" placeholder="체지방 %"></div>
       <div class="row2"><input name="waist" inputmode="decimal" placeholder="허리 cm">
         <input name="muscle" inputmode="decimal" placeholder="골격근량 kg"></div>
+      <details ${body.some((b) => EXTRA.some((k) => b[k] != null)) ? 'open' : ''}><summary class="small muted">부위 치수 cm (가슴·팔·허벅지·엉덩이·종아리)</summary>
+        <div class="row2">${EXTRA.map((k) => `<input name="${k}" inputmode="decimal" placeholder="${EXTRA_LABEL[k]} cm" aria-label="${EXTRA_LABEL[k]} cm">`).join('')}</div></details>
       <button class="primary big">저장</button>
       <label>키 cm <input type="number" inputmode="decimal" data-change="setting" data-k="height" value="${st.height || ''}" placeholder="한 번만 입력"></label>
       ${bodyGuide(st, body.find((b) => b.weight))}
       ${(() => { const t = weightTrend(s.body, st.goal); return t ? `<p class="small ${t.verdict === 'ok' ? '' : 'warn'}">${esc(trendText(t, st.goal))}</p>` : ''; })()}
-      ${body.slice(0, 5).map((b) => `<div class="row small"><span>${b.date}</span><span>${b.weight ?? '-'}kg${b.fat ? ` · ${b.fat}%` : ''}${b.waist ? ` · 허리 ${b.waist}` : ''}${b.muscle ? ` · 근육 ${b.muscle}` : ''}</span>
+      ${body.slice(0, 5).map((b) => `<div class="row small"><span>${b.date}</span><span>${b.weight ?? '-'}kg${b.fat ? ` · ${b.fat}%` : ''}${b.waist ? ` · 허리 ${b.waist}` : ''}${b.muscle ? ` · 근육 ${b.muscle}` : ''}${EXTRA.filter((k) => b[k] != null).map((k) => ` · ${EXTRA_LABEL[k]} ${b[k]}`).join('')}</span>
         <button class="icon" data-act="rmBody" data-id="${b.id}" aria-label="삭제">✕</button></div>`).join('')}
     </form>`;
 }
@@ -232,12 +239,18 @@ export const meActions = {
   dbHandle(_, el) { store.state.settings.db.handle = Math.max(0, Number(el.value) || 0); commit(); },
   addBody(_, f) {
     const num = (k) => (f.get(k) ? Number(f.get(k)) : undefined);
-    if (!['weight', 'fat', 'waist', 'muscle'].some(num)) return toast('하나는 넣어줘');
-    store.state.body = store.state.body.filter((b) => b.date !== f.get('date'));
-    store.state.body.push({ id: uid(), date: f.get('date'), weight: num('weight'), fat: num('fat'), waist: num('waist'), muscle: num('muscle') });
+    const keys = ['weight', 'fat', 'waist', 'muscle', ...EXTRA];
+    if (!keys.some(num)) return toast('하나는 넣어줘');
+    // 같은 날 기록이 있으면 합침 (비워둔 칸은 예전 값 유지, 허리는 waist 한 곳에만)
+    const old = store.state.body.find((b) => b.date === f.get('date'));
+    store.state.body = store.state.body.filter((b) => b !== old);
+    const rec = { id: old?.id ?? uid(), date: f.get('date') };
+    for (const k of keys) rec[k] = num(k) ?? old?.[k];
+    store.state.body.push(rec);
     toast('저장됨');
     commit();
   },
+  batteryTipClose() { store.state.settings.batteryTipDone = true; commit(); },
   rmBody({ id }) { if (!confirm('이 몸 기록을 지울까?')) return; store.state.body = store.state.body.filter((b) => b.id !== id); commit(); },
   async remindHour(_, el) {
     const st = store.state.settings;
