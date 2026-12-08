@@ -1,7 +1,7 @@
 # AI 요청 처리 (식단 사진·말로 적기·레시피·운동 캡처)
 
 앱(핏로그)은 API 키 없이 AI 기능을 쓰려고, 비공개 데이터 레포(`PARABELLUM-9x19/workout-data`, main 브랜치)에 요청 파일을 올린다.
-예약된 Claude 세션(하루 3번, 끼니 1시간 뒤 08:30·13:30·22:00 KST)이 처리해서 결과 파일을 같은 레포에 올리고, 앱이 동기화 때 받아간다.
+예약된 Claude 세션(매일 22:00 KST 한 번)이 처리해서 결과 파일을 같은 레포에 올리고, 앱이 동기화 때 받아간다.
 
 **바로 처리 (Gemini)**: 데이터 레포의 GitHub Actions(`.github/workflows/ai.yml`, `.github/ai/process.mjs`)가 `requests/**`가 올라오거나 앱의 "바로 처리" 버튼이 `run/now.json`을 올리면 바로 돈다. `photo`·`note`·`recipe`·`cardio_capture`·`ex_note`만 처리(`plan`·`import`는 예약 처리만). 이 문서를 그대로 규칙으로 읽는다.
 키는 레포 Secrets `GEMINI_API_KEY`, `GEMINI_API_KEY_2`, `_3`, … (번호만 붙여 추가하면 늘어남). 1번이 한도·막힘이면 2번, 그다음 3번 순서로 이어받는다(사용자 선택, 구글 API 약관 한도 우회 금지 위험 알고 씀). 모델은 `.github/ai/model.json`(급별 flash·lite). Flash 실패하면 Lite, 그것도 실패하면 대기로 남아 예약 처리가 이어받는다. 새 정식 Flash 버전이 나오면 요청 하나로 지금 모델과 비교해 토큰 적은 쪽으로 바꾸고 `log`에 남긴다.

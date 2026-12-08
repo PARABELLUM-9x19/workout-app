@@ -32,4 +32,4 @@ export const fillOf = (x) => Math.max(0.06, Math.min(1, (Number(x.qty) || 0) / (
 export const isLow = (x) => (Number(x.qty) || 0) <= (LOW[x.unit] ?? 1);
 
 // 기한 색: 지남·오늘·내일 빨강(흔들림), 3일 이내 주황, 그 뒤 초록, 기한 없음 회색
-export const expLevel = (d) => (d == null ? 'none' : d <= 1 ? 'bad' : d <= 3 ? 'soon' : 'ok');
+export const expLevel = (d, n = 3) => (d == null ? 'none' : d <= 1 ? 'bad' : d <= n ? 'soon' : 'ok');
