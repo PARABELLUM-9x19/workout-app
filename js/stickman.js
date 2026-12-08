@@ -41,11 +41,16 @@ function poseAt(m, time) {
 }
 
 const seg = (p, q, color, w = 7) => `<line x1="${r1(p[0])}" y1="${r1(p[1])}" x2="${r1(q[0])}" y2="${r1(q[1])}" stroke="${color}" stroke-width="${w}" stroke-linecap="round"/>`;
-function draw(m, pose) {
+// 포즈 → 관절 좌표 (선화 생성 스크립트도 씀)
+export function jointsOf(pose) {
   const hip = pose.hip, sh = add(hip, dir(pose.torso, L.torso + (pose.shrug || 0)));
   const head = add(sh, dir(pose.torso + (pose.head || 0), L.neck));
   const legN = limb(hip, pose.legN, L.thigh, L.shin, pose.torso), legF = limb(hip, pose.legF, L.thigh, L.shin, pose.torso);
   const armN = limb(sh, pose.armN, L.upper, L.fore, pose.torso), armF = limb(sh, pose.armF, L.upper, L.fore, pose.torso);
+  return { hip, sh, head, legN, legF, armN, armF };
+}
+function draw(m, pose) {
+  const { hip, sh, head, legN, legF, armN, armF } = jointsOf(pose);
   const far = m.front ? C.near : C.far;
   let s = seg([0, FLOOR], [300, FLOOR], C.floor, 2);
   // 벤치: 상판 선분들 + 낮은 쪽 끝에서 바닥까지 다리 (그림 뒤에)

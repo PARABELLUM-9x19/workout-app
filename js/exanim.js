@@ -78,7 +78,8 @@ const arnold = { ...ohp(false), keys: rep(
   ['손바닥 내 쪽으로, 팔꿈치 앞으로 모아 내리기', '팔꿈치 벌리고 손목 돌리며 밀어 올리기']) };
 const twist = { front: true, db: 'near', keys: (() => {
   const p = (x, tilt) => ({ hip: P(150, 180), torso: 90 + tilt, legN: { pts: [P(166, 150), P(178, 192)] }, legF: { pts: [P(134, 150), P(122, 192)] }, armN: { pts: [P(150 + x * 0.4 + 8, 145), P(150 + x, 154)] }, armF: { pts: [P(150 + x * 0.4 - 8, 145), P(150 + x, 154)] } });
-  return [{ t: 0, label: '앞에서 본 모습: 상체 뒤로 기대고 덤벨 좌우로', pose: p(-38, 8) }, { t: 1, pose: p(38, -8) }, { t: 2, pose: p(-38, 8) }];
+  const a = p(-38, 8);
+  return [{ t: 0, label: '앞에서 본 모습: 상체 뒤로 기대고 덤벨 좌우로', pose: a }, { t: 1, pose: p(38, -8) }, { t: 2, pose: a }];
 })() };
 
 // ── 누워서 하는 것 (머리는 오른쪽) ──
@@ -180,6 +181,7 @@ const LABEL = {
 };
 for (const [n, [a, b]] of Object.entries(LABEL)) EX[n] = { ...EX[n], keys: EX[n].keys.map((k, i) => (i === 0 ? { ...k, label: a } : i === 1 ? { ...k, label: b } : k)) };
 
+export const exModel = (name) => EX[name];
 export const hasExAnim = (name) => !!EX[name];
 export const exAnimNames = () => Object.keys(EX);
 export const exFrame = (name, t) => (EX[name] ? frameOf(EX[name], t) : null);
