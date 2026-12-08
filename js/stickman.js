@@ -3,7 +3,7 @@
 // 한 동작 안에선 키프레임마다 같은 방식으로 적어야 보간됨. rel이면 몸통 기울기만큼 같이 돎.
 const L = { torso: 50, thigh: 45, shin: 42, upper: 32, fore: 28, neck: 15 };
 const FLOOR = 200;
-const C = { near: '#f2f4f6', far: '#6b7480', band: '#ffb547', floor: '#2c3038' };
+const C = { near: '#f2f4f6', far: '#6b7480', band: '#ffb547', floor: '#2c3038', bench: '#3a4049', db: '#ffb547', dbFar: '#a8803f' };
 const rad = (d) => (d * Math.PI) / 180;
 const dir = (a, len) => [Math.cos(rad(a)) * len, -Math.sin(rad(a)) * len];
 const add = (p, v) => [p[0] + v[0], p[1] + v[1]];
@@ -42,22 +42,34 @@ function poseAt(m, time) {
 
 const seg = (p, q, color, w = 7) => `<line x1="${r1(p[0])}" y1="${r1(p[1])}" x2="${r1(q[0])}" y2="${r1(q[1])}" stroke="${color}" stroke-width="${w}" stroke-linecap="round"/>`;
 function draw(m, pose) {
-  const hip = pose.hip, sh = add(hip, dir(pose.torso, L.torso));
+  const hip = pose.hip, sh = add(hip, dir(pose.torso, L.torso + (pose.shrug || 0)));
   const head = add(sh, dir(pose.torso + (pose.head || 0), L.neck));
   const legN = limb(hip, pose.legN, L.thigh, L.shin, pose.torso), legF = limb(hip, pose.legF, L.thigh, L.shin, pose.torso);
   const armN = limb(sh, pose.armN, L.upper, L.fore, pose.torso), armF = limb(sh, pose.armF, L.upper, L.fore, pose.torso);
   const far = m.front ? C.near : C.far;
   let s = seg([0, FLOOR], [300, FLOOR], C.floor, 2);
+  // 벤치: 상판 선분들 + 낮은 쪽 끝에서 바닥까지 다리 (그림 뒤에)
+  // [p, q, 다리 없음?, 굵기]
+  for (const [p, q, bare, w = 10] of m.bench || []) s += seg(p, q, C.bench, w) + (bare ? '' : seg([p[0] + 6, p[1] + 5], [p[0] + 6, FLOOR], C.bench, 4) + seg([q[0] - 6, q[1] + 5], [q[0] - 6, FLOOR], C.bench, 4));
+  if (m.db === 'both') s += bell(armF[1], C.dbFar);
   s += seg(hip, legF[0], far) + seg(legF[0], legF[1], far) + seg(sh, armF[0], far) + seg(armF[0], armF[1], far);
   // 몸통: arch가 있으면 등을 둥글게(+) 또는 오목하게(-)
   const mid = add([(hip[0] + sh[0]) / 2, (hip[1] + sh[1]) / 2], dir(pose.torso + 90, pose.arch || 0));
   s += `<path d="M${r1(hip[0])} ${r1(hip[1])} Q${r1(mid[0])} ${r1(mid[1])} ${r1(sh[0])} ${r1(sh[1])}" stroke="${C.near}" stroke-width="9" stroke-linecap="round" fill="none"/>`;
   s += `<circle cx="${r1(head[0])}" cy="${r1(head[1])}" r="11" fill="${C.near}"/>`;
   s += seg(hip, legN[0], C.near) + seg(legN[0], legN[1], C.near) + seg(sh, armN[0], C.near) + seg(armN[0], armN[1], C.near);
+  if (m.feet) s += foot(legF[1], m.feet, C.far) + foot(legN[1], m.feet, C.near);
+  if (m.db === 'both' || m.db === 'near') s += bell(armN[1], C.db);
+  if (m.db === 'hip') s += bell(add(hip, [0, -9]), C.db);
+  if (m.roller) s += `<circle cx="${r1(armN[1][0])}" cy="${r1(FLOOR - 9)}" r="9" fill="none" stroke="${C.db}" stroke-width="4"/>`;
   if (m.band === 'hands') s += seg(armN[1], armF[1], C.band, 4);
   if (m.band === 'knees') s += seg(legN[0], legF[0], C.band, 4);
   return s;
 }
+
+// 덤벨(옆에서 보면 원판 끝면), 발(발끝은 바닥에 붙이고 발목 높이로 뒤꿈치 들림 표현, dir 1=오른쪽)
+const bell = (p, c) => `<circle cx="${r1(p[0])}" cy="${r1(p[1])}" r="8" fill="${c}"/><circle cx="${r1(p[0])}" cy="${r1(p[1])}" r="2.5" fill="#0a0b0d"/>`;
+const foot = (ank, d, c) => seg(ank, [ank[0] + 13 * d, Math.max(ank[1], FLOOR - 3)], c, 6);
 
 // ── 동작별 키프레임 (t는 초) ──
 const straight = (a) => ({ a1: a, a2: a });
@@ -159,6 +171,10 @@ const ANIM = {
   })(),
 };
 
+// 본 운동 종목 그림(js/exanim.js)도 같은 엔진으로 그림
+export const frameOf = (m, t) => { const r = poseAt(m, t); return { svg: draw(m, r.pose), label: r.label }; };
+export const svgOf = (inner, vb = '0 0 300 215') => `<svg viewBox="${vb}" class="stick" role="img" aria-hidden="true">${inner}</svg>`;
+
 export const hasAnim = (id) => !!ANIM[id];
 // t초 시점의 그림과 지금 단계 설명
 export function moveFrame(id, t) {
@@ -168,3 +184,5 @@ export function moveFrame(id, t) {
   return { svg: draw(m, r.pose), label: r.label };
 }
 export const moveSvg = (id, t = 0) => `<svg viewBox="0 0 300 215" class="stick" role="img" aria-hidden="true">${moveFrame(id, t)?.svg ?? ''}</svg>`;
+
+export { straight, stand, hands, front, fArms, fLegs };

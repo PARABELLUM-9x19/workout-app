@@ -16,6 +16,7 @@ import { routineLoad, adjustSets } from '../stats.js';
 import { bodyMap, rings, recColor } from './bodymap.js';
 import { warmupPlan, warmupSecs, bigLift, warmSet } from '../warmup.js';
 import { moveFrame, moveSvg } from '../stickman.js';
+import { hasExAnim, exFrame, exSvg } from '../exanim.js';
 import { beep } from '../beep.js';
 import { isNative, scheduleRest, cancelRest } from '../native.js';
 import { nutritionTargets, mealsOn, dayTotals } from '../nutrition.js';
@@ -323,6 +324,7 @@ function entryCard(wo, e, i) {
     ${swapI === i ? swapList(wo, e, i) : ''}
     <p class="muted small">${e.target ? `목표 ${big && (wPend || e.sets.some((x) => x.type === 'w')) ? '웜업 1 + ' : ''}${fmtTarget(ex, e.target)}${countNote(ex) ? ` · <b class="cnt">${countNote(ex)}</b>` : ''}` : ''}${prev ? `${e.target ? ' · ' : ''}지난번 ${prev.map((x) => `${x.type === 'w' ? 'W' : ''}${fmtSet(ex, x, true)}`).join(', ')}` : ''}</p>
     ${e.target ? setProgress(e.target.sets, done, wPend ? 'next' : big && e.sets.some((x) => x.type === 'w') ? 'on' : '') : ''}
+    ${!isDone && hasExAnim(ex.name) ? `<div class="ex-stage" data-anim="${esc(ex.name)}">${exSvg(ex.name)}<span class="ex-phase"></span></div>` : ''}
     ${aiFor(e.exerciseId)?.why ? `<p class="note">🤖 ${esc(aiFor(e.exerciseId).why)}</p>` : ''}
     ${ex.note ? `<p class="note">${esc(ex.note)}</p>` : ''}
     ${notes.length ? `<button class="notechip" data-act="noteOpen" ${k}><span class="row"><b>📝 메모 ${notes.length}개</b><span class="muted small">최근 ${fmtDate(notes[0].date)} ›</span></span>${prevNote ? `<span class="np">${esc(prevNote.note)}</span>${prevNote.reply ? `<span class="np ans"><b>답변</b> ${esc(prevNote.reply)}</span>` : ''}` : ''}</button>` : ''}
@@ -405,17 +407,23 @@ function warmTick() {
   toast(next ? `다음: ${next.name}. 준비되면 시작 눌러` : '워밍업 끝, 이제 본운동 ㄱㄱ');
   warmMove(warm.i + 1);
 }
-// 동작 그림 움직이기 (워밍업 카드가 화면에 있는 동안만)
+// 동작 그림 움직이기 (워밍업 카드·종목 카드 그림이 화면에 있는 동안만, 화면 밖 그림은 건너뜀)
 let animOn = false;
-function animWarm() {
+const onScreen = (el) => { const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; };
+function animate() {
   if (animOn) return;
   animOn = true;
   const t0 = performance.now();
   const step = (now) => {
-    const svg = document.querySelector('.wu-stage svg');
-    if (!svg) { animOn = false; return; }
-    const plan = active() && warmPlan(active()), f = plan?.[warm.i] && moveFrame(plan[warm.i].id, (now - t0) / 1000);
-    if (f) { svg.innerHTML = f.svg; svg.nextElementSibling.textContent = f.label; }
+    const t = (now - t0) / 1000, wu = document.querySelector('.wu-stage svg'), ex = document.querySelectorAll('.ex-stage');
+    if (!wu && !ex.length) { animOn = false; return; }
+    const plan = wu && active() && warmPlan(active()), f = plan?.[warm.i] && moveFrame(plan[warm.i].id, t);
+    if (f) { wu.innerHTML = f.svg; wu.nextElementSibling.textContent = f.label; }
+    for (const el of ex) {
+      if (!onScreen(el)) continue;
+      const g = exFrame(el.dataset.anim, t);
+      if (g) { el.firstElementChild.innerHTML = g.svg; el.lastElementChild.textContent = g.label; }
+    }
     requestAnimationFrame(step);
   };
   requestAnimationFrame(step);
@@ -520,7 +528,7 @@ async function syncWakeLock() {
   } catch { wakeLock = null; }
 }
 document.addEventListener('visibilitychange', syncWakeLock);
-export const afterRender = () => { tick(); syncWakeLock(); if (document.querySelector('.wu-stage')) animWarm(); };
+export const afterRender = () => { tick(); syncWakeLock(); if (document.querySelector('.wu-stage, .ex-stage')) animate(); };
 
 // 종목 메모 시트: #main 밖(#sheet)에 그려서 세트 기록·타이머로 화면이 다시 그려져도 안 닫히고 키보드도 안 튕김
 let sheetEx = null;
