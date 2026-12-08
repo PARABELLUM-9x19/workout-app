@@ -440,6 +440,9 @@ export function buildView() {
     <div class="chips">${SLOTS.map((m) => `<button class="chip ${b.slot === m ? 'on' : ''}" data-act="bSlot" data-v="${m}">${m}</button>`).join('')}</div>
     <section class="card build-sum" id="bSum">${sumHtml(t, unknown)}</section>
     ${r?.mine ? `<div class="chips"><button class="chip ${b.ver === 'mine' ? 'on' : ''}" data-act="bVer" data-v="mine">내 버전</button><button class="chip ${b.ver === 'orig' ? 'on' : ''}" data-act="bVer" data-v="orig">원본</button></div>` : ''}
+    ${r?.steps?.length ? `<details class="card ai-fold build-steps" data-fold="bsteps" ${foldOpen.has('bsteps') ? 'open' : ''}><summary><b>만드는 법</b><span class="small muted">${r.steps.length}단계</span></summary>
+      <ol class="small">${r.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>
+      ${b.serv && b.serv !== 1 ? '<p class="small muted">글 속 숫자는 원본 기준이야. 실제 양은 아래 재료 줄을 봐.</p>' : ''}${r.source ? `<p class="small"><a href="${esc(r.source)}" target="_blank" rel="noopener">원본 보기</a></p>` : ''}</details>` : ''}
     <section class="card">${b.items.map((x, i) => `<div class="ing ${x.qty ? '' : 'off'}" id="bRow${i}">
         <div class="ing-top"><span>${esc(x.name)}${x.est ? ' <span class="tag">추정</span>' : ''}${!x.per ? ' <span class="tag">영양 모름</span>' : ''}${inPantry(x) ? ' <span class="tag">냉장고</span>' : ''}${x.blank ? ' <span class="tag warn">레시피에 양 없음</span>' : ''}${x.qty && unitGuess(x.name, x.unit) ? ' <span class="tag">환산 추정</span>' : ''}</span>
           <span class="small muted" id="bLine${i}">${lineOf(x)}</span></div>
