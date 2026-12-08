@@ -6,6 +6,7 @@ export const DEFAULT_SETTINGS = {
   // 덤벨 1개 기준. 무게 = 손잡이 + 잠금 장치 + 원판. 잠금 2.5kg는 제품 최대 무게(38kg)에서 손잡이·원판을 뺀 값으로 추정 (설정에서 수정)
   db: { handle: 5.5, lock: 2.5, plates: [{ w: 2, n: 14 }, { w: 1, n: 2 }] },
   goal: '근비대', days: 3, minutes: 30, onboarded: false, syncRepo: '', split: 'full', height: 0,
+  soonDays: 3, // 냉장고 기한 임박 기준(일)
   favs: [], // 즐겨찾기 종목 id (종목 고르기 ★)
 };
 // 퀵블럭 구성 (에프몬스터 리뷰 영상 설명란 기준, 덤벨 1개 분량)

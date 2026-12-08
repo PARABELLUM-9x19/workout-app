@@ -83,7 +83,7 @@ function aiResults() {
 }
 function photoResults() {
   return dayReqs('photo').filter((r) => !r.applied).map((r) => {
-    if (r.status === 'sent') return `<section class="card"><div class="row"><b>사진 분석 대기 중</b><span class="status warn"><i></i>${r.slot}</span></div><p class="small muted">예약된 분석이 돌면 결과가 와 (08:30·13:30·22:00에 처리). 앱을 열 때마다 확인해.</p><div class="row2"><button class="ghost" data-act="aiRefresh">${aiRun.busy ? '처리 중…' : '바로 처리'}</button><button class="ghost" data-act="aiDismiss" data-id="${r.id}">취소</button></div></section>`;
+    if (r.status === 'sent') return `<section class="card"><div class="row"><b>사진 분석 대기 중</b><span class="status warn"><i></i>${r.slot}</span></div><p class="small muted">예약된 분석이 돌면 결과가 와 (밤 10시에 처리). 앱을 열 때마다 확인해.</p><div class="row2"><button class="ghost" data-act="aiRefresh">${aiRun.busy ? '처리 중…' : '바로 처리'}</button><button class="ghost" data-act="aiDismiss" data-id="${r.id}">취소</button></div></section>`;
     if (r.status === 'error' || !r.result?.items?.length) return `<section class="card"><b>사진 분석 실패</b><p class="small muted">${esc(r.result?.note || '결과를 못 읽었어. 다시 찍거나 직접 입력해줘.')}</p><button class="ghost" data-act="aiDismiss" data-id="${r.id}">닫기</button></section>`;
     const items = r.result.items;
     const t = dayTotals(items.map((x) => ({ ...x, qty: 1 })));
@@ -106,7 +106,7 @@ const undoLeft = (r) => { const d = r.done ?? { pantry: [], meals: [] }; const o
 const noteShown = (only) => dayReqs('note').filter((r) => !r.seen && only(r));
 function noteResults(only = () => true) {
   return noteShown(only).map((r) => {
-    if (r.status === 'sent' || r.status === 'queued') return `<section class="card"><div class="row"><b>${r.slot ? `${r.slot} 계산 중` : '알아듣는 중'}</b><span class="status warn"><i></i>대기 중</span></div><p class="small muted">“${esc(r.text)}” · 예약된 분석이 돌면 반영돼 (08:30·13:30·22:00에 처리) · <button class="link small" data-act="aiCancel" data-id="${r.id}">보내기 취소</button></p><button class="ghost" data-act="aiRefresh">${aiRun.busy ? '처리 중…' : '바로 처리'}</button></section>`;
+    if (r.status === 'sent' || r.status === 'queued') return `<section class="card"><div class="row"><b>${r.slot ? `${r.slot} 계산 중` : '알아듣는 중'}</b><span class="status warn"><i></i>대기 중</span></div><p class="small muted">“${esc(r.text)}” · 예약된 분석이 돌면 반영돼 (밤 10시에 처리) · <button class="link small" data-act="aiCancel" data-id="${r.id}">보내기 취소</button></p><button class="ghost" data-act="aiRefresh">${aiRun.busy ? '처리 중…' : '바로 처리'}</button></section>`;
     if (r.status === 'error') return `<section class="card"><div class="row"><b>못 알아들었어</b><button class="link small" data-act="aiCancel" data-id="${r.id}">닫기</button></div><p class="small muted">“${esc(r.text)}” · 다시 적어줘</p></section>`;
     const d = r.done ?? { pantry: [], meals: [] };
     return `<section class="card"><div class="row"><b>반영됨 ✓</b><span class="small muted">“${esc(r.text.slice(0, 24))}${r.text.length > 24 ? '…' : ''}”</span></div>
@@ -254,7 +254,8 @@ export function queueImport(text, onlyInsta = false) {
 // ---------- 냉장고·장보기 ----------
 const stepOf = (u) => ({ g: 100, ml: 100, kg: 0.5, L: 0.5 })[u] ?? 1;
 // 소비기한 표시: 지남·오늘·3일 이내는 빨갛게
-const expTag = (d) => (d == null ? '' : d < 0 ? `<span class="small warn">기한 ${-d}일 지남</span>` : d === 0 ? '<span class="small warn">오늘까지</span>' : d <= 3 ? `<span class="small warn">D-${d}</span>` : `<span class="small muted">D-${d}</span>`);
+const expTag = (d) => (d == null ? '' : d < 0 ? `<span class="small warn">기한 ${-d}일 지남</span>` : d === 0 ? '<span class="small warn">오늘까지</span>' : d <= soonN() ? `<span class="small warn">D-${d}</span>` : `<span class="small muted">D-${d}</span>`);
+const soonN = () => store.state.settings.soonDays ?? 3;
 const expShort = (d) => (d == null ? '' : d < 0 ? '지남' : d === 0 ? '오늘' : `D-${d}`);
 const plusDays = (n) => { const d = new Date(); d.setDate(d.getDate() + n); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
 // 냉장고 화면에 처음 들어올 때만 문 여는 애니메이션 (수량 바꿔서 다시 그릴 땐 안 함)
@@ -262,16 +263,38 @@ let fridgeFresh = true;
 addEventListener('hashchange', () => { fridgeFresh = true; });
 
 function fridgeTile({ x, d }, i) {
-  const lv = expLevel(d), low = isLow(x);
-  return `<button class="ft ${lv} ${low ? 'low' : ''} ${ui.sel === x.id ? 'sel' : ''}" style="--i:${i}" data-act="fridgePick" data-id="${x.id}" aria-label="${esc(x.name)} ${fmtQ(x)} ${expShort(d)}">
+  const lv = expLevel(d, soonN()), low = isLow(x);
+  return `<button class="ft ${lv} ${low ? 'low' : ''}" style="--i:${i}" data-act="fridgePick" data-id="${x.id}" aria-label="${esc(x.name)} ${fmtQ(x)} ${expShort(d)}">
     ${d != null ? `<span class="ft-exp">${expShort(d)}</span>` : ''}<span class="ft-ic" aria-hidden="true">${shelfOf(x.name)[1]}</span>
     <span class="ft-name">${esc(x.name)}</span><span class="ft-q">${fmtQ(x)}</span><i class="ft-bar"><i style="width:${Math.round(fillOf(x) * 100)}%"></i></i></button>`;
 }
-function fridgeEdit(x, d) {
-  return `<div class="fridge-edit"><div class="row"><h3>${shelfOf(x.name)[1]} ${esc(x.name)} <span class="small muted">${fmtQ(x)}</span> ${expTag(d)}</h3><button class="icon" data-act="fridgePick" data-id="${x.id}" aria-label="닫기">✕</button></div>
-    <div class="row"><label class="small muted">기한 <input type="date" class="exp-date" data-change="stockExp" data-id="${x.id}" value="${x.exp ?? ''}" aria-label="${esc(x.name)} 소비기한"></label>
-      <span class="qty"><button class="icon" data-act="stock" data-id="${x.id}" data-d="-${stepOf(x.unit)}" aria-label="줄이기">−</button><button class="icon" data-act="stock" data-id="${x.id}" data-d="${stepOf(x.unit)}" aria-label="늘리기">+</button><button class="chip" data-act="stockDone" data-id="${x.id}">다 먹음</button></span></div></div>`;
+// 냉장고 칸 팝업(#sheet): 수량 −/+·직접 입력, 기한, 다 먹음. #main 밖이라 재고가 바뀌어 화면이 다시 그려져도 안 닫힘
+let stockSheet = null;
+function openStock(id) {
+  const x = store.state.pantry.find((y) => y.id === id), box = document.getElementById('sheet');
+  if (!x) { closeStock(); return; }
+  stockSheet = id;
+  const d = expDays(x.exp, today()), st = stepOf(x.unit);
+  box.innerHTML = `<button class="sheet-bg" data-act="noteClose" aria-label="닫기"></button>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetT">
+      <div class="row"><h3 id="sheetT">${shelfOf(x.name)[1]} ${esc(x.name)} ${expTag(d)}</h3><button class="icon" data-act="noteClose" aria-label="닫기">✕</button></div>
+      <label class="small muted" for="stockQ">수량 (${esc(x.unit)})</label>
+      <div class="qty"><button class="icon" data-act="stock" data-id="${x.id}" data-d="-${st}" aria-label="줄이기">−</button>
+        <input id="stockQ" type="number" inputmode="decimal" step="any" min="0" value="${x.qty}" data-change="stockQty" data-id="${x.id}" aria-label="${esc(x.name)} 수량">
+        <button class="icon" data-act="stock" data-id="${x.id}" data-d="${st}" aria-label="늘리기">+</button></div>
+      <label class="small muted">기한 <input type="date" class="exp-date" data-change="stockExp" data-id="${x.id}" value="${x.exp ?? ''}" aria-label="${esc(x.name)} 소비기한"></label>
+      <button class="ghost" data-act="stockDone" data-id="${x.id}">다 먹음</button>
+    </div>`;
+  box.hidden = false;
+  document.body.classList.add('sheet-on');
 }
+function closeStock() {
+  stockSheet = null;
+  const box = document.getElementById('sheet');
+  box.hidden = true; box.innerHTML = '';
+  document.body.classList.remove('sheet-on');
+}
+const refreshStock = () => { if (stockSheet) openStock(stockSheet); };
 
 export function pantryView() {
   const s = store.state;
@@ -283,25 +306,23 @@ export function pantryView() {
   const unitSel = (cur) => `<select name="unit">${[...new Set([...(cur ? [cur] : []), ...UNITS])].map((u) => `<option ${u === cur ? 'selected' : ''}>${u}</option>`).join('')}</select>`;
   const left = shop.filter((x) => !x.done), mode = ui.addTo ?? 'fridge';
   const expRow = `<label class="small muted">기한 <input type="date" name="exp" aria-label="소비기한(선택)"></label>${[3, 7, 14].map((n) => `<button type="button" class="chip" data-act="expQuick" data-n="${n}">+${n === 7 ? '1주' : n === 14 ? '2주' : `${n}일`}</button>`).join('')}`;
-  const bad = pantry.filter(({ d }) => expLevel(d) === 'bad').length, soon = pantry.filter(({ d }) => expLevel(d) === 'soon').length, low = pantry.filter(({ x }) => isLow(x)).length;
-  const sel = pantry.find(({ x }) => x.id === ui.sel);
+  const bad = pantry.filter(({ d }) => expLevel(d, soonN()) === 'bad').length, soon = pantry.filter(({ d }) => expLevel(d, soonN()) === 'soon').length, low = pantry.filter(({ x }) => isLow(x)).length;
   let n = 0;
   const shelves = SHELVES.map(([k, label, ic]) => {
     const on = pantry.filter(({ x }) => shelfOf(x.name)[0] === k);
     return `<div class="shelf s-${k}"><div class="shelf-h"><span>${ic} ${label}</span><b>${on.length || ''}</b></div>
-      <div class="shelf-row">${on.map((p) => fridgeTile(p, n++)).join('') || '<span class="shelf-empty">비었어</span>'}</div>
-      ${sel && on.includes(sel) ? fridgeEdit(sel.x, sel.d) : ''}</div>`;
+      <div class="shelf-row">${on.map((p) => fridgeTile(p, n++)).join('') || '<span class="shelf-empty">비었어</span>'}</div></div>`;
   }).join('');
   const waiting = reqs('note').filter((r) => r.from === 'pantry' && r.status === 'sent').length;
   return `<div class="row"><h1 class="hello">냉장고</h1><button class="icon" data-act="dietBack" aria-label="닫기">✕</button></div>
-    <div class="fridge-sum">${bad ? `<span class="fs bad">${bad} 지남·내일까지</span>` : ''}${soon ? `<span class="fs soon">${soon} 3일 안에</span>` : ''}${low ? `<span class="fs low">${low} 얼마 안 남음</span>` : ''}${!bad && !soon && !low && pantry.length ? '<span class="fs ok">다 넉넉해</span>' : ''}<a class="small" href="#recipes">레시피북 ›</a></div>
+    <div class="fridge-sum">${bad ? `<span class="fs bad">${bad} 지남·내일까지</span>` : ''}${soon ? `<span class="fs soon">${soon} ${soonN()}일 안에</span>` : ''}${low ? `<span class="fs low">${low} 얼마 안 남음</span>` : ''}${!bad && !soon && !low && pantry.length ? '<span class="fs ok">다 넉넉해</span>' : ''}<a class="small" href="#recipes">레시피북 ›</a></div>
     <div class="fridge ${anim ? 'opening' : ''}"><div class="fridge-in">${shelves}</div><i class="fridge-handle" aria-hidden="true"></i><i class="fridge-door" aria-hidden="true"></i></div>
-    <p class="small muted fridge-legend"><i class="dot ok"></i>넉넉 <i class="dot soon"></i>3일 안 <i class="dot bad"></i>지남·내일까지 · 칸 눌러서 수량·기한 고쳐</p>
+    <p class="small muted fridge-legend"><i class="dot ok"></i>넉넉 <i class="dot soon"></i>${soonN()}일 안 <i class="dot bad"></i>지남·내일까지 · 칸 눌러서 수량·기한 고쳐 (직접 입력도 돼)</p>
     ${(() => { const xs = noteShown((r) => r.from === 'pantry'); const w = xs.filter((r) => r.status === 'sent' || r.status === 'queued').length; return aiFold('pantry', 'AI 반영 내역', noteResults((r) => r.from === 'pantry'), { wait: w, fresh: xs.filter((r) => r.status === 'done' && !r.read).length }); })()}
     <section class="card"><div class="row"><h3>넣기</h3><div class="seg-s">${[['fridge', '냉장고에 넣기'], ['shop', '살 것 목록']].map(([k, l]) => `<button class="${mode === k ? 'on' : ''}" data-act="addMode" data-m="${k}">${l}</button>`).join('')}</div></div>
       ${mode === 'fridge' ? `<form data-submit="fridgeNote"><textarea name="text" placeholder="말로 쭉: 계란 30개, 닭가슴살 2kg 12/20까지, 우유 1L 샀어 / 양파 다 씀" required></textarea>
         <div class="row2"><button>말로 보내기</button><label class="filebtn tint-label">사진으로 넣기<input type="file" accept="image/*" capture="environment" data-change="fridgePhoto" hidden></label></div>
-        <p class="small muted">${waiting ? `${waiting}개 알아듣는 중 (08:30·13:30·22:00에 처리) · ` : ''}장본 거·영수증·냉장고 안을 찍어도 돼. AI가 읽어서 재고에 넣어줘.</p></form>
+        <p class="small muted">${waiting ? `${waiting}개 알아듣는 중 (밤 10시에 처리) · ` : ''}장본 거·영수증·냉장고 안을 찍어도 돼. AI가 읽어서 재고에 넣어줘.</p></form>
       <form data-submit="stockAdd" class="grid3"><input name="name" placeholder="재료" required><input name="qty" inputmode="decimal" placeholder="양" required>${unitSel()}<button class="primary">넣기</button>
         <div class="full exp-row">${expRow}</div></form>`
       : `<form data-submit="shopAdd" class="grid3"><input name="name" placeholder="살 것" required><input name="qty" inputmode="decimal" placeholder="양">${unitSel()}<button class="primary">추가</button></form>
@@ -357,7 +378,7 @@ export function dietAddView(slot) {
     ${ui.talk ? `<form class="card talk-form" data-submit="aiMeal">
       <textarea name="text" id="mealText" placeholder="예: 그릭요거트 100g, 블루베리 20g, 꿀 5g, 단백질파우더 1스쿱 쉐이크" required></textarea>
       <button class="tint big">${slot}에 한 끼로 보내기</button>
-      <p class="small muted">외식처럼 재료를 모를 때 AI가 영양 계산. 예약된 분석(08:30·13:30·22:00) 때 반영돼.</p></form>` : ''}
+      <p class="small muted">외식처럼 재료를 모를 때 AI가 영양 계산. 예약된 분석(밤 10시) 때 반영돼.</p></form>` : ''}
     <div id="dietList">${results()}</div>`;
 }
 
@@ -366,7 +387,7 @@ export function dietAddView(slot) {
 function ckInit() {
   const t = today();
   const pantry = store.state.pantry ?? [];
-  const on = pantry.filter((x) => { const d = expDays(x.exp, t); return (d != null && d <= 3) || !isLow(x); }).map((x) => x.name);
+  const on = pantry.filter((x) => { const d = expDays(x.exp, t); return (d != null && d <= soonN()) || !isLow(x); }).map((x) => x.name);
   ui.ck = { sel: new Set(on.length ? on : pantry.map((x) => x.name)), extra: [], q: '', n: 10 };
 }
 const ckHave = () => [...ui.ck.sel, ...ui.ck.extra];
@@ -400,9 +421,9 @@ export function cookView(slot) {
   const pantry = (s.pantry ?? []).map((x) => ({ x, d: expDays(x.exp, t) })).sort((a, b) => (a.d ?? 1e9) - (b.d ?? 1e9));
   const book = s.recipes ?? [];
   const have = ckHave();
-  const soon = pantry.filter(({ d }) => d != null && d <= 3).map(({ x }) => x.name);
+  const soon = pantry.filter(({ d }) => d != null && d <= soonN()).map(({ x }) => x.name);
   const list = cookable(book, have, soon);
-  const chips = pantry.map(({ x, d }) => `<button class="chip ${ck.sel.has(x.name) ? 'on' : ''}" data-act="ckSel" data-name="${esc(x.name)}" aria-pressed="${ck.sel.has(x.name)}">${shelfOf(x.name)[1]} ${esc(x.name)}${d != null && d <= 3 ? ` <small>${expShort(d)}</small>` : ''}</button>`).join('')
+  const chips = pantry.map(({ x, d }) => `<button class="chip ${ck.sel.has(x.name) ? 'on' : ''}" data-act="ckSel" data-name="${esc(x.name)}" aria-pressed="${ck.sel.has(x.name)}">${shelfOf(x.name)[1]} ${esc(x.name)}${d != null && d <= soonN() ? ` <small>${expShort(d)}</small>` : ''}</button>`).join('')
     + ck.extra.map((n) => `<button class="chip on" data-act="ckRm" data-name="${esc(n)}" aria-label="${esc(n)} 빼기">${esc(n)} ✕</button>`).join('');
   const body = !book.length ? `<p class="muted small">레시피북이 비었어. <a href="#recipes">레시피</a>에서 인스타 링크를 가져오면 여기서 재료로 찾아줘.</p>`
     : !have.length ? `<p class="muted small">위에서 재료를 골라봐. 고른 재료를 많이 쓰는 레시피부터 보여줄게.</p>`
@@ -417,7 +438,7 @@ export function cookView(slot) {
       <div id="ckSug" class="chips wrap">${ckSug()}</div>
       <p class="small muted">소금·간장·식용유 같은 양념은 집에 있다고 치고 개수에서 뺐어.</p></section>
     ${body}
-    ${pantry.length ? `<button class="ghost big" data-act="aiRecipe" data-v="${slot}">레시피북에 없는 걸로 AI 추천받기</button><p class="small muted">냉장고 재료로 새 레시피를 짜줘. 예약 분석(08:30·13:30·22:00) 때 레시피 화면에 떠.</p>` : ''}
+    ${pantry.length ? `<button class="ghost big" data-act="aiRecipe" data-v="${slot}">레시피북에 없는 걸로 AI 추천받기</button><p class="small muted">냉장고 재료로 새 레시피를 짜줘. 예약 분석(밤 10시) 때 레시피 화면에 떠.</p>` : ''}
     <section class="card"><div class="row"><h3>직접 조합하기</h3></div><p class="small muted">레시피 없이 재료를 하나씩 골라 영양을 계산해. 포장 제품은 라벨 값으로.</p>
       <button class="tint big" data-act="bFree">재료 골라 담기 ›</button></section>`;
 }
@@ -636,10 +657,11 @@ export const dietActions = {
   // 대기 중 취소: status를 바꿔서 나중에 결과가 와도 반영 안 함 (전엔 숨기기만 해서 결과가 오면 반영됐음)
   aiCancel({ id }) { const r = store.state.aiReqs.find((x) => x.id === id); if (r.status !== 'error') r.status = 'cancel'; r.seen = true; commit(); },
   aiUndo({ id }) { const r = store.state.aiReqs.find((x) => x.id === id); if (r.undone || !confirm('이 기록 통째로 되돌릴까? 식단과 재고 변경(장본 것 포함)이 다 취소돼.')) return; if (r.done) undoNote(store.state, r.done, uid); r.seen = r.undone = true; toast('되돌렸어'); commit(); },
-  stock({ id, d }) { const x = store.state.pantry.find((y) => y.id === id); changeStock(store.state.pantry, x.name, Number(d), x.unit, uid); commit(); },
+  stock({ id, d }) { const x = store.state.pantry.find((y) => y.id === id); changeStock(store.state.pantry, x.name, Number(d), x.unit, uid); commit(); refreshStock(); },
+  stockQty({ id }, el) { const x = store.state.pantry.find((y) => y.id === id), q = Number(el.value); if (!x || !(q >= 0)) return refreshStock(); if (q === 0) { store.state.pantry = store.state.pantry.filter((y) => y.id !== id); toast(`${x.name} 다 먹음`); commit(); closeStock(); return; } x.qty = Math.round(q * 1000) / 1000; commit(); refreshStock(); },
   stockAdd(_, f) { changeStock((store.state.pantry ??= []), String(f.get('name')).trim(), Number(f.get('qty')) || 1, f.get('unit'), uid, f.get('exp') || undefined); commit(); },
-  stockExp({ id }, el) { const x = store.state.pantry.find((y) => y.id === id); if (el.value) x.exp = el.value; else delete x.exp; commit(); },
-  fridgePick({ id }) { ui.sel = ui.sel === id ? null : id; render(); },
+  stockExp({ id }, el) { const x = store.state.pantry.find((y) => y.id === id); if (el.value) x.exp = el.value; else delete x.exp; commit(); refreshStock(); },
+  fridgePick({ id }) { openStock(id); },
   // 냉장고에서 말로·사진으로 넣기: 말로 적기(note)와 같은 길. 사진이면 같은 이름 .jpg를 AI가 읽어 재고에 + 로 넣음
   async fridgeNote(_, f, photo) {
     const text = photo ? '냉장고 사진' : String(f.get('text')).trim();
@@ -655,7 +677,7 @@ export const dietActions = {
     } catch (e) { toast(`보내기 실패: ${e.message}`); }
   },
   fridgePhoto(_, el) { const file = el.files?.[0]; el.value = ''; if (file) dietActions.fridgeNote(null, null, file); },
-  stockDone({ id }) { const x = store.state.pantry.find((y) => y.id === id); store.state.pantry = store.state.pantry.filter((y) => y.id !== id); toast(`${x.name} 다 먹음`); commit(); },
+  stockDone({ id }) { const x = store.state.pantry.find((y) => y.id === id); store.state.pantry = store.state.pantry.filter((y) => y.id !== id); toast(`${x.name} 다 먹음`); commit(); closeStock(); },
   expQuick({ n }, el) { el.form.exp.value = plusDays(Number(n)); },
   shopAdd(_, f) { (store.state.shop ??= []).push({ id: uid(), name: String(f.get('name')).trim(), qty: Number(f.get('qty')) || 0, unit: f.get('unit') }); commit(); },
   shopRm({ id }) { store.state.shop = store.state.shop.filter((x) => x.id !== id); commit(); },
