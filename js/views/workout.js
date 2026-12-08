@@ -13,7 +13,7 @@ import { setupForm } from './setup.js';
 import { quickPlan } from '../generator.js';
 import { ROTATE_DAYS } from '../rotate.js';
 import { reportUi } from './stats.js';
-import { routineLoad, adjustSets } from '../stats.js';
+import { routineLoad, adjustSets, volumeChallenge } from '../stats.js';
 import { bodyMap, rings, recColor } from './bodymap.js';
 import { warmupPlan, warmupSecs, bigLift, warmSet, cooldownPlan } from '../warmup.js';
 import { moveFrame, moveSvg } from '../stickman.js';
@@ -209,6 +209,14 @@ function home() {
         { v: week.sets, max: Math.round(avgSets * perWeek), color: 'var(--blue)', label: '이번 주 세트', val: `${week.sets}<small>/${Math.round(avgSets * perWeek)}</small>` },
         ...(tg ? [{ v: pr, max: tg.p, color: 'var(--warn)', label: '오늘 단백질', val: `${pr}<small>/${tg.p}g</small>` }] : [])];
       return `<section class="card ring-card">${rings(list)}<div class="ring-legend">${list.map((r) => `<div><i style="background:${r.color}"></i><span>${r.label}</span><b>${r.val}</b></div>`).join('')}</div></section>`;
+    })()}
+    ${(() => {
+      const c = volumeChallenge(s);
+      if (!c) return '';
+      return `<section class="card vol-card"><div class="row"><h3>이번 달 볼륨 챌린지</h3><button class="link small" data-act="volGoal">목표 수정</button></div>
+        <div class="row"><b>${c.cur.toLocaleString()}<small class="muted"> / ${c.target.toLocaleString()}${unit()}</small></b><span class="small muted">${c.cur >= c.target ? '달성!' : `${c.pct}% · ${c.left}일 남음`}</span></div>
+        ${bar(c.pct, '')}
+        <p class="small muted">${c.auto ? `목표는 지난달 ${c.prev.toLocaleString()}${unit()}의 105%` : '직접 정한 목표'}${c.cur >= c.target ? ` · 남은 ${c.left}일` : ''}</p></section>`;
     })()}
     <section class="card map-card"><div class="row"><h3>근육 회복</h3><span class="small muted">${low.length ? `${low.map((r) => r.part).join('·')} 회복 중` : '전부 회복 완료'}</span></div>
       ${bodyMap(rec.recovery)}
@@ -752,6 +760,16 @@ export const workoutActions = {
     startWorkout({ id: 'mini', name: '5분 미니', items });
   },
   startRec({ ids }) { startWorkout(null, ids.split(',').filter(Boolean)); },
+  volGoal() {
+    const c = volumeChallenge(store.state);
+    const v = prompt(`이번 달 목표 볼륨(${unit()}). 비우면 지난달 105%로 돌아가`, c?.target ?? '');
+    if (v === null) return;
+    const n = Math.round(Number(v));
+    if (v.trim() === '') delete store.state.settings.volGoal;
+    else if (n > 0) store.state.settings.volGoal = { month: c?.key ?? todayKey().slice(0, 7), target: n };
+    else return toast('숫자로 넣어줘');
+    commit();
+  },
   closeSummary() { summaryId = null; render(); },
   step({ ex, k, d }) {
     const cur = draft[ex];

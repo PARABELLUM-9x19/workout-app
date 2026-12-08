@@ -321,7 +321,36 @@ export function monthSummary(state, offset = 0, now = new Date()) {
     days: new Set(wos.map((w) => w.date.slice(0, 10))).size,
     sets: wos.reduce((n, w) => n + workoutSets(w), 0),
     volume: wos.reduce((n, w) => n + workoutVolume(w), 0),
+    ms: wos.reduce((n, w) => n + workoutMs(w), 0),
   };
+}
+
+// 운동 시간(ms): 끝 시각이 없거나 이상하면 0
+export const workoutMs = (wo) => { const ms = new Date(wo.end) - new Date(wo.date); return ms > 0 ? ms : 0; };
+
+// 전기간 대비 한 줄: 운동 시간·볼륨·세트 증감(%). cur·prev는 { count, ms, volume, sets }. 지난 기록이 없으면 null
+export function compareLine(cur, prev, label = '지난달') {
+  if (!prev?.count) return null;
+  const part = (name, a, b) => {
+    if (!b) return null; // 비교할 값이 0이면 퍼센트를 못 냄
+    const p = Math.round(((a - b) / b) * 100);
+    return { name, pct: p, text: `${name} ${p > 0 ? '▲' : p < 0 ? '▼' : ''}${p === 0 ? '비슷' : `${Math.abs(p)}%`}` };
+  };
+  const parts = [part('운동 시간', cur.ms, prev.ms), part('볼륨', cur.volume, prev.volume), part('세트', cur.sets, prev.sets)].filter(Boolean);
+  return parts.length ? { parts, text: `${label}보다 ${parts.map((x) => x.text).join(' · ')}` } : null;
+}
+
+// 이번 달 총 볼륨 챌린지: 목표 = 직접 정한 값(settings.volGoal, 그 달만 유효) 또는 지난달 볼륨의 105%.
+// 목표를 낼 수 없으면(지난달 볼륨 0 = 맨몸만, 직접 정한 값도 없음) null
+export function volumeChallenge(state, now = new Date()) {
+  const cur = monthSummary(state, 0, now).volume, prev = monthSummary(state, 1, now).volume;
+  const key = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const g = state.settings?.volGoal;
+  const custom = g?.month === key && g.target > 0 ? g.target : null;
+  const target = custom ?? (prev > 0 ? Math.round(prev * 1.05) : 0);
+  if (!target) return null;
+  const last = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  return { target, auto: !custom, cur, pct: Math.round((cur / target) * 100), left: last - now.getDate() + 1, prev, key };
 }
 
 // 체중 변화 속도: 최근 28일 체중을 직선으로 맞춘 기울기(kg/주)를 목표 속도와 비교

@@ -626,3 +626,11 @@ h2.sec { font-size: .8rem; font-weight: 700; color: var(--muted); margin: 18px 2
 .apk-pop .card { width: 100%; max-width: 340px; margin: 0; }
 .apk-pop .row { gap: 10px; margin-top: 14px; justify-content: flex-end; }
 .apk-pop a.btn { background: var(--acc); color: var(--on-acc); padding: 10px 18px; border-radius: 12px; font-weight: 700; text-decoration: none; }
+
+.tip { border-left: 3px solid var(--warn); }
+.tip p { margin: 6px 0 0; }
+.vol-card .row { align-items: baseline; }
+.vol-card .bar { margin: 8px 0 6px; }
+.vol-card p { margin: 0; }
+.cmp { color: var(--fg); }
+details > summary.small { margin: 8px 0; cursor: pointer; }

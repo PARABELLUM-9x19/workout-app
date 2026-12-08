@@ -1,7 +1,7 @@
 // 주간 리포트 (순수 함수): 운동한 날, 세트, 신기록, 근육별 부족, 체중 변화, 단백질 목표 달성
 import { MUSCLES, muscleLoad } from './config.js';
 import { VOLUME_TARGET } from './generator.js';
-import { workoutSets } from './stats.js';
+import { workoutSets, workoutVolume, workoutMs, compareLine } from './stats.js';
 import { nutritionTargets, dayTotals } from './nutrition.js';
 
 const DAY = 864e5;
@@ -22,7 +22,7 @@ function weekStats(state, start) {
   const inWeek = (d) => d >= ymd(start) && d < ymd(end);
   const ws = state.body.filter((b) => b.weight && inWeek(b.date)).map((b) => b.weight);
   return {
-    start, end, count: wos.length, days: new Set(wos.map((w) => ymd(w.date))).size, sets: wos.reduce((n, w) => n + workoutSets(w), 0), prs, mus,
+    start, end, count: wos.length, days: new Set(wos.map((w) => ymd(w.date))).size, sets: wos.reduce((n, w) => n + workoutSets(w), 0), volume: wos.reduce((n, w) => n + workoutVolume(w), 0), ms: wos.reduce((n, w) => n + workoutMs(w), 0), prs, mus,
     weight: ws.length ? Math.round((ws.reduce((a, b) => a + b) / ws.length) * 10) / 10 : null,
     mealDays: [...new Set((state.meals ?? []).filter((m) => inWeek(m.date)).map((m) => m.date))],
   };
@@ -40,7 +40,7 @@ export function weeklyReport(state, offset = 0, now = new Date()) {
   const tg = nutritionTargets(state, now);
   const protein = cur.mealDays.map((d) => dayTotals((state.meals ?? []).filter((m) => m.date === d)).p);
   return {
-    offset, start: cur.start, elapsed, days: cur.days, count: cur.count, sets: cur.sets, prevSets: prev.sets, prs: cur.prs, lacking,
+    offset, start: cur.start, elapsed, days: cur.days, count: cur.count, sets: cur.sets, prevSets: prev.sets, prs: cur.prs, lacking, cmp: compareLine(cur, prev, '지난주'),
     weight: cur.weight, weightDelta: cur.weight != null && prev.weight != null ? Math.round((cur.weight - prev.weight) * 10) / 10 : null,
     protein: protein.length ? { logged: protein.length, avg: Math.round(protein.reduce((a, b) => a + b) / protein.length), hit: tg ? protein.filter((p) => p >= tg.p * 0.9).length : null, target: tg?.p ?? null } : null,
   };
