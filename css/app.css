@@ -309,6 +309,9 @@ button[disabled], textarea[disabled] { opacity: .5; }
 .guide ul { margin: 6px 0; padding-left: 18px; }
 .guide li { margin: 3px 0; }
 .guide a { color: var(--acc); font-weight: 600; }
+.guide .cue { margin: 6px 0; line-height: 1.5; }
+.guide .cue b { color: var(--acc); margin-right: 4px; }
+.guide .cue.warn b { color: var(--warn); }
 .modebar { margin: 10px 0 14px; }
 .focusnav { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
 .focusnav button { width: 44px; display: grid; place-items: center; line-height: 0; }

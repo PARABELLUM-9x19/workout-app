@@ -47,3 +47,36 @@ export function warmSet(ex, working, snap = (w) => w) {
   const w = snap(working * 0.55);
   return w > 0 && w < working ? { w, r: 8 } : null;
 }
+
+// 운동 뒤 쿨다운: 오래 버티는 정적 스트레칭. 그날 쓴 동작 패턴의 근육만, 마지막은 호흡. (워밍업은 반동 있는 동적, 이건 반대)
+const C = {
+  chest: ['chest', '문틀 가슴 늘리기', 40, '팔꿈치를 90도로 문틀에 대고 한 발 앞으로 내딛어 가슴 앞쪽 늘리기, 양쪽 20초씩', '어깨 앞이 찌릿하면 팔 높이를 낮추기'],
+  cross: ['cross', '팔 가로질러 어깨 뒤 늘리기', 40, '한 팔을 가슴 앞으로 가로질러 반대 팔로 당겨 안기, 양쪽 20초씩', '어깨가 귀로 올라가지 않게 내리고'],
+  child: ['child', '아이 자세', 40, '무릎 꿇고 엉덩이를 발뒤꿈치로 보내며 팔을 앞으로 쭉 뻗어 등과 옆구리 늘리기', '숨을 길게 내쉬며 팔을 더 멀리'],
+  biceps: ['biceps', '벽 이두 늘리기', 40, '손바닥을 벽에 대고 팔을 편 채 몸을 반대로 돌려 팔 앞쪽 늘리기, 양쪽 20초씩', '손목이 아프면 각도를 줄이기'],
+  triceps: ['triceps', '머리 뒤 삼두 늘리기', 40, '한 팔을 머리 뒤로 접어 반대 손으로 팔꿈치를 당기기, 양쪽 20초씩', '허리가 꺾이지 않게 배에 힘 약간'],
+  quad: ['quad', '서서 허벅지 앞 당기기', 40, '벽을 잡고 한 발을 엉덩이 쪽으로 당겨 무릎 모으기, 양쪽 20초씩', '허리를 젖히지 말고 골반을 앞으로 살짝'],
+  ham: ['ham', '앉아서 허벅지 뒤 늘리기', 40, '한 다리는 쭉 펴고 반대 다리는 접어 앉아 등을 펴고 상체를 숙이기, 양쪽 20초씩', '등을 굽히지 말고 가슴을 발 쪽으로'],
+  glute: ['glute', '4자 엉덩이 늘리기', 40, '누워서 한쪽 발목을 반대 무릎 위에 올리고 허벅지 뒤를 잡아 당기기, 양쪽 20초씩', '머리와 어깨는 바닥에 편하게'],
+  calf: ['calf', '벽 종아리 늘리기', 40, '벽을 짚고 한 발을 뒤로 뻗어 뒤꿈치를 바닥에 누르기, 양쪽 20초씩', '뒤꿈치가 뜨지 않게, 발끝은 정면'],
+  cobra: ['cobra', '코브라 자세', 30, '엎드려 손으로 바닥을 밀어 가슴을 들고 배 앞쪽 늘리기', '아프면 팔꿈치로 낮춰서'],
+  breath: ['breath', '깊은 호흡', 30, '누워서 코로 4초 들이쉬고 6초 내쉬기를 반복해 심박 내리기', ''],
+};
+export function cooldownPlan(patterns) {
+  const p = new Set(patterns);
+  const any = (...ks) => ks.some((k) => p.has(k));
+  const out = [];
+  if (p.has('push_h')) out.push(C.chest);
+  if (any('push_h', 'push_v', 'side', 'rear')) out.push(C.cross);
+  if (any('pull_h', 'pull_v')) out.push(C.child);
+  if (p.has('bi') || any('pull_h', 'pull_v')) out.push(C.biceps);
+  if (p.has('tri') || any('push_h', 'push_v')) out.push(C.triceps);
+  if (any('squat', 'lunge')) out.push(C.quad);
+  if (any('squat', 'lunge', 'hinge', 'glute')) out.push(C.ham, C.glute);
+  if (p.has('calf')) out.push(C.calf);
+  if (p.has('core')) out.push(C.cobra);
+  const list = [...new Map(out.map((m) => [m[0], m])).values()].slice(0, 7);
+  if (list.length < 3) list.push(C.child, C.cross, C.ham);
+  list.push(C.breath);
+  return [...new Map(list.map((m) => [m[0], m])).values()].map(([id, name, secs, how, tip]) => ({ id, name, secs, how, tip }));
+}
