@@ -608,3 +608,13 @@ button.danger-link { display: block; margin: 14px auto 0; color: var(--danger); 
 .musmap svg { display: block; width: 48px; height: 96px; }
 .ex-phase { position: absolute; left: 10px; top: 8px; right: 10px; font-size: .75rem; font-weight: 700; color: var(--ok); }
 .credit { margin: 18px 4px 0; text-align: center; } .credit a { color: inherit; }
+
+h2.sec { font-size: .8rem; font-weight: 700; color: var(--muted); margin: 18px 2px 8px; letter-spacing: 0; }
+.vit { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 12px; padding-bottom: 12px; }
+.vit-info { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+.vit-dots { display: inline-flex; gap: 4px; }
+.vit-dots i { width: 9px; height: 9px; border-radius: 99px; background: rgba(255,255,255,.14); }
+.vit-dots i.on { background: var(--acc); }
+.vit button.tint { background: rgba(71,149,255,.14); color: var(--blue); padding: 10px 16px; white-space: nowrap; }
+.vit button.tint.done { background: rgba(45,227,154,.16); color: var(--acc); }
+.meal-macros { margin: 2px 0 6px; }

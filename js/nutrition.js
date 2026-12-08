@@ -39,6 +39,15 @@ export function waterTarget(state, day) {
   const worked = workedOn(state, day);
   return Math.round(((w ? w * 33 : 2000) + (worked ? 500 : 0)) / 50) * 50;
 }
+// 비타민: 날짜별 1회 체크 { id, date }. 연속 일수는 오늘 안 먹었어도 어제까지 이어졌으면 유지(하루 끝나기 전엔 안 끊김)
+export const vitaminOn = (state, day) => (state.vitamin ?? []).some((x) => x.date === day);
+export function vitaminStreak(state, day) {
+  const has = new Set((state.vitamin ?? []).map((x) => x.date));
+  const back = (d) => { const x = new Date(`${d}T12:00:00`); x.setDate(x.getDate() - 1); return x.toISOString().slice(0, 10); };
+  let d = has.has(day) ? day : back(day), n = 0;
+  while (has.has(d)) { n++; d = back(d); }
+  return n;
+}
 export const waterOn = (state, day) => (state.water ?? []).filter((x) => x.date === day).reduce((n, x) => n + x.ml, 0);
 
 // 음식 수분: 물 목표(체중×33ml)는 음식 포함 총 수분이라, 먹은 음식마다 든 수분만큼 덜 마셔도 됨

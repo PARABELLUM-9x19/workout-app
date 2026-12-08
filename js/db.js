@@ -19,6 +19,7 @@ export function emptyState() {
     body: [], // { id, date, weight, fat }
     meals: [], // { id, date: 'YYYY-MM-DD', slot, name, serving, kcal, p, c, f, qty }
     water: [], // { id, date: 'YYYY-MM-DD', ml, at }
+    vitamin: [], // { id, date } 비타민 먹은 날
     foods: [], // 내가 등록한 메뉴 { id, name, serving, kcal, p, c, f }
     aiReqs: [], // AI 요청 { id, type: photo|recipe, createdAt, status: sent|done|error, ..., result }
     recipes: [], // 레시피북 { ..., uses, mine?: 내 버전 재료 [{name, qty, unit}] }
@@ -72,6 +73,7 @@ export function migrate(s) {
     s.version = 6;
   }
   s.myIngr ??= [];
+  s.vitamin ??= []; // 비타민 체크 (버전 안 올림)
   s.water ??= []; // 물 기록 (버전 안 올림: 예전 앱도 백업을 읽을 수 있게)
   s.settings = { ...DEFAULT_SETTINGS, ...s.settings };
   // 벌크업 횟수 저반복·고반복 구분(2026-12-07): 예전 기본값(복합 10, 고립 12) 그대로인 항목만 바꿈. 직접 바꾼 횟수는 둠
