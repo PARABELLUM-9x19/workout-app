@@ -38,3 +38,11 @@ test('알림 끔이면 예약 없이 취소만', async () => {
   assert.ok(!calls.some((c) => c[0] === 'schedule'));
   assert.ok(calls.some((c) => c[0] === 'cancel'));
 });
+
+test('newerApk: 릴리스 번호가 설치 빌드보다 클 때만', async () => {
+  const { newerApk } = await import('../js/native.js');
+  assert.equal(newerApk('apk-5', '4'), 5);
+  assert.equal(newerApk('apk-4', '4'), 0);
+  assert.equal(newerApk('v1', '4'), 0);
+  assert.equal(newerApk(undefined, '4'), 0);
+});
