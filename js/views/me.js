@@ -64,7 +64,8 @@ const PAGES = { body: ['신체 기록', bodyPage], photo: ['눈바디', photoPag
 
 // 하위 화면 뒤로: 나 탭에서 들어왔으면 history.back (폰 뒤로가기와 같은 흐름), 바로 열었으면 나 탭으로 바꿔치기
 let fromMe = false;
-window.addEventListener('hashchange', (e) => { fromMe = new URL(e.oldURL).hash === '#me'; });
+let fromPantry = false;
+window.addEventListener('hashchange', (e) => { const o = new URL(e.oldURL).hash; fromMe = o === '#me'; fromPantry = o === '#pantry'; });
 
 export function meView(sub) {
   const page = PAGES[sub];
@@ -85,7 +86,7 @@ export function meView(sub) {
     ${battery}
     <div class="group">${row('#history', 'history', '기록', '지난 운동, 달력')}${row('#stats', 'stats', '통계', '세트, 신기록, 주간 리포트')}${row('#coach', 'coach', 'AI 코치', '물어보기, 메모 반영')}${row('#routines', 'routines', '루틴 설정', '종목 묶음, 장비·목표 바꿔 다시 추천')}${row('#exercises', 'exercises', '종목 관리', '메모, 부위, 휴식 시간')}</div>
     <div class="group">${row('#me/body', 'body', '신체 기록', esc(bodySub))}${row('#me/photo', 'photo', '눈바디', ph.list?.length ? `사진 ${ph.list.length}장` : '사진 찍어 비교')}</div>
-    <div class="group">${row('#recipes', 'recipes', '레시피북', `저장한 레시피 ${s.recipes?.length ?? 0}개`)}${row('#me/fridge', 'fridge', '냉장고 설정', `재료 ${s.pantry?.length ?? 0}개 · 기한 ${st.soonDays ?? 3}일 전부터 표시`)}</div>
+    <div class="group">${row('#recipes', 'recipes', '레시피북', `저장한 레시피 ${s.recipes?.length ?? 0}개`)}${row('#pantry', 'fridge', '냉장고', `재료 ${s.pantry?.length ?? 0}개 · 기한 ${st.soonDays ?? 3}일 전부터 표시`)}</div>
     <div class="group">${row('#me/db', 'db', '내 덤벨', `1개 ${opts[0].w}~${opts.at(-1).w}kg · ${opts.length}단계`)}${row('#me/settings', 'settings', '운동 설정', `${st.unit} · 휴식 ${st.rest ? `${st.rest}초` : '끔'}${st.wakeLock ? ' · 화면 켜둠' : ''}`)}${row('#me/alarm', 'alarm', '알림·소리', `알림음 ${BEEP_LEVELS[st.beepVol ?? 'high']?.[0] ?? ''} · 매일 알림 ${st.remindHour == null ? '끔' : `${st.remindHour}시`}`)}${row('#me/sync', 'sync', '자동 동기화', syncOn() ? `연결됨${at ? ` · ${at}` : ''}${syncStatus.msg ? ' · 오류' : ''}` : '꺼짐', syncStatus.msg ? 'warn' : '')}${row('#me/backup', 'backup', '백업', `마지막 파일 백업 ${days === null ? '없음' : `${days}일 전`}`, !syncOn() && (days === null || days > 7) ? 'warn' : '')}</div>
     <p class="muted small credit">종목 근육 그림: <a href="https://github.com/everkinetic/data" target="_blank" rel="noopener">Everkinetic</a> (CC BY-SA 4.0) · 근육 지도: react-body-highlighter (MIT)</p>`;
 }
@@ -143,7 +144,6 @@ function fridgePage() {
   return `<section class="card">
       <label>기한 임박 기준 (며칠 안 남으면 주황으로 표시) <select data-change="setting" data-k="soonDays">${[2, 3, 5, 7].map((n) => `<option value="${n}" ${n === (st.soonDays ?? 3) ? 'selected' : ''}>${n}일</option>`).join('')}</select></label>
       <p class="muted small">냉장고 칸 색·요약, 재료로 만들기 추천에서 급한 재료 고를 때 써.</p>
-      <a class="ghost big" href="#pantry">냉장고 열기</a>
       <a class="ghost big" href="#recipes">레시피북 열기</a>
     </section>`;
 }
@@ -234,7 +234,7 @@ export const meActions = {
     commit();
     loadPhotos();
   },
-  meBack() { if (fromMe) history.back(); else location.replace('#me'); },
+  meBack() { if (fromMe || (fromPantry && location.hash === '#me/fridge')) history.back(); else location.replace('#me'); },
   dbPreset(_, el) {
     const db = store.state.settings.db;
     if (!DB_PRESETS[el.value]) return;
