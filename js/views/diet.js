@@ -7,7 +7,7 @@ import { sendAiRequest, syncOn, sync, runAiNow, aiRun } from '../sync.js';
 import { resize } from '../photos.js';
 import { SHELVES, RSHELVES, shelvesOf, STORAGES, storageOf, warnable, guessStorage, shelfOf, lookOf, ICON_GROUPS, fillOf, isLow, expLevel } from '../fridge.js';
 import { extractUrls, newUrls, importRequests } from '../share.js';
-import { item, totals, recipeItems, mineItems, labelIngr, searchIngr, searchRecipes, matcher, cookable, bookIngrs, isStaple, sameIngr, INGREDIENTS, stepOf as ingStep, findIngr, deductPantry, scaleUses, scaleQty, unitOpts, unitGuess, convertUnit, UNIT_LABEL } from '../ingredients.js';
+import { item, totals, recipeItems, mineItems, labelIngr, searchIngr, searchRecipes, matcher, cookable, stillMissing, bookIngrs, isStaple, sameIngr, INGREDIENTS, stepOf as ingStep, findIngr, deductPantry, scaleUses, scaleQty, unitOpts, unitGuess, convertUnit, UNIT_LABEL } from '../ingredients.js';
 
 const SLOTS = ['아침', '점심', '저녁', '간식'];
 const ui = { stg: 'fridge', ck: null, serv: {}, day: null, q: '', rq: '', rn: 20, fav: false, all: false, meal: null, talk: false, b: null, edit: null };
@@ -216,7 +216,7 @@ function recipeCard(r, i, src) {
   const saved = (store.state.recipes ?? []).some((x) => x.title === r.title);
   const n = servOf(src, i);
   const mine = src === 'book' && r.mine;
-  const missing = scaleUses(r.missing ?? [], n), uses = scaleUses((mine ? r.mine : r.uses) ?? [], n);
+  const missing = scaleUses(stillMissing(r.missing, store.state.pantry), n), uses = scaleUses((mine ? r.mine : r.uses) ?? [], n);
   const m = (v) => Math.round(v * n * 10) / 10;
   return `<section class="card"><div class="row"><h3>${esc(r.title)}</h3><span class="small muted">${r.minutes ? `${r.minutes}분` : ''}</span></div>
     <div class="serv"><button class="icon" data-act="recipeServ" data-src="${src}" data-i="${i}" data-d="-1" aria-label="인분 줄이기" ${n <= 0.5 ? 'disabled' : ''}>−</button><b>${n}인분</b><button class="icon" data-act="recipeServ" data-src="${src}" data-i="${i}" data-d="1" aria-label="인분 늘리기" ${n >= 10 ? 'disabled' : ''}>＋</button>
@@ -801,7 +801,7 @@ export const dietActions = {
   shopFrom({ src, i, n }) {
     const r = recipeOf(src, Number(i));
     const shop = (store.state.shop ??= []);
-    for (const m of scaleUses(r.missing ?? [], Number(n) || 1)) { const it = typeof m === 'string' ? { name: m, qty: 0, unit: '개' } : m; if (!shop.some((x) => !x.done && x.name === it.name)) shop.push({ id: uid(), name: it.name, qty: Number(it.qty) || 0, unit: it.unit || '개' }); }
+    for (const m of scaleUses(stillMissing(r.missing, store.state.pantry), Number(n) || 1)) { const it = typeof m === 'string' ? { name: m, qty: 0, unit: '개' } : m; if (!shop.some((x) => !x.done && x.name === it.name)) shop.push({ id: uid(), name: it.name, qty: Number(it.qty) || 0, unit: it.unit || '개' }); }
     toast('장보기 목록에 추가'); commit();
   },
   aiRefresh() { runAiNow(); },

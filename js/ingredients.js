@@ -315,14 +315,18 @@ export function deductPantry(pantry, uses) {
 const STAPLES = ['물', '소금', '후추', '설탕', '간장', '맛술', '미림', '굴소스', '알룰로스', '스테비아', '올리고당', '물엿', '꿀', '식용유', '참기름', '들기름', '올리브유', '올리브오일', '식초', '참치액', '액젓', '케첩', '마요네즈', '깨', '통깨', '고춧가루', '고추장', '된장', '쯔유', '치킨스톡', '야채스톡', '미원', '다시다', '전분', '전분가루', '감자전분', '레몬즙', '파슬리', '크러쉬드 페퍼', '면수', '카레가루', '머스타드', '스리라차'].map(norm);
 export const isStaple = (name) => { const n = norm(name); return STAPLES.some((s) => n === s || (s.length >= 2 && n.includes(s))); };
 // 같은 재료인지: 이름이 서로 포함(두 글자 이상)하거나 영양표에서 같은 재료 (계란 = 달걀, 다진마늘 ⊃ 마늘)
+const PROCESSED = /소스|케찹|케첩|페이스트|주스|즙|잼|장국|육수|시즈닝/;
 export function sameIngr(a, b) {
   const x = norm(a), y = norm(b);
   if (!x || !y) return false;
   if (x === y) return true;
+  if (PROCESSED.test(x) !== PROCESSED.test(y)) return false; // 토마토 ≠ 토마토스파게티소스
   const [s, l] = x.length <= y.length ? [x, y] : [y, x];
   if (s.length >= 2 && l.includes(s)) return true;
-  const fa = findIngr(a);
-  return !!fa && fa === findIngr(b);
+  // 영양표 동의어: 이름이 정확히 같거나, 두 글자 이상 별칭이 들어 있을 때만 (한 글자 '파'가 '파프리카'를 대파로 보면 안 됨)
+  const exact = (n) => INGREDIENTS.find((i) => norm(i.name) === n) ?? INGREDIENTS.find((i) => i.alias.some((al) => norm(al) === n)) ?? INGREDIENTS.find((i) => i.alias.some((al) => norm(al).length >= 2 && n.includes(norm(al))));
+  const fa = exact(x);
+  return !!fa && fa === exact(y);
 }
 // have: 고른 재료 이름들, soon: 그중 기한 급한 것. 반환 [{ r, i, got, miss, total, soonHit }]
 // 순서: 부족한 재료 적은 것(바로 만들 수 있는 것) → 고른 재료 많이 쓰는 것 → 급한 재료 쓰는 것 → 단백질. 고른 재료를 하나도 안 쓰면 뺌
@@ -345,3 +349,6 @@ export function bookIngrs(book, n = 12) {
   for (const r of book) for (const u of new Set((r.uses ?? []).map((x) => x?.name).filter((x) => x && !isStaple(x)))) c.set(u, (c.get(u) ?? 0) + 1);
   return [...c].sort((a, b) => b[1] - a[1]).map(([k]) => k).filter((k, j, xs) => !xs.slice(0, j).some((y) => sameIngr(y, k))).slice(0, n);
 }
+
+// AI가 적어 둔 '없는 재료' 중 지금 냉장고·냉동고·실온(보관 위치 상관없이)에 있거나 양념인 건 뺌 (AI 판단은 그때 기준이라 오래되거나 틀릴 수 있음)
+export const stillMissing = (missing, pantry) => (missing ?? []).filter((m) => { const n = typeof m === 'string' ? m : m?.name; return n && !isStaple(n) && !(pantry ?? []).some((x) => sameIngr(x.name, n)); });

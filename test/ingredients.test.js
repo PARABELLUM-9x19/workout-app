@@ -148,3 +148,11 @@ test('searchIngr: 냉동·생 같은 앞말 빼고 다시 찾음', () => {
 test('운동 재료 추가: 겹치는 이름이 기존 재료를 가리지 않음', () => {
   for (const [a, b] of [['땅콩버터', '땅콩버터'], ['닭가슴살 소시지', '닭가슴살 소시지'], ['냉동블루베리', '블루베리'], ['프로틴 파우더', '프로틴 파우더'], ['달걀 흰자', '달걀 흰자'], ['고구마', '고구마'], ['저지방 우유', '저지방 우유'], ['아몬드 우유', '아몬드 우유'], ['크림치즈', '크림치즈']]) assert.equal(findIngr(a)?.name, b, a);
 });
+
+import { stillMissing as _sm, sameIngr as _same } from '../js/ingredients.js';
+test('없는 재료: 보관 위치 무관·양념·동의어는 빼고, 소스는 생재료로 안 침', () => {
+  const pantry = [{ name: '햇반', qty: 2, unit: '개', storage: 'room' }, { name: '참기름', qty: 450, unit: 'ml' }, { name: '굴소스', qty: 60, unit: 'ml', storage: 'room' }, { name: '청정원 토마토 스파게티소스', qty: 550, unit: 'g' }, { name: '파프리카 시즈닝', qty: 1, unit: '개' }, { name: '파래김자반', qty: 1, unit: 'g' }, { name: '냉동 닭', qty: 1, unit: 'kg', storage: 'freezer' }];
+  const miss = [{ name: '밥', qty: 210, unit: 'g' }, { name: '대파', qty: 0.3, unit: '대' }, { name: '참기름', qty: 0.5, unit: '스푼' }, { name: '토마토', qty: 1, unit: '개' }, { name: '굴소스', qty: 0.5, unit: '스푼' }, { name: '식용유', qty: 1, unit: '스푼' }];
+  assert.deepEqual(_sm(miss, pantry).map((x) => x.name), ['대파', '토마토']);
+  assert.equal(_same('다진마늘', '마늘'), true);
+});
