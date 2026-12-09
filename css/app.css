@@ -752,3 +752,4 @@ button.shelf-h { width: 100%; background: none; border: 0; padding: 4px 2px; mar
 .stk-none { color: var(--danger); font-weight: 700; } .stk-low { color: var(--warn); font-weight: 700; } .stk-ok { color: var(--ok); }
 .small b.ok { color: var(--ok); }
 .link.warn { color: var(--warn); }
+.stock-name { flex: 1; min-width: 0; font-size: 1.1rem; }

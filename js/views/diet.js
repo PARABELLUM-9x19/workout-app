@@ -2,7 +2,7 @@
 import { store, commit, render, esc, toast, go, today, fmtDate, aiFold, foldOpen } from '../store.js';
 import { uid } from '../db.js';
 import { FOODS, foodFromRow } from '../foods.js';
-import { nutritionTargets, mealMenus, mealAt, mealProtein, mealsOn, dayTotals, waterTarget, waterOn, vitaminOn, vitaminStreak, foodWaterOn, estWater, mealWater, mealEff, isSoup, brothFields, workedOn, frequentFoods, aiShownOn, changeStock, undoNote, swapText, expDays, expiringSoon, editMeal, removeMeal, scaleMealStock } from '../nutrition.js';
+import { renameStock, nutritionTargets, mealMenus, mealAt, mealProtein, mealsOn, dayTotals, waterTarget, waterOn, vitaminOn, vitaminStreak, foodWaterOn, estWater, mealWater, mealEff, isSoup, brothFields, workedOn, frequentFoods, aiShownOn, changeStock, undoNote, swapText, expDays, expiringSoon, editMeal, removeMeal, scaleMealStock } from '../nutrition.js';
 import { sendAiRequest, syncOn, sync, runAiNow, aiRun } from '../sync.js';
 import { resize } from '../photos.js';
 import { SHELVES, RSHELVES, shelvesOf, STORAGES, storageOf, warnable, guessStorage, shelfOf, lookOf, ICON_GROUPS, fillOf, isLow, expLevel } from '../fridge.js';
@@ -324,7 +324,7 @@ const icoHtml = (x) => (x.img ? `<img class="ico-img" src="${x.img}" alt="">` : 
 const shrink = (file) => new Promise((ok, no) => { const im = new Image(), u = URL.createObjectURL(file); im.onload = () => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), m = Math.min(im.width, im.height); g.drawImage(im, (im.width - m) / 2, (im.height - m) / 2, m, m, 0, 0, 64, 64); URL.revokeObjectURL(u); ok(c.toDataURL('image/jpeg', 0.7)); }; im.onerror = no; im.src = u; });
 // 냉장고 칸 팝업(#sheet): 수량 −/+·직접 입력, 기한, 다 먹음. #main 밖이라 재고가 바뀌어 화면이 다시 그려져도 안 닫힘
 const readFold = () => { try { return JSON.parse(localStorage.getItem('fitlog.fold') || '{}'); } catch { return {}; } };
-let stockSheet = null;
+let stockSheet = null, stockEditing = false;
 function openStock(id) {
   const x = store.state.pantry.find((y) => y.id === id), box = document.getElementById('sheet');
   if (!x) { closeStock(); return; }
@@ -332,7 +332,7 @@ function openStock(id) {
   const d = expDays(x.exp, today()), st = stepOf(x.unit);
   box.innerHTML = `<button class="sheet-bg" data-act="noteClose" aria-label="닫기"></button>
     <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetT">
-      <div class="row"><h3 id="sheetT">${icoHtml(x)} ${esc(x.name)} ${warnable(x) ? expTag(d) : ''}</h3><button class="icon" data-act="noteClose" aria-label="닫기">✕</button></div>
+      <div class="row">${stockEditing ? `<input id="stockN" class="stock-name" value="${esc(x.name)}" aria-label="재료 이름" data-change="stockName" data-id="${x.id}" maxlength="30">` : `<h3 id="sheetT">${icoHtml(x)} ${esc(x.name)} ${warnable(x) ? expTag(d) : ''} <button class="icon" data-act="stockEditName" aria-label="이름 수정">✏️</button></h3>`}<button class="icon" data-act="noteClose" aria-label="닫기">✕</button></div>
       <label class="small muted" for="stockQ">수량 (${esc(x.unit)})</label>
       <div class="qty"><button class="icon" data-act="stock" data-id="${x.id}" data-d="-${st}" aria-label="줄이기">−</button>
         <input id="stockQ" type="number" inputmode="decimal" step="any" min="0" value="${x.qty}" data-change="stockQty" data-id="${x.id}" aria-label="${esc(x.name)} 수량">
@@ -349,7 +349,7 @@ function openStock(id) {
   document.body.classList.add('sheet-on');
 }
 function closeStock() {
-  stockSheet = null;
+  stockSheet = null; stockEditing = false;
   const box = document.getElementById('sheet');
   box.hidden = true; box.innerHTML = '';
   document.body.classList.remove('sheet-on');
@@ -748,6 +748,14 @@ export const dietActions = {
   aiCancel({ id }) { const r = store.state.aiReqs.find((x) => x.id === id); if (r.status !== 'error') r.status = 'cancel'; r.seen = true; commit(); },
   aiUndo({ id }) { const r = store.state.aiReqs.find((x) => x.id === id); if (r.undone || !confirm('이 기록 통째로 되돌릴까? 식단과 재고 변경(장본 것 포함)이 다 취소돼.')) return; if (r.done) undoNote(store.state, r.done, uid); r.seen = r.undone = true; toast('되돌렸어'); commit(); },
   stock({ id, d }) { const x = store.state.pantry.find((y) => y.id === id); changeStock(store.state.pantry, x.name, Number(d), x.unit, uid); commit(); refreshStock(); },
+  stockEditName({ id }) { stockEditing = true; refreshStock(); document.getElementById('stockN')?.focus(); },
+  stockName({ id }, el) {
+    stockEditing = false;
+    const r = renameStock(store.state.pantry, id, el.value);
+    if (r === 'blocked') { toast('이름을 못 바꿨어 (같은 이름이 단위가 달라)'); refreshStock(); return; }
+    commit(); toast(r === 'merged' ? '같은 재료가 있어서 합쳤어' : '이름 바꿨어');
+    if (r === 'merged') closeStock(); else refreshStock();
+  },
   stockQty({ id }, el) { const x = store.state.pantry.find((y) => y.id === id), q = Number(el.value); if (!x || !(q >= 0)) return refreshStock(); if (q === 0) { store.state.pantry = store.state.pantry.filter((y) => y.id !== id); toast(`${x.name} 다 먹음`); commit(); closeStock(); return; } x.qty = Math.round(q * 1000) / 1000; commit(); refreshStock(); },
   stockAdd(_, f) { const name = String(f.get('name')).trim(), stg = f.get('storage') || guessStorage(name); changeStock((store.state.pantry ??= []), name, Number(f.get('qty')) || 1, f.get('unit'), uid, f.get('exp') || undefined, stg); ui.stg = stg; commit(); },
   stockShelf({ id }, el) { const x = store.state.pantry.find((y) => y.id === id); if (x) { x.shelf = el.value; commit(); toast(`${x.name} → ${shelvesOf(storageOf(x)).find((o) => o[0] === el.value)[1]}`); } refreshStock(); },
