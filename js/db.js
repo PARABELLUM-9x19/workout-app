@@ -1,6 +1,7 @@
 // 로컬 우선 저장: 브라우저 localStorage에 JSON 하나로 보관.
 import { DEFAULT_EXERCISES, DEFAULT_SETTINGS, hyperReps } from './config.js';
 import { check } from './single.js';
+import { POPULAR } from './popular-recipes.js';
 
 export const KEY = 'workout-app/v1';
 
@@ -72,6 +73,7 @@ export function migrate(s) {
     s.aiReqs ??= []; s.recipes ??= [];
     s.version = 6;
   }
+  seedPopular(s);
   s.myIngr ??= [];
   s.vitamin ??= []; // 비타민 체크 (버전 안 올림)
   s.water ??= []; // 물 기록 (버전 안 올림: 예전 앱도 백업을 읽을 수 있게)
@@ -87,6 +89,16 @@ export function migrate(s) {
     s.settings.repsV = 2;
   }
   return s;
+}
+
+// 기본 내장 인기 레시피를 레시피북에 한 번씩만 넣음 (id별로 기록 → 지워도 다시 안 생김, 같은 제목이 이미 있으면 건너뜀, 내 레시피는 안 건드림)
+export function seedPopular(s) {
+  s.recipes ??= [];
+  const done = new Set(s.settings?.popSeeded ?? []);
+  const fresh = POPULAR.filter((r) => !done.has(r.id));
+  if (!fresh.length) return;
+  for (const r of fresh) if (!s.recipes.some((x) => x.title === r.title)) s.recipes.push(structuredClone(r));
+  s.settings = { ...s.settings, popSeeded: [...done, ...fresh.map((r) => r.id)] };
 }
 
 export function load() {
