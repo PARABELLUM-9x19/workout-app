@@ -320,7 +320,7 @@ export function pantryView() {
   const left = shop.filter((x) => !x.done), mode = ui.addTo ?? 'fridge';
   const cur = ui.stg ?? 'fridge';
   const stgSel = `<label class="small muted">위치 <select name="storage" aria-label="보관 위치"><option value="">자동</option>${STORAGES.map(([k, l]) => `<option value="${k}" ${k === cur && k !== 'fridge' ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`;
-  const expRow = `${stgSel}<label class="small muted">기한 <input type="date" name="exp" aria-label="소비기한(선택)"></label>${[3, 7, 14].map((n) => `<button type="button" class="chip" data-act="expQuick" data-n="${n}">+${n === 7 ? '1주' : n === 14 ? '2주' : `${n}일`}</button>`).join('')}`;
+  const expRow = (sel = stgSel) => `${sel}<label class="small muted">기한 <input type="date" name="exp" aria-label="소비기한(선택)"></label>${[3, 7, 14].map((n) => `<button type="button" class="chip" data-act="expQuick" data-n="${n}">+${n === 7 ? '1주' : n === 14 ? '2주' : `${n}일`}</button>`).join('')}`;
   const warn = pantry.filter(({ x }) => warnable(x));
   const bad = warn.filter(({ d }) => expLevel(d, soonN()) === 'bad').length, soon = warn.filter(({ d }) => expLevel(d, soonN()) === 'soon').length, low = pantry.filter(({ x }) => isLow(x)).length;
   const stg = STORAGES.some((o) => o[0] === ui.stg) ? ui.stg : 'fridge';
@@ -341,19 +341,20 @@ export function pantryView() {
     ${tab}<div class="stg-pane" data-swipe="stg">${body}</div>
     <p class="small muted fridge-legend"><i class="dot ok"></i>넉넉 <i class="dot soon"></i>${soonN()}일 안 <i class="dot bad"></i>지남·내일까지 · 칸 눌러서 수량·기한·위치 고쳐 (좌우로 밀면 냉장·냉동·실온)${stg === 'room' ? ' · 실온은 기한 경고 안 해' : ''}</p>
     ${(() => { const xs = noteShown((r) => r.from === 'pantry'); const w = xs.filter((r) => r.status === 'sent' || r.status === 'queued').length; return aiFold('pantry', 'AI 반영 내역', noteResults((r) => r.from === 'pantry'), { wait: w, fresh: xs.filter((r) => r.status === 'done' && !r.read).length }); })()}
-    <section class="card"><div class="row"><h3>넣기</h3><div class="seg-s">${[['fridge', '냉장고에 넣기'], ['shop', '살 것 목록']].map(([k, l]) => `<button class="${mode === k ? 'on' : ''}" data-act="addMode" data-m="${k}">${l}</button>`).join('')}</div></div>
-      ${mode === 'fridge' ? `<form data-submit="fridgeNote"><textarea name="text" placeholder="말로 쭉: 계란 30개, 닭가슴살 2kg 12/20까지, 우유 1L 샀어 / 양파 다 씀" required></textarea>
+    <section class="card"><div class="row"><h3>넣기</h3><div class="seg-s">${[['fridge', '재고에 넣기'], ['shop', '살 것 목록']].map(([k, l]) => `<button class="${mode === k ? 'on' : ''}" data-act="addMode" data-m="${k}">${l}</button>`).join('')}</div></div>
+      ${mode === 'fridge' ? `<div class="stg-pick" role="radiogroup" aria-label="넣을 보관 위치"><span class="small muted">어디에?</span>${STORAGES.map(([k, l, ic]) => `<button type="button" role="radio" aria-checked="${k === cur}" class="chip ${k === cur ? 'on' : ''}" data-act="stgTab" data-k="${k}">${ic} ${l}</button>`).join('')}</div>
+      <form data-submit="fridgeNote"><textarea name="text" placeholder="말로 쭉 (${STORAGES.find((o) => o[0] === cur)?.[1]}에 넣는 걸로): 계란 30개, 닭가슴살 2kg 12/20까지, 우유 1L 샀어 / 양파 다 씀" required></textarea>
         <div class="row2"><button>말로 보내기</button><label class="filebtn tint-label">사진으로 넣기<input type="file" accept="image/*" capture="environment" data-change="fridgePhoto" hidden></label></div>
         <p class="small muted">${waiting ? `${waiting}개 알아듣는 중 (밤 10시에 처리) · ` : ''}장본 거·영수증·냉장고 안을 찍어도 돼. AI가 읽어서 재고에 넣어줘.</p></form>
       <form data-submit="stockAdd" class="grid3"><input name="name" placeholder="재료" required><input name="qty" inputmode="decimal" placeholder="양" required>${unitSel()}<button class="primary">넣기</button>
-        <div class="full exp-row">${expRow}</div></form>`
+        <div class="full exp-row">${expRow(`<input type="hidden" name="storage" value="${cur}">`)}</div></form>`
       : `<form data-submit="shopAdd" class="grid3"><input name="name" placeholder="살 것" required><input name="qty" inputmode="decimal" placeholder="양">${unitSel()}<button class="primary">추가</button></form>
       <p class="small muted">아직 안 산 거. 레시피에 없는 재료도 여기로 넘어와.</p>`}
       ${shop.length ? `<details class="shop-fold" data-fold="shop" ${foldOpen.has('shop') ? 'open' : ''}><summary><b>장보기 ${left.length}</b> <span class="small muted">${esc(left.slice(0, 3).map((x) => x.name).join(', '))}${left.length > 3 ? ' …' : ''}</span></summary>
         ${shop.map((x) => `<div class="food-row ${x.done ? 'done' : ''}"><div><span>${esc(x.name)}</span><span class="small muted">${x.qty ? fmtQ(x) : ''}</span></div>
           <span class="qty">${x.done ? '' : `<button class="chip ${ui.buy === x.id ? 'on' : ''}" data-act="shopBuy" data-id="${x.id}">샀어 → 냉장고</button>`}<button class="icon" data-act="shopRm" data-id="${x.id}" aria-label="삭제">✕</button></span></div>
           ${ui.buy === x.id && !x.done ? `<form data-submit="shopBought" data-id="${x.id}" class="grid3 buy-form"><input name="name" value="${esc(x.name)}" required><input name="qty" inputmode="decimal" placeholder="양" value="${x.qty || ''}">${unitSel(x.unit)}<button class="primary">냉장고로</button>
-            <div class="full exp-row">${expRow}</div></form>` : ''}`).join('')}</details>` : ''}</section>`;
+            <div class="full exp-row">${expRow()}</div></form>` : ''}`).join('')}</details>` : ''}</section>`;
 }
 
 const recipeOf = (src, i) => (src === 'book' ? store.state.recipes[i] : store.state.aiReqs.find((r) => r.id === src)?.result?.recipes?.[i]);
@@ -692,7 +693,7 @@ export const dietActions = {
     const text = photo ? '냉장고 사진' : String(f.get('text')).trim();
     if (!text) return;
     if (photo && !syncOn()) return toast('나 탭에서 자동 동기화를 먼저 연결해줘 (사진은 내 비공개 레포로 보내져)');
-    const req = { id: uid(), type: 'note', from: 'pantry', text, date: today(), createdAt: new Date().toISOString(), pantry: store.state.pantry ?? [], ...(photo ? { photo: true } : {}) };
+    const req = { id: uid(), type: 'note', from: 'pantry', text, date: today(), createdAt: new Date().toISOString(), storage: ui.stg ?? 'fridge', pantry: store.state.pantry ?? [], ...(photo ? { photo: true } : {}) };
     if (photo) toast('사진 보내는 중…');
     try {
       await sendAiRequest(req, photo ? await resize(photo, 1600) : undefined);
