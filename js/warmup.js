@@ -17,10 +17,18 @@ const M = {
   squat: ['squat', '천천히 맨몸 스쿼트', 30, '3초 내려가고 바닥에서 무릎 밀어 벌린 뒤 일어나기, 8~10회', '무릎이 안으로 모이지 않게, 발끝 방향으로'],
   goodMorning: ['goodMorning', '굿모닝 힙 힌지', 30, '손을 머리 뒤에 두고 무릎 살짝 굽힌 채 엉덩이 뒤로 빼며 상체 숙였다 펴기', '등이 굽지 않게, 허벅지 뒤가 당기는 데까지만'],
   bandHip: ['bandHip', '밴드 힙 오픈', 30, '밴드를 두 번 접어 무릎 위에 걸고 반쯤 앉은 자세로 무릎을 바깥으로 밀었다 모으기', '발바닥 전체로 버티고 무릎만 바깥으로'],
+  armHug: ['armHug', '팔 껴안기 스윙', 30, '팔을 옆으로 활짝 벌렸다가 가슴 앞에서 서로 껴안듯 교차, 위아래 팔 번갈아', '등을 둥글게 말지 말고 상체는 세운 채로'],
+  armSwing: ['armSwing', '팔 앞뒤 스윙', 30, '팔 쭉 펴고 한 팔은 앞으로 한 팔은 뒤로, 번갈아 크게 흔들기', '허리 젖히지 말고 어깨 힘 빼고'],
+  sideLegSwing: ['sideLegSwing', '레그 스윙 (옆)', 30, '벽 잡고 다리를 몸 앞에서 옆으로 크게 휘두르기, 한쪽 15초씩', '상체는 세우고 골반이 따라 돌지 않게'],
+  wideSquat: ['wideSquat', '와이드 스쿼트', 30, '발을 어깨보다 넓게 벌리고 무릎을 발끝 방향으로 밀며 앉았다 일어나기, 8~10회', '무릎이 안으로 모이지 않게, 가슴은 세우고'],
   wgs: ['wgs', '월드 그레이티스트 스트레치', 40, '런지 자세에서 앞발 안쪽에 손 짚고 반대 팔을 하늘로 돌려 열기, 양쪽 번갈아', '뒷다리 쭉 펴고, 손 쪽으로 시선 따라가기'],
 };
 
-export function warmupPlan(patterns, equipment = []) {
+// 매일 조금씩 변화: 같은 역할의 동작 후보를 날짜(seed = 일 수)로 돌려 고름. 같은 날은 같은 구성. seed 0이면 기본 동작.
+const ALT = { chestOpen: M.armHug, armCircle: M.armSwing, legSwing: M.sideLegSwing, squat: M.wideSquat };
+export const daySeed = (date) => { const d = new Date(date); return Math.floor((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5); };
+export function warmupPlan(patterns, equipment = [], seed = 0) {
+  const pick = (m) => { const k = Object.keys(ALT).indexOf(m[0]); return k >= 0 && Math.floor(seed / (k + 1)) % 2 ? ALT[m[0]] : m; };
   const p = new Set(patterns);
   const has = (set) => [...set].some((x) => p.has(x));
   const band = equipment.includes('밴드');
@@ -34,7 +42,7 @@ export function warmupPlan(patterns, equipment = []) {
   if (legs && band) out.push(M.bandHip);
   if (legs || (push && pull)) out.push(M.wgs);
   if (out.length < 4) out.push(M.armCircle, M.catCow, M.squat); // 코어만 하는 날 등: 전신 기본
-  return [...new Map(out.map((m) => [m[0], m])).values()].map(([id, name, secs, how, tip]) => ({ id, name, secs, how, tip }));
+  return [...new Map(out.map(pick).map((m) => [m[0], m])).values()].map(([id, name, secs, how, tip]) => ({ id, name, secs, how, tip }));
 }
 export const warmupSecs = (plan) => plan.reduce((n, m) => n + m.secs, 0);
 

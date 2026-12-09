@@ -17,7 +17,7 @@ import { reportUi } from './stats.js';
 import { routineLoad, adjustSets, volumeChallenge, weekHeat } from '../stats.js';
 import { MUSCLES } from '../config.js';
 import { rings, recColor } from './bodymap.js';
-import { warmupPlan, warmupSecs, bigLift, warmSet, cooldownPlan } from '../warmup.js';
+import { warmupPlan, warmupSecs, bigLift, warmSet, cooldownPlan, daySeed } from '../warmup.js';
 import { moveFrame, moveSvg } from '../stickman.js';
 import { hasExAnim, exFrame, exSvg, exPhase } from '../exanim.js';
 import { hasArt, artHtml, musclesOf } from '../exart.js';
@@ -458,7 +458,7 @@ function barUpdate(wo, left) {
 }
 
 // 운동 전 워밍업(동적 스트레칭): 오늘 종목 패턴대로. 했는지만 wo.warmup에 남기고 세트·통계엔 안 넣음
-const warmPlan = (wo) => warmupPlan(wo.entries.map((e) => exById(e.exerciseId)?.pattern).filter(Boolean), store.state.settings.equipment);
+const warmPlan = (wo) => warmupPlan(wo.entries.map((e) => exById(e.exerciseId)?.pattern).filter(Boolean), store.state.settings.equipment, daySeed(wo.date));
 function warmupCard(wo) {
   if (wo.orig || wo.routineId === 'mini' || wo.warmup === 'skip') return '';
   if (wo.warmup === 'done') return '<p class="woleft ok">워밍업 했어 ✓</p>';
