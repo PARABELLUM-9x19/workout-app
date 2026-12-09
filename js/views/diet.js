@@ -507,8 +507,8 @@ export function buildView() {
       <p class="label">재료 추가</p>
       <input type="search" placeholder="재료 검색 (초성 OK)" data-input="bQ" value="${esc(b.q)}" autocomplete="off">
       <div id="bList" class="chips wrap">${ingList()}</div>
-      <details class="small"><summary>라벨 값으로 재료 추가 (포장 제품)</summary>
-        <form data-submit="bLabel"><div class="row2"><input name="name" placeholder="이름 (예: 프로틴바)" required><div class="row-in"><input name="base" inputmode="decimal" placeholder="기준 양" value="100"><select name="unit">${['g', 'ml', '개', '팩', '스쿱', '장'].map((u) => `<option>${u}</option>`).join('')}</select></div></div>
+      <details class="small" ${b.newName ? 'open' : ''}><summary>라벨 값으로 재료 추가 (포장 제품)</summary>
+        <form data-submit="bLabel"><div class="row2"><input name="name" placeholder="이름 (예: 프로틴바)" value="${esc(b.newName ?? '')}" required><div class="row-in"><input name="base" inputmode="decimal" placeholder="기준 양" value="100"><select name="unit">${['g', 'ml', '개', '팩', '스쿱', '장'].map((u) => `<option>${u}</option>`).join('')}</select></div></div>
           <div class="grid4"><input name="kcal" inputmode="decimal" placeholder="kcal" required><input name="p" inputmode="decimal" placeholder="단백질g"><input name="c" inputmode="decimal" placeholder="탄수g"><input name="f" inputmode="decimal" placeholder="지방g"></div>
           <p class="small muted">라벨의 “100g당”이면 기준 100g, “1개당”이면 기준 1개. 내 재료로 저장돼서 다음부터 검색돼.</p>
           <button class="tint">재료로 넣기</button></form></details></section>
@@ -542,7 +542,7 @@ function ingList() {
   const b = ui.b, s = store.state;
   const list = b.q.trim() ? searchIngr(b.q, s.pantry ?? [], s.myIngr ?? []).slice(0, 12)
     : [...(s.myIngr ?? []).map((x) => ({ name: x.name, unit: x.unit, mine: true })), ...searchIngr('', s.pantry ?? []).filter((x) => x.pantry)].slice(0, 12);
-  if (!list.length) return b.q.trim() ? '<p class="muted small">표에 없어. 아래 라벨 값으로 넣어줘.</p>' : '<p class="muted small">재료 이름을 쳐봐. 냉장고 재료·내 재료는 여기 먼저 떠.</p>';
+  if (!list.length) return b.q.trim() ? `<p class="muted small">표에 없어.</p><button class="chip on" data-act="bNewIngr" data-name="${esc(b.q.trim())}">+ ‘${esc(b.q.trim())}’ 직접 추가 (영양 값 넣기)</button>` : '<p class="muted small">재료 이름을 쳐봐. 냉장고 재료·내 재료는 여기 먼저 떠.</p>';
   return list.map((x) => `<button class="chip" data-act="bAdd" data-name="${esc(x.name)}" data-unit="${esc(x.unit)}">${esc(x.name)}${x.pantry ? ' · 냉장고' : x.mine ? ' · 내 재료' : ''}</button>`).join('');
 }
 const firstQty = (unit) => ({ g: 100, ml: 200, kg: 0.1, L: 0.2 })[unit] ?? 1;
@@ -808,6 +808,7 @@ export const dietActions = {
     b.q = '';
     render();
   },
+  bNewIngr({ name }) { ui.b.newName = name; ui.b.q = ''; render(); },
   bLabel(_, f) {
     const g = (k) => f.get(k);
     const ing = labelIngr({ name: g('name'), base: g('base'), unit: g('unit'), kcal: g('kcal'), p: g('p'), c: g('c'), f: g('f') });
@@ -816,6 +817,7 @@ export const dietActions = {
     s.myIngr = (s.myIngr ?? []).filter((x) => !(x.name === ing.name && x.unit === ing.unit));
     s.myIngr.push({ id: uid(), ...ing });
     ui.b.items.push(item(ing.name, Number(g('base')) || 1, ing.unit, s.myIngr));
+    delete ui.b.newName;
     commit();
   },
   bName(_, el) { ui.b.name = el.value; },
