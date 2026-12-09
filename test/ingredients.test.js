@@ -138,3 +138,9 @@ test('cookable: 양념 빼고, 바로 만들 수 있는 것 → 고른 재료 �
   assert.deepEqual(cookable(book, []), []);
   assert.deepEqual(bookIngrs(book, 2), ['양파', '계란']);
 });
+
+test('searchIngr: 냉동·생 같은 앞말 빼고 다시 찾음', () => {
+  assert.equal(searchIngr('냉동블루베리')[0].name, '베리');
+  assert.equal(searchIngr('얼음')[0].name, '물');
+  assert.equal(searchIngr('없는재료xyz').length, 0);
+});

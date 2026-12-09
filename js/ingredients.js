@@ -198,6 +198,11 @@ export const defUnit = (name) => DEF_UNIT[findIngr(name)?.name];
 const DEF_UNIT = { 달걀: '개', '달걀 흰자': '개', '닭가슴살 소시지': '개', 바나나: '개', 사과: '개', 키위: '개', 고구마: '개', 감자: '개', 아보카도: '개', 베이글: '개', 식빵: '장', 통밀빵: '장', 또띠아: '장', '프로틴 파우더': '스쿱', 밥: '공기', 현미밥: '공기', 우유: 'ml', '저지방 우유': 'ml', 두유: 'ml', '아몬드 우유': 'ml', 물: 'ml', 식용유: '큰술', 간장: '큰술', 고추장: '큰술', 꿀: '큰술', 땅콩버터: '큰술', 마늘: '쪽', 김: '장', 치즈: '장', 참치캔: '캔' };
 // 재료 검색 (조정 화면에서 재료 추가): 냉장고 재고 먼저, 그다음 영양표
 export function searchIngr(q, pantry = [], mine = []) {
+  const r = searchIngr0(q, pantry, mine);
+  const q2 = String(q ?? '').replace(/\s/g, '').replace(/^(냉동|냉장|생|신선|무가당|국산|수입)/, ''); // 냉동블루베리 → 블루베리
+  return r.length || q2 === norm(q) || !q2 ? r : searchIngr0(q2, pantry, mine);
+}
+function searchIngr0(q, pantry, mine) {
   const m = matcher(q);
   const fromMine = mine.filter((x) => m(x.name)).map((x) => ({ name: x.name, unit: x.unit, mine: true }));
   const fromPantry = pantry.filter((x) => m(x.name)).map((x) => ({ name: x.name, unit: x.unit === 'kg' ? 'g' : x.unit === 'L' ? 'ml' : x.unit, pantry: true }));
