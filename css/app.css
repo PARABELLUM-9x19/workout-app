@@ -735,3 +735,7 @@ details > summary.small { margin: 8px 0; cursor: pointer; }
 .benchin { width: 56px; padding: 4px 6px; text-align: center; font: inherit; color: var(--fg); background: var(--surface2); border: 1px solid var(--line); border-radius: 8px; }
 .stg-pick { display: flex; align-items: center; gap: 6px; margin: 4px 0 10px; }
 .stg-pick .chip { flex: 1; padding: 8px 4px; font-weight: 700; }
+.ico-img { width: 1.4em; height: 1.4em; border-radius: 6px; object-fit: cover; vertical-align: middle; }
+.ft-ic .ico-img { width: 1.6rem; height: 1.6rem; }
+.ico-pick { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+.ico-pick .chip { font-size: 1.1rem; padding: 4px 9px; cursor: pointer; }
