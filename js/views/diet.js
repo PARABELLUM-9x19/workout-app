@@ -173,6 +173,42 @@ function vitaminCard(d) {
 const servOf = (src, i) => ui.serv[`${src}:${i}`] ?? 1;
 const favBtn = (r, i) => `<button class="ghost" data-act="recipeFav" data-i="${i}" aria-pressed="${!!r.fav}">${r.fav ? '★ 즐겨찾기' : '☆ 즐겨찾기'}</button>`;
 
+
+// 레시피북 카드 재료 색: 냉장고 기준. ok=충분(또는 양념·양 모름), low=조금 부족, none=없음
+const baseU = (q, u) => (u === 'kg' ? [q * 1000, 'g'] : u === 'L' ? [q * 1000, 'ml'] : [q, u]);
+function stockOf(u, n = 1) {
+  if (isStaple(u.name)) return 'ok';
+  const x = (store.state.pantry ?? []).find((y) => sameIngr(y.name, u.name));
+  if (!x) return 'none';
+  if (!+u.qty) return 'ok';
+  const [hq, hu] = baseU(+x.qty, x.unit), [nq, nu] = baseU(+u.qty * n, u.unit);
+  return hu === nu && hq < nq ? 'low' : 'ok';
+}
+function bookStock(uses, n) {
+  const st = uses.filter((u) => !isStaple(u.name)).map((u) => [u, stockOf(u, n)]);
+  if (!st.length) return '';
+  const lack = st.filter(([, k]) => k !== 'ok');
+  if (!lack.length) return '<p class="small"><b class="ok">만들 수 있어 ✓</b> <span class="muted">냉장고에 다 있어</span></p>';
+  const none = lack.filter(([, k]) => k === 'none').map(([u]) => u.name), low = lack.filter(([, k]) => k === 'low').map(([u]) => u.name);
+  return `<p class="small">${none.length ? `<span class="stk-none">없음 ${esc(none.join(', '))}</span> ` : ''}${low.length ? `<span class="stk-low">조금 부족 ${esc(low.join(', '))}</span>` : ''}</p>`;
+}
+// '양?' 눌러 바로 입력: 내 정량(1인분)에 저장
+function openQty(i, name) {
+  const r = store.state.recipes[Number(i)], box = document.getElementById('sheet');
+  const u = (r.mine ?? r.uses ?? []).find((x) => x.name === name);
+  if (!u) return;
+  const opts = unitOpts(name, u.unit || 'g');
+  box.innerHTML = `<button class="sheet-bg" data-act="noteClose" aria-label="닫기"></button>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetT">
+      <div class="row"><h3 id="sheetT">${esc(name)} 양</h3><button class="icon" data-act="noteClose" aria-label="닫기">✕</button></div>
+      <form data-submit="qtySave"><input type="hidden" name="i" value="${i}"><input type="hidden" name="name" value="${esc(name)}">
+        <label class="small muted">1인분 기준 <input name="qty" type="number" inputmode="decimal" step="any" min="0.01" required autofocus></label>
+        <label class="small muted">단위 <select name="unit">${opts.map((o) => `<option ${o === (u.unit || 'g') ? 'selected' : ''}>${o}</option>`).join('')}</select></label>
+        <button class="primary">저장</button></form></div>`;
+  box.hidden = false;
+  document.body.classList.add('sheet-on');
+}
+
 function recipeCard(r, i, src) {
   if (r.linkOnly) return `<section class="card"><div class="row"><h3>${esc(r.title)}</h3><span class="small muted">링크만</span></div>
     <p class="small muted">레시피가 영상에만 있어. 원본에서 봐줘.</p>
@@ -186,8 +222,9 @@ function recipeCard(r, i, src) {
     <div class="serv"><button class="icon" data-act="recipeServ" data-src="${src}" data-i="${i}" data-d="-1" aria-label="인분 줄이기" ${n <= 0.5 ? 'disabled' : ''}>−</button><b>${n}인분</b><button class="icon" data-act="recipeServ" data-src="${src}" data-i="${i}" data-d="1" aria-label="인분 늘리기" ${n >= 10 ? 'disabled' : ''}>＋</button>
       <span class="small muted">${Math.round(r.kcal * n)}kcal · 단 ${m(r.p)}g · 탄 ${m(r.c)}g · 지 ${m(r.f)}g</span></div>
     ${src === 'book' && r.note ? `<p class="small rnote"><b>메모</b> ${esc(r.note)}</p>` : ''}
-    ${uses.length ? `<p class="small">${mine ? '<b>내 정량</b>' : '쓰는 재료'}: ${uses.map((u) => (+u.qty ? `${esc(u.name)} ${fmtQ(u)}` : `${esc(u.name)} <span class="warn">양?</span>`)).join(', ')}</p>
-      ${src === 'book' && uses.some((u) => !+u.qty) ? `<p class="small muted">양? = 글에 정량이 없던 재료. 아래 '메모·정량 적기'에서 채워 두면 다음부터 떠.</p>` : ''}` : ''}
+    ${src === 'book' && uses.length ? bookStock(uses, n) : ''}
+    ${uses.length ? `<p class="small">${mine ? '<b>내 정량</b>' : '쓰는 재료'}: ${uses.map((u) => { const c = src === 'book' ? ` stk-${stockOf(u, n)}` : '', nm = `<span class="${c.trim()}">${esc(u.name)}</span>`; return +u.qty ? `${nm} ${fmtQ(u)}` : `${nm} <button class="link warn" data-act="qtyOpen" data-i="${i}" data-name="${esc(u.name)}">양?</button>`; }).join(', ')}</p>
+      ${src === 'book' && uses.some((u) => !+u.qty) ? `<p class="small muted">양?을 눌러 바로 적어 둬. 다음부터 숫자로 떠.</p>` : ''}` : ''}
     ${(r.swaps ?? []).length ? `<p class="small">대체: ${r.swaps.map((x) => esc(swapText(x))).join(', ')}</p>` : ''}
     ${missing.length ? `<p class="small warn">없는 재료: ${missing.map((u) => esc(typeof u === 'string' ? u : `${u.name} ${fmtQ(u)}`)).join(', ')} <button class="link" data-act="shopFrom" data-src="${src}" data-i="${i}" data-n="${n}">장보기에 추가</button></p>` : ''}
     ${r.tags?.length ? `<div class="chips wrap">${r.tags.map((t) => `<span class="rchip">${esc(t)}</span>`).join('')}</div>` : ''}
@@ -782,6 +819,19 @@ export const dietActions = {
   },
   recipeSave({ src, i }) { const r = recipeOf(src, Number(i)); (store.state.recipes ??= []).push({ ...r, id: uid() }); toast('레시피북에 저장'); commit(); },
   recipeServ({ src, i, d }) { const k = `${src}:${i}`; ui.serv[k] = Math.min(10, Math.max(0.5, servOf(src, i) + Number(d) * 0.5)); render(); },
+  qtyOpen({ i, name }) { openQty(i, name); },
+  qtySave(_, f) {
+    const r = store.state.recipes[Number(f.get('i'))], name = f.get('name'), q = Number(f.get('qty'));
+    if (!r || !(q > 0)) return;
+    const base = (r.mine ?? r.uses ?? []).map((x) => ({ name: x.name, qty: x.qty, unit: x.unit }));
+    const t = base.find((x) => x.name === name);
+    if (!t) return;
+    t.qty = q; t.unit = f.get('unit') || t.unit;
+    r.mine = base;
+    document.getElementById('sheet').hidden = true; document.getElementById('sheet').innerHTML = '';
+    document.body.classList.remove('sheet-on');
+    toast(`${name} ${q}${t.unit} 저장`); commit();
+  },
   recipeNote({ i }, el) { const r = store.state.recipes[Number(i)]; r.note = el.value.trim() || undefined; toast('메모 저장'); commit(); },
   recipeMeal({ v }) { ui.meal = v; render(); },
   recipeQ(_, el) { ui.rq = el.value; ui.rn = 20; document.getElementById('bookList').innerHTML = bookList(); },
