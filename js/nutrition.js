@@ -66,14 +66,21 @@ export function estWater(m) { // 1인분 수분 ml
   const r = WATER_PER_KCAL.find(([re]) => re.test(m.name ?? ''))?.[1] ?? 0.4; // 밥·고기·빵 등은 kcal당 0.4ml쯤
   return Math.round((m.kcal || 0) * r);
 }
-export const mealWater = (m) => estWater(m) * (m.qty ?? 1);
+// 국물 음식: broth = 국물 몫(0~1, 수분·kcal·영양 중 국물 비율), brothEaten = 국물 먹은 비율(없으면 다 먹음). 먹은 만큼만 센다
+export const SOUP = /국|탕(?!수)|찌개|국밥|냉면|짬뽕|라면|우동|칼국수/;
+export const isSoup = (m) => m.broth != null || SOUP.test(m.name ?? '');
+const clamp01 = (x, d) => (x == null || x === '' || !Number.isFinite(+x) ? d : Math.min(1, Math.max(0, +x)));
+export const brothFactor = (m) => 1 - clamp01(m.broth, isSoup(m) ? 0.6 : 0) * (1 - clamp01(m.brothEaten, 1));
+export const mealEff = (m) => (m.qty ?? 1) * brothFactor(m); // 수량 × 국물 보정
+export const brothFields = (x) => (isSoup(x) ? { ...(x.broth != null && { broth: clamp01(x.broth, 0.6) }), brothEaten: clamp01(x.brothEaten, 0.5) } : {});
+export const mealWater = (m) => estWater(m) * mealEff(m);
 export const foodWaterOn = (state, day) => Math.round(mealsOn(state, day).reduce((n, m) => n + mealWater(m), 0) / 10) * 10;
 
 export const mealsOn = (state, day) => (state.meals ?? []).filter((m) => m.date === day);
 
 export function dayTotals(meals) {
   const t = { kcal: 0, p: 0, c: 0, f: 0 };
-  for (const m of meals) for (const k of Object.keys(t)) t[k] += (m[k] || 0) * (m.qty ?? 1);
+  for (const m of meals) for (const k of Object.keys(t)) t[k] += (m[k] || 0) * mealEff(m);
   for (const k of Object.keys(t)) t[k] = Math.round(t[k] * 10) / 10;
   t.kcal = Math.round(t.kcal);
   return t;
@@ -148,7 +155,7 @@ export function applyNote(state, res, newId, at = {}, day) {
     const m = { ...m0, ...at };
     const id = newId();
     if (state.meals.some((x) => x.id === id)) { done.meals.push(id); continue; } // 이미 반영됨
-    state.meals.push({ id, date: m.date || day, slot: m.slot || '간식', qty: 1, name: m.name, serving: m.serving ?? '', kcal: +m.kcal || 0, p: +m.p || 0, c: +m.c || 0, f: +m.f || 0, water: estWater(m), ai: true });
+    state.meals.push({ id, date: m.date || day, slot: m.slot || '간식', qty: 1, name: m.name, serving: m.serving ?? '', kcal: +m.kcal || 0, p: +m.p || 0, c: +m.c || 0, f: +m.f || 0, water: estWater(m), ...brothFields(m), ai: true });
     done.meals.push(id);
   }
   return done;
@@ -203,6 +210,7 @@ export function editMeal(state, id, v, now = new Date(), newId) {
   if (v.serving != null) m.serving = String(v.serving).trim();
   for (const k of ['kcal', 'p', 'c', 'f']) m[k] = Math.round(num(v[k], m[k] || 0) * 10) / 10;
   m.qty = Math.max(0.1, num(v.qty, m.qty ?? 1));
+  if (v.brothEaten != null && v.brothEaten !== '' && isFinite(+v.brothEaten)) m.brothEaten = clamp01(v.brothEaten, 1);
   m.editedAt = now.toISOString();
   if (newId) m.stock = scaleMealStock(state, id, was, m.qty, newId); // 화면 안내용, 저장 전에 지움
   return m;

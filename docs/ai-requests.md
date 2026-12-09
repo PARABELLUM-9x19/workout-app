@@ -38,10 +38,10 @@ Gemini 결과엔 `by: "gemini:<모델>"`이 붙는다. 예약 처리도 `respons
 모두 `id`, `type`을 그대로 넣고, 숫자는 숫자로. kcal 정수, 단백질·탄수·지방(p·c·f) g 소수 1자리.
 
 - `photo`:
-  `{ "items": [{ "name", "serving", "kcal", "p", "c", "f", "water", "confidence": "high|mid|low" }], "note": "추정 근거나 주의 한 줄" }`
+  `{ "items": [{ "name", "serving", "kcal", "p", "c", "f", "water", "broth", "brothEaten", "confidence": "high|mid|low" }], "note": "추정 근거나 주의 한 줄" }`
   음식이 안 보이면 `items: []`와 `note`에 이유.
 - `note`:
-  `{ "reply": "반영한 내용 한 줄 (반말)", "pantry": [{ "name", "qty", "unit" }], "meals": [{ "name", "serving", "kcal", "p", "c", "f", "water", "slot", "date" }] }`
+  `{ "reply": "반영한 내용 한 줄 (반말)", "pantry": [{ "name", "qty", "unit" }], "meals": [{ "name", "serving", "kcal", "p", "c", "f", "water", "broth", "brothEaten", "slot", "date" }] }`
   `pantry`의 qty는 **변화량**(산 것 +, 먹거나 쓴 것 −). "이제 5개 남음"처럼 남은 양을 말하면 보낸 `pantry`와 비교해 차이를 넣는다.
   산 것(+)에 소비기한·유통기한을 말하면(예: "우유 샀어 12/10까지") 그 항목에 `exp`(YYYY-MM-DD, 연도 없으면 올해·지났으면 내년)를 넣는다. 말 안 하면 생략.
   산 것(+)에 보관 위치를 말했거나("냉동실에 넣었어"·"냉동 만두"·"쌀 실온") 분명하면 그 항목에 `storage`(fridge|freezer|room)를 넣는다. 문장에 위치가 없으면 요청의 `storage`(사용자가 넣기 카드에서 고른 위치)를 모든 산 항목에 넣는다. 둘 다 없으면 생략(앱이 이름으로 추정, 이미 있는 재료면 있는 곳에 합침).
@@ -81,6 +81,8 @@ Gemini 결과엔 `by: "gemini:<모델>"`이 붙는다. 예약 처리도 `respons
   지도·위치·주소는 결과에 절대 넣지 않는다.
 
 `water`: 그 음식(1인분)에 든 수분 ml 정수 추정. 재료별로 수분을 따져 합산(국물은 국물 양, 과일·채소·우유·요거트는 무게의 80~90%, 밥 60%, 고기 60%, 견과·기름·파우더는 0에 가깝게). 앱은 이 값을 하루 물 목표에서 빼서 마실 물을 보여준다. 없으면 앱이 이름·kcal로 대략 추정.
+
+`broth`·`brothEaten` (국·탕·찌개·국밥·라면·냉면 등 **국물 음식만**, 아니면 생략): `broth` = 국물이 차지하는 몫 0~1(수분·kcal 중 국물 비율, 보통 뼈해장국 0.6·라면 0.7·맑은 국 0.8). `water`·kcal·영양은 국물을 **다 먹은** 1인분 기준으로 쓴다. `brothEaten` = 사용자가 말한 국물 먹은 비율 0~1(건더기만 0, 1/3 0.33, 절반 0.5, 다 먹음 1). 말 안 했으면 0.5. 앱이 `1 − broth×(1−brothEaten)`만큼 곱해 세고, 사용자가 나중에 항목에서 칩으로 바꾼다.
 
 영양값은 식약처 식품영양성분 DB·일반 평균값 기준으로 추정. 사진은 정확하지 않으니 confidence를 솔직하게.
 

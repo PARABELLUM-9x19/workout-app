@@ -4,6 +4,7 @@ import { workoutVolume, weekStreak, working } from '../stats.js';
 import { uid } from '../db.js';
 import { syncOn, sendAiRequest } from '../sync.js';
 import { resize } from '../photos.js';
+import { mealEff } from '../nutrition.js';
 import { SPORTS, cardioLine, setCardio, latestWeight } from '../cardio.js';
 import { targetDots } from '../target.js';
 
@@ -84,7 +85,7 @@ export function historyView() {
     ${capturePending(s)}
     ${all ? `<div class="row"><p class="label">${view.m + 1}월 전체 ${inMonth.length}회</p><button class="chip" data-act="calDay" data-d="all">접기</button></div>
     <section class="card">${inMonth.map((wo) => `<button class="row daylink" data-act="calDay" data-d="${new Date(wo.date).getDate()}"><span>${fmtDate(wo.date)}${routineName(wo.routineId, wo) ? ` <span class="muted small">${esc(routineName(wo.routineId, wo))}</span>` : ''}</span><span class="muted small">${wo.cardio ? esc(cardioLine(wo.cardio)) : `${wo.entries.reduce((n, e) => n + working(e.sets).length, 0)}세트`} ›</span></button>`).join('') || '<p class="muted">이 달엔 기록이 없어.</p>'}</section>` : ''}
-    ${shownDay ? `<div class="row"><p class="label">${view.sel == null && !(isThisMonth && shownDay === t.getDate()) ? '최근 · ' : ''}${view.m + 1}월 ${shownDay}일${dayMeals.length ? ` · 식단 ${Math.round(dayMeals.reduce((n, m) => n + m.kcal * (m.qty ?? 1), 0))}kcal, 단백질 ${Math.round(dayMeals.reduce((n, m) => n + m.p * (m.qty ?? 1), 0))}g` : ''}</p>${inMonth.length > shown.length ? '<button class="chip" data-act="calDay" data-d="all">이 달 전체</button>' : ''}</div>` : ''}
+    ${shownDay ? `<div class="row"><p class="label">${view.sel == null && !(isThisMonth && shownDay === t.getDate()) ? '최근 · ' : ''}${view.m + 1}월 ${shownDay}일${dayMeals.length ? ` · 식단 ${Math.round(dayMeals.reduce((n, m) => n + m.kcal * mealEff(m), 0))}kcal, 단백질 ${Math.round(dayMeals.reduce((n, m) => n + m.p * mealEff(m), 0))}g` : ''}</p>${inMonth.length > shown.length ? '<button class="chip" data-act="calDay" data-d="all">이 달 전체</button>' : ''}</div>` : ''}
     ${shown.map((wo) => `<section class="card">
       <div class="row"><h3>${fmtDate(wo.date)}${routineName(wo.routineId, wo) ? ` <span class="muted small">${esc(routineName(wo.routineId, wo))}</span>` : ''}</h3>
         <span>${wo.cardio ? `<button class="icon" data-act="cardioEdit" data-id="${wo.id}" aria-label="고치기"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg></button>` : ''}${wo.entries.length ? `<button class="icon" data-act="editWorkout" data-id="${wo.id}" aria-label="수정"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg></button>` : ''}</span></div>
