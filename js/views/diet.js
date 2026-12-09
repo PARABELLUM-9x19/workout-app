@@ -484,6 +484,21 @@ function recipeBuild(r, src, i, slot, back, n = 1) {
   return { title: r.title, src, i, slot, back, serv: n, ver: mine ? 'mine' : 'orig', items: servItems(mine ? mineItems(r, r.mine, my) : recipeItems(r), n) };
 }
 // 1인분 재료 줄 → n인분 (영양 per는 단위당이라 그대로)
+// 넣은 재료 체크: 레시피별·같은 날만 기억 (재료 이름 기준이라 인분·순서가 바뀌어도 유지)
+const DONE_KEY = 'fitlog-cooked';
+const doneDay = () => new Date().toLocaleDateString('sv');
+const doneKey = (b) => (b.src ? `${b.src}:${b.i}` : 'free');
+function doneSet(b) {
+  try { const d = JSON.parse(localStorage.getItem(DONE_KEY)); return new Set(d?.day === doneDay() ? d.m?.[doneKey(b)] ?? [] : []); } catch { return new Set(); }
+}
+function toggleDone(b, name) {
+  let d; try { d = JSON.parse(localStorage.getItem(DONE_KEY)); } catch { d = null; }
+  if (d?.day !== doneDay()) d = { day: doneDay(), m: {} };
+  const set = new Set(d.m[doneKey(b)] ?? []);
+  set.has(name) ? set.delete(name) : set.add(name);
+  d.m[doneKey(b)] = [...set];
+  localStorage.setItem(DONE_KEY, JSON.stringify(d));
+}
 const servItems = (items, n) => items.map((x) => ({ ...x, qty: scaleQty(x.qty, x.unit, n) }));
 
 export function buildView() {
@@ -494,6 +509,7 @@ export function buildView() {
   const r = b.src ? recipeOf(b.src, b.i) : null;
   const unknown = b.items.filter((x) => !x.per && x.qty > 0).length;
   const inPantry = (x) => (s.pantry ?? []).some((y) => y.name === x.name || (findIngr(y.name) && findIngr(y.name) === findIngr(x.name)));
+  const done = doneSet(b), nDone = b.items.filter((x) => done.has(x.name)).length;
   return `<div class="row"><h2>${esc(b.title || '재료로 만들기')}${b.serv && b.serv !== 1 ? ` <small class="muted">${b.serv}인분</small>` : ''}</h2><button class="icon" data-act="bClose" aria-label="닫기">✕</button></div>
     <div class="chips">${SLOTS.map((m) => `<button class="chip ${b.slot === m ? 'on' : ''}" data-act="bSlot" data-v="${m}">${m}</button>`).join('')}</div>
     <section class="card build-sum" id="bSum">${sumHtml(t, unknown)}</section>
@@ -501,8 +517,8 @@ export function buildView() {
     ${r?.steps?.length ? `<details class="card ai-fold build-steps" data-fold="bsteps" ${foldOpen.has('bsteps') ? 'open' : ''}><summary><b>만드는 법</b><span class="small muted">${r.steps.length}단계</span></summary>
       <ol class="small">${r.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>
       ${b.serv && b.serv !== 1 ? '<p class="small muted">글 속 숫자는 원본 기준이야. 실제 양은 아래 재료 줄을 봐.</p>' : ''}${r.source ? `<p class="small"><a href="${esc(r.source)}" target="_blank" rel="noopener">원본 보기</a></p>` : ''}</details>` : ''}
-    <section class="card">${b.items.map((x, i) => `<div class="ing ${x.qty ? '' : 'off'}" id="bRow${i}">
-        <div class="ing-top"><span>${esc(x.name)}${x.est ? ' <span class="tag">추정</span>' : ''}${!x.per ? ' <span class="tag">영양 모름</span>' : ''}${inPantry(x) ? ' <span class="tag">냉장고</span>' : ''}${x.blank ? ' <span class="tag warn">레시피에 양 없음</span>' : ''}${x.qty && unitGuess(x.name, x.unit) ? ' <span class="tag">환산 추정</span>' : ''}</span>
+    <section class="card">${b.items.length ? `<p class="small muted" id="bDoneN">넣은 재료 ${nDone}/${b.items.length}</p>` : ''}${b.items.map((x, i) => `<div class="ing ${x.qty ? '' : 'off'} ${done.has(x.name) ? 'cooked' : ''}" id="bRow${i}">
+        <div class="ing-top"><button class="ck" data-act="bDone" data-i="${i}" aria-pressed="${done.has(x.name)}" aria-label="${esc(x.name)} 넣음">${done.has(x.name) ? '✓' : ''}</button><span class="ing-nm">${esc(x.name)}${x.est ? ' <span class="tag">추정</span>' : ''}${!x.per ? ' <span class="tag">영양 모름</span>' : ''}${inPantry(x) ? ' <span class="tag">냉장고</span>' : ''}${x.blank ? ' <span class="tag warn">레시피에 양 없음</span>' : ''}${x.qty && unitGuess(x.name, x.unit) ? ' <span class="tag">환산 추정</span>' : ''}</span>
           <span class="small muted" id="bLine${i}">${lineOf(x)}</span></div>
         <div class="ing-ctl"><button class="icon" data-act="bStep" data-hold="1" data-i="${i}" data-d="-1" aria-label="${esc(x.name)} 줄이기">−</button>
           <label class="ing-q"><input id="bIn${i}" inputmode="decimal" value="${fmtN(x.qty)}" data-change="bQty" data-i="${i}" aria-label="${esc(x.name)} 양"><select data-change="bUnit" data-i="${i}" aria-label="${esc(x.name)} 단위">${unitOpts(x.name, x.unit).map((u) => `<option value="${esc(u)}" ${u === x.unit ? 'selected' : ''}>${esc(UNIT_LABEL[u] ?? u)}</option>`).join('')}</select></label>
@@ -802,6 +818,7 @@ export const dietActions = {
   },
   bQty({ i }, el) { const v = Number(String(el.value).replace(',', '.')); if (Number.isFinite(v) && v >= 0) ui.b.items[Number(i)].qty = v; refreshBuild(Number(i)); },
   bUnit({ i }, el) { ui.b.items[Number(i)] = convertUnit(ui.b.items[Number(i)], el.value); render(); },
+  bDone({ i }) { toggleDone(ui.b, ui.b.items[Number(i)].name); render(); },
   bRm({ i }) { ui.b.items.splice(Number(i), 1); render(); },
   bQ(_, el) { ui.b.q = el.value; document.getElementById('bList').innerHTML = ingList(); },
   bAdd({ name, unit }) {
