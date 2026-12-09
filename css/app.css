@@ -738,6 +738,11 @@ details > summary.small { margin: 8px 0; cursor: pointer; }
 .ico-img { width: 1.4em; height: 1.4em; border-radius: 6px; object-fit: cover; vertical-align: middle; }
 .ft-ic .ico-img { width: 1.6rem; height: 1.6rem; }
 .ico-pick { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+.ico-cur { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 6px; }
+.ico-cur .chip { font-size: 1.1rem; padding: 4px 9px; }
+.ico-fold { margin-bottom: 10px; }
+.ico-fold summary { cursor: pointer; padding: 4px 0; }
+.ico-groups { max-height: 40vh; overflow-y: auto; }
 .ico-pick .chip { font-size: 1.1rem; padding: 4px 9px; cursor: pointer; }
 .fridge-q { width: 100%; margin: 4px 0 8px; }
 button.shelf-h { width: 100%; background: none; border: 0; padding: 4px 2px; margin: 0 0 4px; cursor: pointer; min-height: 32px; }

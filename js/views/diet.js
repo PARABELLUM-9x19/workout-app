@@ -5,7 +5,7 @@ import { FOODS, foodFromRow } from '../foods.js';
 import { nutritionTargets, mealMenus, mealAt, mealProtein, mealsOn, dayTotals, waterTarget, waterOn, vitaminOn, vitaminStreak, foodWaterOn, estWater, mealWater, mealEff, isSoup, brothFields, workedOn, frequentFoods, aiShownOn, changeStock, undoNote, swapText, expDays, expiringSoon, editMeal, removeMeal, scaleMealStock } from '../nutrition.js';
 import { sendAiRequest, syncOn, sync, runAiNow, aiRun } from '../sync.js';
 import { resize } from '../photos.js';
-import { SHELVES, RSHELVES, shelvesOf, STORAGES, storageOf, warnable, guessStorage, shelfOf, lookOf, ICONS, fillOf, isLow, expLevel } from '../fridge.js';
+import { SHELVES, RSHELVES, shelvesOf, STORAGES, storageOf, warnable, guessStorage, shelfOf, lookOf, ICON_GROUPS, fillOf, isLow, expLevel } from '../fridge.js';
 import { extractUrls, newUrls, importRequests } from '../share.js';
 import { item, totals, recipeItems, mineItems, labelIngr, searchIngr, searchRecipes, matcher, cookable, bookIngrs, isStaple, sameIngr, INGREDIENTS, stepOf as ingStep, findIngr, deductPantry, scaleUses, scaleQty, unitOpts, unitGuess, convertUnit, UNIT_LABEL } from '../ingredients.js';
 
@@ -301,7 +301,8 @@ function openStock(id) {
         <input id="stockQ" type="number" inputmode="decimal" step="any" min="0" value="${x.qty}" data-change="stockQty" data-id="${x.id}" aria-label="${esc(x.name)} 수량">
         <button class="icon" data-act="stock" data-id="${x.id}" data-d="${st}" aria-label="늘리기">+</button></div>
       <label class="small muted">칸 <select data-change="stockShelf" data-id="${x.id}" aria-label="${esc(x.name)} 칸">${shelvesOf(storageOf(x)).map(([k, l, ic]) => `<option value="${k}" ${k === lookOf(x)[0] ? 'selected' : ''}>${ic} ${l}</option>`).join('')}</select></label>
-      <div class="small muted">아이콘</div><div class="ico-pick">${ICONS.map((e) => `<button class="chip ${!x.img && lookOf(x)[1] === e ? 'on' : ''}" data-act="stockIcon" data-id="${x.id}" data-v="${e}">${e}</button>`).join('')}<label class="chip">📷 사진<input type="file" accept="image/*" hidden data-change="stockImg" data-id="${x.id}"></label>${x.icon || x.img ? `<button class="chip" data-act="stockIcon" data-id="${x.id}" data-v="">자동</button>` : ''}</div>
+      <div class="small muted">아이콘</div><div class="ico-cur"><span class="chip on">${icoHtml(x)}</span><label class="chip">📷 사진<input type="file" accept="image/*" hidden data-change="stockImg" data-id="${x.id}"></label>${x.icon || x.img ? `<button class="chip" data-act="stockIcon" data-id="${x.id}" data-v="">자동</button>` : ''}</div>
+      <details class="ico-fold" data-fold="ico" ${foldOpen.has('ico') ? 'open' : ''}><summary class="small">아이콘 바꾸기</summary><div class="ico-groups">${ICON_GROUPS.map(([g, es]) => `<div class="small muted">${g}</div><div class="ico-pick">${es.map((e) => `<button class="chip ${!x.img && lookOf(x)[1] === e ? 'on' : ''}" data-act="stockIcon" data-id="${x.id}" data-v="${e}">${e}</button>`).join('')}</div>`).join('')}</div></details>
       <label class="small muted">단위 <select data-change="stockUnit" data-id="${x.id}" aria-label="${esc(x.name)} 단위">${[...new Set([x.unit, ...UNITS])].map((u) => `<option ${u === x.unit ? 'selected' : ''}>${u}</option>`).join('')}</select></label>
       <label class="small muted">위치 <select data-change="stockStorage" data-id="${x.id}" aria-label="${esc(x.name)} 보관 위치">${STORAGES.map(([k, l, ic]) => `<option value="${k}" ${k === storageOf(x) ? 'selected' : ''}>${ic} ${l}</option>`).join('')}</select></label>
       <label class="small muted">기한 <input type="date" class="exp-date" data-change="stockExp" data-id="${x.id}" value="${x.exp ?? ''}" aria-label="${esc(x.name)} 소비기한"></label>
@@ -717,7 +718,7 @@ export const dietActions = {
   async stockImg({ id }, el) { const x = store.state.pantry.find((y) => y.id === id), f = el.files?.[0]; if (!x || !f) return; try { x.img = await shrink(f); delete x.icon; commit(); } catch { toast('사진을 못 읽었어'); } refreshStock(); },
   stockUnit({ id }, el) { const x = store.state.pantry.find((y) => y.id === id); if (x) { x.unit = el.value; commit(); } refreshStock(); },
   stockExp({ id }, el) { const x = store.state.pantry.find((y) => y.id === id); if (el.value) x.exp = el.value; else delete x.exp; commit(); refreshStock(); },
-  fridgePick({ id }) { openStock(id); },
+  fridgePick({ id }) { foldOpen.delete('ico'); openStock(id); },
   stgTab({ k }) { ui.stg = k; render(); },
   fridgeQ(_, el) { ui.fq = el.value; const p = el.selectionStart; el.blur(); render(); const n = document.querySelector('.fridge-q'); if (n) { n.focus(); n.setSelectionRange(p, p); } },
   shelfFold({ k }) { const f = readFold(); f[k] ? delete f[k] : (f[k] = 1); try { localStorage.setItem('fitlog.fold', JSON.stringify(f)); } catch {} render(); },
