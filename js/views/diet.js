@@ -2,7 +2,7 @@
 import { store, commit, render, esc, toast, go, today, fmtDate, aiFold, foldOpen } from '../store.js';
 import { uid } from '../db.js';
 import { FOODS, foodFromRow } from '../foods.js';
-import { nutritionTargets, mealMenus, mealAt, mealProtein, mealsOn, dayTotals, waterTarget, waterOn, vitaminOn, vitaminStreak, foodWaterOn, estWater, mealWater, workedOn, frequentFoods, aiShownOn, changeStock, undoNote, swapText, expDays, expiringSoon, editMeal, removeMeal, scaleMealStock } from '../nutrition.js';
+import { nutritionTargets, mealMenus, mealAt, mealProtein, mealsOn, dayTotals, waterTarget, waterOn, vitaminOn, vitaminStreak, foodWaterOn, estWater, mealWater, mealEff, isSoup, brothFields, workedOn, frequentFoods, aiShownOn, changeStock, undoNote, swapText, expDays, expiringSoon, editMeal, removeMeal, scaleMealStock } from '../nutrition.js';
 import { sendAiRequest, syncOn, sync, runAiNow, aiRun } from '../sync.js';
 import { resize } from '../photos.js';
 import { SHELVES, STORAGES, storageOf, warnable, guessStorage, shelfOf, fillOf, isLow, expLevel } from '../fridge.js';
@@ -48,7 +48,7 @@ export function dietView() {
       <div class="row"><h3>${slot} ${ms.length ? `<span class="muted small">${t.kcal}kcal</span>` : ''}</h3>
         <button class="chip" data-act="dietOpenAdd" data-slot="${slot}">+ 추가</button></div>
       ${ms.length ? `<p class="small muted meal-macros">단백질 ${Math.round(t.p)}g · 탄수 ${Math.round(t.c)}g · 지방 ${Math.round(t.f)}g</p>` : ''}
-      ${ms.map((m) => `<div class="food-row ${ui.edit === m.id ? 'open' : ''}"><button class="food-main" data-act="dietEdit" data-id="${m.id}" aria-expanded="${ui.edit === m.id}"><span class="pk-name">${esc(m.name)}${m.qty !== 1 ? ` <span class="muted">× ${m.qty}</span>` : ''}</span><span class="pk-nut">${Math.round(m.kcal * m.qty)}kcal · 단백질 ${n1(m.p * m.qty)}g · 수분 ${Math.round(mealWater(m))}ml</span>${m.serving ? `<span class="pk-sub">${esc(m.serving)}</span>` : ''}</button>
+      ${ms.map((m) => `<div class="food-row ${ui.edit === m.id ? 'open' : ''}"><button class="food-main" data-act="dietEdit" data-id="${m.id}" aria-expanded="${ui.edit === m.id}"><span class="pk-name">${esc(m.name)}${m.qty !== 1 ? ` <span class="muted">× ${m.qty}</span>` : ''}</span><span class="pk-nut">${Math.round(m.kcal * mealEff(m))}kcal · 단백질 ${n1(m.p * mealEff(m))}g · 수분 ${Math.round(mealWater(m))}ml</span>${m.serving ? `<span class="pk-sub">${esc(m.serving)}</span>` : ''}</button>
         <span class="qty"><button class="icon" data-act="dietQty" data-id="${m.id}" data-d="-0.5" aria-label="줄이기">−</button><button class="icon" data-act="dietQty" data-id="${m.id}" data-d="0.5" aria-label="늘리기">+</button><button class="icon" data-act="dietRm" data-id="${m.id}" aria-label="삭제">✕</button></span></div>${ui.edit === m.id ? mealEditor(m) : ''}`).join('')}
     </section>`; }).join('')}
     ${aiResults()}
@@ -57,6 +57,7 @@ export function dietView() {
 }
 
 // 항목 눌러서 고치기: 끼니 옮기기 + 이름·영양·양. AI가 넣은 것도 똑같이
+const BROTH = [['건더기만', 0], ['1/3', 1 / 3], ['절반', 0.5], ['다 먹음', 1]];
 function mealEditor(m) {
   const v = (x) => (x ? Math.round(x * 10) / 10 : '');
   return `<form class="food-edit" data-submit="dietSave" data-id="${m.id}">
@@ -66,6 +67,8 @@ function mealEditor(m) {
     <div class="row2"><label>양 <input name="serving" value="${esc(m.serving ?? '')}" placeholder="예: 1그릇, 200g"></label><label>수량 × <input name="qty" inputmode="decimal" value="${m.qty ?? 1}"></label></div>
     <p class="small muted label">1인분(×1) 기준 · kcal / 단백질 / 탄수 / 지방 g</p>
     <div class="grid4"><input name="kcal" inputmode="decimal" value="${v(m.kcal)}" placeholder="kcal" aria-label="kcal"><input name="p" inputmode="decimal" value="${v(m.p)}" placeholder="단백질" aria-label="단백질 g"><input name="c" inputmode="decimal" value="${v(m.c)}" placeholder="탄수" aria-label="탄수화물 g"><input name="f" inputmode="decimal" value="${v(m.f)}" placeholder="지방" aria-label="지방 g"></div>
+    ${isSoup(m) ? `<p class="small muted label">국물 얼마나 먹었어? (국물 몫만 줄어)</p>
+    <div class="chips">${BROTH.map(([l, x]) => `<label class="chipbox"><input type="radio" name="brothEaten" value="${x}" ${Math.abs((m.brothEaten ?? 1) - x) < 0.05 ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>` : ''}
     <div class="row2"><button type="button" class="ghost" data-act="dietEdit" data-id="${m.id}">닫기</button><button class="primary">저장</button></div>
   </form>`;
 }
@@ -100,7 +103,7 @@ const UNITS = ['개', 'g', 'kg', '팩', '봉', 'ml', 'L', '장', '줌'];
 const fmtQ = (x) => (x.qty ? `${Math.round(x.qty * 100) / 100}${x.unit}` : '');
 // 반영 내역은 지금 기록 기준 (옮기거나 고친 값 그대로, 지운 건 빠짐)
 const noteMeals = (d) => d.meals.map((id) => (store.state.meals ?? []).find((m) => m.id === id)).filter(Boolean)
-  .map((m) => `${esc(m.name)} ${Math.round(m.kcal * (m.qty ?? 1))}kcal(${m.slot}${m.date !== day() ? ` ${m.date.slice(5)}` : ''})`).join(', ');
+  .map((m) => `${esc(m.name)} ${Math.round(m.kcal * mealEff(m))}kcal(${m.slot}${m.date !== day() ? ` ${m.date.slice(5)}` : ''})`).join(', ');
 // ✕로 못 돌려놓는 재고 변화 (장본 것 +, 여러 음식이 같이 깎은 것): 이게 남았을 때만 되돌리기 링크
 const undoLeft = (r) => { const d = r.done ?? { pantry: [], meals: [] }; const one = d.meals.length === 1 && r.from !== 'pantry'; return d.pantry.filter((x) => !(one && x.qty < 0)); };
 const noteShown = (only) => dayReqs('note').filter((r) => !r.seen && only(r));
@@ -728,7 +731,7 @@ export const dietActions = {
   aiDismiss({ id }) { const r = store.state.aiReqs.find((x) => x.id === id); r.applied = true; commit(); },
   aiApply({ id }) {
     const r = store.state.aiReqs.find((x) => x.id === id);
-    for (const x of r.result.items) store.state.meals.push({ id: uid(), date: r.date, slot: r.slot, qty: 1, name: x.name, serving: x.serving ?? '', kcal: +x.kcal || 0, p: +x.p || 0, c: +x.c || 0, f: +x.f || 0, water: estWater(x), ai: true });
+    for (const x of r.result.items) store.state.meals.push({ id: uid(), date: r.date, slot: r.slot, qty: 1, name: x.name, serving: x.serving ?? '', kcal: +x.kcal || 0, p: +x.p || 0, c: +x.c || 0, f: +x.f || 0, water: estWater(x), ...brothFields(x), ai: true });
     r.applied = true;
     toast(`${r.slot}에 ${r.result.items.length}개 추가`);
     commit();
