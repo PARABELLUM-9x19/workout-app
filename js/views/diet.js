@@ -336,7 +336,9 @@ export function pantryView() {
   const cnt = (k) => pantry.filter(({ x }) => storageOf(x) === k).length;
   let n = 0;
   const tab = `<div class="stg-tabs" role="tablist">${STORAGES.map(([k, l, ic]) => `<button role="tab" aria-selected="${k === stg}" class="${k === stg ? 'on' : ''}" data-act="stgTab" data-k="${k}">${ic} ${l}${cnt(k) ? ` <b>${cnt(k)}</b>` : ''}</button>`).join('')}</div>`;
-  const tiles = (xs) => xs.map((p) => fridgeTile(p, n++)).join('') || '<span class="shelf-empty">비었어</span>';
+  // 같은 아이콘끼리 묶기: 묶음 순서는 가장 급한 항목 기준(이미 기한순), 사진 아이콘은 맨 뒤
+  const grp = (xs) => { const m = new Map(); xs.forEach((p) => { const k = p.x.img ? '\u0000img' : lookOf(p.x)[1]; (m.get(k) ?? m.set(k, []).get(k)).push(p); }); const img = m.get('\u0000img'); m.delete('\u0000img'); return [...m.values(), ...(img ? [img] : [])].flat(); };
+  const tiles = (xs) => grp(xs).map((p) => fridgeTile(p, n++)).join('') || '<span class="shelf-empty">비었어</span>';
   const body = stg === 'fridge'
     ? `<div class="fridge ${anim ? 'opening' : ''}"><div class="fridge-in">${SHELVES.map(([k, label, ic]) => { const on = here.filter(({ x }) => lookOf(x)[0] === k);
       return `<div class="shelf s-${k}"><div class="shelf-h"><span>${ic} ${label}</span><b>${on.length || ''}</b></div><div class="shelf-row">${tiles(on)}</div></div>`; }).join('')}</div><i class="fridge-handle" aria-hidden="true"></i><i class="fridge-door" aria-hidden="true"></i></div>`
