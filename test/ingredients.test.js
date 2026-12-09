@@ -140,7 +140,11 @@ test('cookable: 양념 빼고, 바로 만들 수 있는 것 → 고른 재료 �
 });
 
 test('searchIngr: 냉동·생 같은 앞말 빼고 다시 찾음', () => {
-  assert.equal(searchIngr('냉동블루베리')[0].name, '베리');
+  assert.equal(searchIngr('냉동블루베리')[0].name, '블루베리');
   assert.equal(searchIngr('얼음')[0].name, '물');
   assert.equal(searchIngr('없는재료xyz').length, 0);
+});
+
+test('운동 재료 추가: 겹치는 이름이 기존 재료를 가리지 않음', () => {
+  for (const [a, b] of [['땅콩버터', '땅콩버터'], ['닭가슴살 소시지', '닭가슴살 소시지'], ['냉동블루베리', '블루베리'], ['프로틴 파우더', '프로틴 파우더'], ['달걀 흰자', '달걀 흰자'], ['고구마', '고구마'], ['저지방 우유', '저지방 우유'], ['아몬드 우유', '아몬드 우유'], ['크림치즈', '크림치즈']]) assert.equal(findIngr(a)?.name, b, a);
 });
