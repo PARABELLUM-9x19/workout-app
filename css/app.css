@@ -727,3 +727,5 @@ details > summary.small { margin: 8px 0; cursor: pointer; }
 .sheet .qty { display: flex; align-items: center; gap: 8px; margin: 6px 0 10px; }
 .sheet .qty input { flex: 1; text-align: center; font-size: 1.2rem; margin: 0; min-width: 0; }
 .sheet input, .sheet select { font-size: 16px; } /* 안드로이드 크롬: 16px 미만 입력칸은 포커스 때 화면이 확대됨 */
+.benchset { margin: 6px 0 0; gap: 8px; }
+.benchin { width: 56px; padding: 4px 6px; text-align: center; font: inherit; color: var(--fg); background: var(--surface2); border: 1px solid var(--line); border-radius: 8px; }
