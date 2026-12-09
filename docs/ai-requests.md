@@ -22,6 +22,7 @@ Gemini 결과엔 `by: "gemini:<모델>"`이 붙는다. 예약 처리도 `respons
 공통: `id`, `type`(`photo` | `note` | `recipe` | `import` | `cardio_capture` | `plan` | `ex_note`), `createdAt`(ISO)
 
 재고(`pantry`) 항목: `{id, name, qty, unit, exp?}`. `exp`는 사용자가 적은 소비기한(YYYY-MM-DD, 선택).
+`storage`는 보관 위치(`fridge` 냉장 | `freezer` 냉동 | `room` 실온, 없으면 냉장). 실온은 기한 경고를 안 한다.
 
 - `photo`: `slot`(아침·점심·저녁·간식), `date`(YYYY-MM-DD). 같은 이름의 `.jpg`가 사진
 - `note`: `text`(사용자가 아무렇게나 쓴 문장: 장보기·먹은 것·남은 양), `date`, `pantry`(보낼 때의 재고 `[{name, qty, unit}]`)
@@ -43,6 +44,7 @@ Gemini 결과엔 `by: "gemini:<모델>"`이 붙는다. 예약 처리도 `respons
   `{ "reply": "반영한 내용 한 줄 (반말)", "pantry": [{ "name", "qty", "unit" }], "meals": [{ "name", "serving", "kcal", "p", "c", "f", "water", "slot", "date" }] }`
   `pantry`의 qty는 **변화량**(산 것 +, 먹거나 쓴 것 −). "이제 5개 남음"처럼 남은 양을 말하면 보낸 `pantry`와 비교해 차이를 넣는다.
   산 것(+)에 소비기한·유통기한을 말하면(예: "우유 샀어 12/10까지") 그 항목에 `exp`(YYYY-MM-DD, 연도 없으면 올해·지났으면 내년)를 넣는다. 말 안 하면 생략.
+  산 것(+)에 보관 위치를 말했거나("냉동실에 넣었어"·"냉동 만두"·"쌀 실온") 분명하면 그 항목에 `storage`(fridge|freezer|room)를 넣는다. 모르면 생략(앱이 이름으로 추정, 이미 있는 재료면 있는 곳에 합침).
   재고 이름은 보낸 `pantry`에 있는 이름을 그대로 쓴다(새 재료는 짧은 일반 이름). 단위는 개·g·kg·팩·봉·ml·L·장·줌 중에서.
   먹은 것은 `meals`에도 넣는다. slot은 문장에 끼니·시간이 있으면 그걸로, 없으면 요청의 `meal`(사용자가 식단 탭에서 고른 끼니), `meal`도 없는 옛 요청은 문장으로 짐작하고 모르면 "간식". 장보기만이면 `meals: []`.
   `date`는 **먹은 날**: 기본은 요청 `date`(보낸 날). "어제" 같은 말은 처리하는 날이 아니라 요청 `createdAt`(KST) 기준으로 센다. 22:00 처리 뒤에 보낸 건 다음날 08:30에 처리되니 처리 날짜를 쓰면 안 됨.
