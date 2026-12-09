@@ -642,7 +642,7 @@ a.lrow { text-decoration: none; }
 /* 나 탭 하위 화면 머리: 뒤로 + 제목 */
 .subhead { display: flex; align-items: center; gap: 4px; margin-left: -8px; }
 .subhead .hello { margin: 0; }
-.subhead .icon svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.subhead .icon svg, .row .icon svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .subhead + * { margin-top: 14px; }
 /* 기록: 이 달 전체 한 줄 목록, 접힌 메모 */
 .daylink { width: 100%; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 12px 0; font-weight: 500; text-align: left; }
