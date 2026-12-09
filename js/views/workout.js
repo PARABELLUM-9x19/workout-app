@@ -24,6 +24,7 @@ import { hasArt, artHtml, musclesOf } from '../exart.js';
 import { PART_COLOR } from '../target.js';
 import { muscleMap, muscleHeat, muscleRecovery } from '../muscles.js';
 import { beep } from '../beep.js';
+import { benchLine } from '../bench.js';
 import { isNative, scheduleRest, cancelRest } from '../native.js';
 import { nutritionTargets, mealsOn, dayTotals } from '../nutrition.js';
 
@@ -348,6 +349,7 @@ function entryCard(wo, e, i) {
       <button class="icon ${swapI === i ? 'on' : ''}" data-act="swapOpen" data-i="${i}" aria-label="종목 바꾸기"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg></button>
       <button class="icon" data-act="rmEntry" data-i="${i}" aria-label="종목 빼기">✕</button></span></div>
     ${targetTags(ex)}
+    ${benchLine(s.settings, ex.name, esc)}
     ${swapI === i ? swapList(wo, e, i) : ''}
     <p class="muted small">${e.target ? `목표 ${big && (wPend || e.sets.some((x) => x.type === 'w')) ? '웜업 1 + ' : ''}${fmtTarget(ex, e.target)}${countNote(ex) ? ` · <b class="cnt">${countNote(ex)}</b>` : ''}` : ''}${prev ? `${e.target ? ' · ' : ''}지난번 ${prev.map((x) => `${x.type === 'w' ? 'W' : ''}${fmtSet(ex, x, true)}`).join(', ')}` : ''}</p>
     ${e.target ? setProgress(e.target.sets, done, wPend ? 'next' : big && e.sets.some((x) => x.type === 'w') ? 'on' : '') : ''}
@@ -1008,6 +1010,7 @@ export const workoutActions = {
     openPicker((id) => { wo.entries.push({ exerciseId: id, sets: [] }); commit(); }, wo.entries.map((e) => e.exerciseId));
   },
   woNote(_, el) { active().note = el.value; commit(); },
+  benchHole({ name }, el) { const m = (store.state.settings.benchHole ??= {}), v = Math.round(Number(el.value)); if (v > 0 && v < 100) m[name] = v; else delete m[name]; commit(); },
   entryNote({ i }, el) { const e = active().entries[i], v = el.value.trim(); if (v) e.note = v; else delete e.note; commit(); },
   finish() {
     const s = store.state;
