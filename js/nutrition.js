@@ -112,6 +112,19 @@ export function toUnit(qty, from, to) {
 // exp: 소비기한 YYYY-MM-DD (선택). 같은 재료에 더 넣으면 더 이른 기한을 남김 (먼저 먹어야 할 것 기준)
 // storage: 보관 위치(fridge·freezer·room). 직접 정하면 그 위치 재고에만 더하고(우유를 냉장·냉동에 따로),
 // 안 정하면(AI·빼기) 있는 재고에 합치고 새 재료만 이름으로 추정한 위치에 넣음
+// 이름만 바꿈(칸·아이콘·위치·기한 유지). 같은 이름·같은 위치·단위 환산 되는 항목이 있으면 수량 합침
+export function renameStock(pantry, id, name) {
+  const x = pantry.find((y) => y.id === id), n = String(name ?? '').trim();
+  if (!x || !n) return 'blocked';
+  const o = pantry.find((y) => y !== x && norm(y.name) === norm(n) && storageOf(y) === storageOf(x));
+  if (!o) { x.name = n; return 'renamed'; }
+  const q = toUnit(x.qty, x.unit, o.unit);
+  if (q == null) return 'blocked';
+  o.qty = Math.round((o.qty + q) * 1000) / 1000;
+  if (x.exp && (!o.exp || x.exp < o.exp)) o.exp = x.exp;
+  pantry.splice(pantry.indexOf(x), 1);
+  return 'merged';
+}
 export function changeStock(pantry, name, delta, unit, newId = () => Math.random().toString(36).slice(2), exp, storage) {
   const r = (x) => Math.round(x * 1000) / 1000;
   const same = (x) => norm(x.name) === norm(name) && toUnit(delta, unit, x.unit) != null;

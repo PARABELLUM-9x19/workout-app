@@ -203,3 +203,12 @@ test('보관 위치: 없으면 냉장, 이름으로 추정, 같은 재료도 위
   const q = [{ id: 'a', name: '쌀', qty: 1, unit: 'kg', storage: 'room', exp: '2026-12-08' }, { id: 'b', name: '우유', qty: 1, unit: 'L', exp: '2026-12-09' }];
   assert.deepEqual(expiringSoon(q, '2026-12-08', 3).map((x) => x.name), ['우유']);
 });
+
+import { renameStock } from '../js/nutrition.js';
+test('renameStock: 이름만 바뀌고 칸·아이콘 유지, 같은 이름은 합침', () => {
+  const p = [{ id: 'a', name: '생강준말', qty: 1, unit: '개', storage: 'fridge', shelf: 'e', icon: '🫚' }, { id: 'b', name: '생강가루', qty: 2, unit: '개', storage: 'fridge' }];
+  assert.equal(renameStock(p, 'a', '생강분말'), 'renamed');
+  assert.deepEqual([p[0].name, p[0].shelf, p[0].icon], ['생강분말', 'e', '🫚']);
+  assert.equal(renameStock(p, 'a', '생강 가루'), 'merged');
+  assert.equal(p.length, 1); assert.equal(p[0].qty, 3);
+});
