@@ -25,6 +25,10 @@ export function shelfOf(name) {
   return LOOK[ing?.name] ?? ['e', '🫙'];
 }
 
+// 내가 직접 고른 칸(x.shelf)·아이콘(x.icon 이모지 / x.img 작은 사진)이 있으면 자동 분류보다 우선
+export const lookOf = (x) => { const a = shelfOf(x.name); return [SHELVES.some((s) => s[0] === x.shelf) ? x.shelf : a[0], x.icon || a[1]]; };
+export const ICONS = ['🥩','🍗','🥓','🐟','🦐','🥚','🥛','🧀','🧈','🍚','🍞','🍜','🥔','🥬','🥦','🥕','🧅','🍎','🍌','🍓','🍅','🌶️','🥜','🍯','🧂','🫙','🥫','💧','🍶','🥤','🍫','🥗'];
+
 // 양 게이지 0~1: 단위별로 "넉넉한 양"을 1로 봄. 한 단계(1개·100g 등) 이하면 부족
 const FULL = { 개: 10, g: 500, kg: 2, 팩: 3, 봉: 3, ml: 1000, L: 2, 장: 10, 줌: 5 };
 const LOW = { g: 100, ml: 100, kg: 0.1, L: 0.1 };
