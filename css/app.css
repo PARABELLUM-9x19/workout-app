@@ -739,3 +739,7 @@ details > summary.small { margin: 8px 0; cursor: pointer; }
 .ft-ic .ico-img { width: 1.6rem; height: 1.6rem; }
 .ico-pick { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
 .ico-pick .chip { font-size: 1.1rem; padding: 4px 9px; cursor: pointer; }
+.fridge-q { width: 100%; margin: 4px 0 8px; }
+button.shelf-h { width: 100%; background: none; border: 0; padding: 4px 2px; margin: 0 0 4px; cursor: pointer; min-height: 32px; }
+.shelf.folded .shelf-h { margin-bottom: 0; }
+.rack-in .shelf { border-bottom-color: rgba(255,255,255,.07); }

@@ -26,7 +26,7 @@ export function shelfOf(name) {
 }
 
 // 내가 직접 고른 칸(x.shelf)·아이콘(x.icon 이모지 / x.img 작은 사진)이 있으면 자동 분류보다 우선
-export const lookOf = (x) => { const a = shelfOf(x.name); return [SHELVES.some((s) => s[0] === x.shelf) ? x.shelf : a[0], x.icon || a[1]]; };
+export const lookOf = (x) => { const a = shelfOf(x.name), L = shelvesOf(storageOf(x)); return [L.some((s) => s[0] === x.shelf) ? x.shelf : storageOf(x) === 'room' ? roomShelfOf(x.name) : a[0], x.icon || a[1]]; };
 export const ICONS = ['🥩','🍗','🥓','🐟','🦐','🥚','🥛','🧀','🧈','🍚','🍞','🍜','🥔','🥬','🥦','🥕','🧅','🍎','🍌','🍓','🍅','🌶️','🥜','🍯','🧂','🫙','🥫','💧','🍶','🥤','🍫','🥗'];
 
 // 양 게이지 0~1: 단위별로 "넉넉한 양"을 1로 봄. 한 단계(1개·100g 등) 이하면 부족
@@ -57,3 +57,12 @@ export function guessStorage(name) {
   if (ROOM.has(ing?.name) || ROOM_WORDS.test(n)) return 'room';
   return 'fridge';
 }
+
+// ---------- 실온 전용 칸: 이름으로 자동 분류. 직접 옮긴 칸(x.shelf가 실온 칸 키)이 있으면 그걸 우선, 예전 냉장고 칸 값은 무시하고 다시 분류 ----------
+export const RSHELVES = [['rc', '쌀·면·통조림', '🍚'], ['rs', '양념·소스·오일', '🧂'], ['rk', '간식·음료', '🍪'], ['rd', '건어물·견과', '🥜'], ['ro', '기타', '🫙']];
+const R_RULES = [['rk', /과자|시리얼|초콜릿|초코|사탕|젤리|커피|티백|음료|콜라|사이다|주스|탄산|생수|^물$|보리차|프로틴|단백질|에너지|쿠키|우유|두유/],
+  ['rs', /간장|소금|설탕|올리브|참기름|들기름|식초|고춧가루|식용유|오일|기름|소스|케첩|마요|된장|고추장|쌈장|꿀|후추|맛술|미림|굴소스|카레|땅콩버터|잼|시럽|양념|드레싱|다시다|전분|부침가루|밀가루/],
+  ['rd', /견과|아몬드|호두|땅콩|캐슈|멸치|북어|황태|오징어채|건어|^김$|김가루|조미김|미역|다시마|건새우|잣|해바라기|건포도|말린|육포/],
+  ['rc', /쌀|밥|햇반|라면|면$|면 |파스타|당면|통조림|캔|오트밀|빵|또띠아|베이글/]];
+export const roomShelfOf = (name) => { const n = String(name ?? ''); return (R_RULES.find(([, re]) => re.test(n)) ?? ['ro'])[0]; };
+export function shelvesOf(storage) { return storage === 'room' ? RSHELVES : SHELVES; }
