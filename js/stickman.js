@@ -90,6 +90,32 @@ const ANIM = {
     { t: 1.8, pose: stand({ legN: { a1: 0, a2: -95 }, legF: straight(-91), armN: { a1: -130, a2: -110 }, armF: { a1: -40, a2: 10 } }) },
   ] },
   armCircle: { linear: true, keys: [-90, 0, 90, 180, 270].map((a, i) => ({ t: i * 0.6, label: i ? undefined : '팔 쭉 펴고 크게 원 그리기', pose: stand({ armN: straight(a), armF: straight(a - 4) }) })) },
+  armHug: { front: true, keys: [
+    { t: 0, label: '팔 활짝 벌리기', pose: front(fArms(58, 58, -2)) },
+    { t: 0.8, label: '가슴 앞에서 껴안듯 교차', pose: front({ armN: { pts: [[142, 62], [118, 70]] }, armF: { pts: [[158, 66], [182, 74]] } }) },
+    { t: 1.6, pose: front(fArms(58, 58, -2)) },
+    { t: 2.4, pose: front({ armN: { pts: [[158, 62], [182, 70]] }, armF: { pts: [[142, 66], [118, 74]] } }) },
+    { t: 3.2, pose: front(fArms(58, 58, -2)) },
+  ] },
+  armSwing: { keys: [
+    { t: 0, label: '한 팔 앞으로 한 팔 뒤로', pose: stand({ armN: straight(10), armF: straight(-170) }) },
+    { t: 0.8, label: '번갈아 크게', pose: stand({ armN: straight(-170), armF: straight(10) }) },
+    { t: 1.6, pose: stand({ armN: straight(10), armF: straight(-170) }) },
+  ] },
+  sideLegSwing: { front: true, keys: [
+    { t: 0, label: '다리를 옆으로 크게', pose: front({ legN: { pts: [[158, 152], [214, 178]] }, ...fArms(40, 90) }) },
+    { t: 0.9, label: '몸 앞으로 가로질러', pose: front({ legN: { pts: [[158, 152], [112, 176]] }, ...fArms(40, 90) }) },
+    { t: 1.8, pose: front({ legN: { pts: [[158, 152], [214, 178]] }, ...fArms(40, 90) }) },
+  ] },
+  wideSquat: (() => {
+    const p = (y, k) => ({ hip: [150, y], torso: 90, legN: { pts: [[150 + k, y + 34], [150 + k + 14, 196]] }, legF: { pts: [[150 - k, y + 34], [150 - k - 14, 196]] }, ...fArms(14, y - 40) });
+    return { front: true, keys: [
+      { t: 0, label: '발 넓게, 천천히 앉기', pose: p(112, 22) },
+      { t: 1.6, label: '무릎은 발끝 방향으로', pose: p(140, 40) },
+      { t: 2.2, pose: p(140, 40) },
+      { t: 3.4, label: '밀고 일어나기', pose: p(112, 22) },
+    ] };
+  })(),
   bandDislocate: { band: 'hands', keys: [
     { t: 0, label: '팔 편 채로 머리 위로', pose: stand({ armN: straight(-60), armF: straight(-56) }) },
     { t: 1.2, label: '엉덩이 뒤까지 넘기기', pose: stand({ armN: straight(90), armF: straight(94) }) },

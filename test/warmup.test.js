@@ -84,3 +84,17 @@ test('자극 포인트: 기본 종목 전부 킥과 실수가 있음', () => {
   const miss = DEFAULT_EXERCISES.map((e) => (Array.isArray(e) ? e[0] : e.name)).filter((n) => !(CUES[n]?.[0] && CUES[n]?.[1]));
   assert.deepEqual(miss, []);
 });
+
+test('날짜가 바뀌면 같은 역할의 다른 동작이 나오고, 같은 날은 항상 같은 구성', async () => {
+  const { daySeed } = await import('../js/warmup.js');
+  const { hasAnim, moveFrame } = await import('../js/stickman.js');
+  const key = (s) => warmupPlan(FULL, ['매트', '덤벨'], s).map((m) => m.id).join();
+  assert.equal(key(5), key(5));
+  assert.ok(new Set([0, 1, 2, 3, 4, 5, 6, 7].map(key)).size >= 4);
+  for (let s = 0; s < 12; s++) {
+    const p = warmupPlan(FULL, ['매트', '덤벨'], s);
+    assert.ok(warmupSecs(p) >= 180 && warmupSecs(p) <= 300);
+    for (const m of p) { assert.ok(hasAnim(m.id), m.id); for (const t of [0, 0.9, 2.1]) assert.ok(!moveFrame(m.id, t).svg.includes('NaN'), m.id); }
+  }
+  assert.equal(daySeed('2026-12-09T10:00:00') + 1, daySeed('2026-12-10T10:00:00'));
+});
