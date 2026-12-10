@@ -460,3 +460,13 @@ test('editSet: 끝낸 세트 횟수·RPE 고치면 반영, PR은 다시 판정',
   assert.equal(editSet(s, wo, 0, 0, { w: 60, r: '' }), null);
   assert.equal(wo.entries[0].sets[0].r, 5);
 });
+
+test('exerciseTrend: 세션별 최고 무게, PR, 기간 필터', async () => {
+  const { exerciseTrend } = await import('../js/stats.js');
+  const h = [{ date: '2026-01-01', maxW: 20, best: 30 }, { date: '2026-06-01', maxW: 25, best: 40 }, { date: '2026-11-20', maxW: 22, best: 36 }, { date: '2026-12-05', maxW: 27.5, best: 45 }];
+  const now = new Date('2026-12-10');
+  const all = exerciseTrend(h, 'w', 0, now);
+  assert.equal(all.prs, 3); assert.equal(all.best.v, 27.5);
+  const q = exerciseTrend(h, 'w', 90, now);
+  assert.equal(q.pts.length, 2); assert.equal(q.prs, 1); assert.equal(q.delta, 5.5);
+});

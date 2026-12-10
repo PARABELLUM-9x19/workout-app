@@ -78,3 +78,15 @@ test('마지막 기록이 5개월 전이면 예전 무게 그대로가 아니라
   st.workouts.push({ id: 'a', finished: true, date: new Date().toISOString(), entries: [{ exerciseId: 'sq', sets: [{ w: 52.5, r: 10, type: 'n' }] }] });
   assert.notEqual(progression(st, ex, 10, { step: 2.5 })?.w, 52.5 * 0.55); // 최근 기록이 생기면 일반 진행
 });
+
+test('rampInfo: 단계와 헬스장 모드 복귀', async () => {
+  const { rampInfo } = await import('../js/pasthist.js');
+  const { setGym } = await import('../js/db.js');
+  const now = new Date('2026-12-10');
+  const st = { pastHist: { to: '2026-01-01' }, workouts: [{ id: 'a', finished: true, date: '2026-11-25T10:00:00Z' }] };
+  const r = rampInfo(st, now);
+  assert.equal(r.total, 5); assert.equal(r.weeks, 2); assert.equal(Math.round(r.factor * 100), 69);
+  const s = { equipment: ['매트', '덤벨'] };
+  setGym(s, true); assert.ok(s.equipment.includes('헬스장') && s.equipment.includes('덤벨'));
+  setGym(s, false); assert.deepEqual(s.equipment, ['매트', '덤벨']); assert.equal(s.gymHome, undefined);
+});
