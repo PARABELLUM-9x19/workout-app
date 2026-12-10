@@ -132,7 +132,7 @@ export const presetEquipment = (eq, mine = []) => (eq === '덤벨' ? [...new Set
 
 const GOAL_NAME = { 근비대: '벌크업', 근력: '스트렝스', 체력: '커팅' };
 
-export function generateRoutines(exercises, { equipment, goal, days, minutes, split: mode = 'full', pastHist }) {
+export function generateRoutines(exercises, { equipment, goal, days, minutes, split: mode = 'full', pastHist, gym = false }) {
   const gw = genWeights(pastHist); // 과거 기록: 많이 해본 종목·약했던 부위를 살짝 앞으로
   const avail = exercises.filter((e) => e.pattern && canDo(e, equipment));
   const full = mode === 'full';
@@ -142,7 +142,7 @@ export function generateRoutines(exercises, { equipment, goal, days, minutes, sp
   const used = new Set();
   // 무게를 올릴 수 있는 덤벨 종목을 먼저, 체력 목표면 맨몸 먼저. 이미 다른 날 쓴 종목은 뒤로.
   let prev = new Set(); // 매일 전신: 바로 전날 종목은 피하고, 그 전 종목은 살짝만 뒤로
-  const rank = (e) => (full ? (prev.has(e.id) ? 10 : used.has(e.id) ? 0.8 : 0) : (used.has(e.id) ? 10 : 0)) + (goal === '체력' ? (e.kind === 'w' ? 1 : 0) : (e.kind === 'w' ? 0 : 1)) - (e.needs?.includes('벤치') && !ISO.has(e.pattern) ? 0.5 : 0) - (goal === '근비대' && STRETCH.has(e.name) ? 0.3 : 0) - (e.needs?.includes('복근롤러') ? 1.5 : 0) - (gw ? Math.min(0.4, (gw.fam[e.name] ?? 0) / 500) + (gw.weak.includes(e.part) ? 0.3 : 0) : 0); // 벤치·롤러 있으면 그 종목 우선 (가동범위·강도 큼)
+  const rank = (e) => (full ? (prev.has(e.id) ? 10 : used.has(e.id) ? 0.8 : 0) : (used.has(e.id) ? 10 : 0)) + (goal === '체력' ? (e.kind === 'w' ? 1 : 0) : (e.kind === 'w' ? 0 : 1)) - (e.needs?.includes('벤치') && !ISO.has(e.pattern) ? 0.5 : 0) - (goal === '근비대' && STRETCH.has(e.name) ? 0.3 : 0) - (e.needs?.includes('복근롤러') ? 1.5 : 0) - (gym && e.needs?.includes('헬스장') ? 3 : 0) - (gw ? Math.min(0.4, (gw.fam[e.name] ?? 0) / 500) + (gw.weak.includes(e.part) ? 0.3 : 0) : 0); // 벤치·롤러 있으면 그 종목 우선 (가동범위·강도 큼)
   const routines = split.days.map(([name, key]) => {
     const n = COUNT[minutes] ?? 5;
     const items = [];

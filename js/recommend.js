@@ -29,7 +29,8 @@ export function recommendToday(state, now = new Date()) {
   const lastIds = new Set((done[0]?.entries ?? []).map((e) => e.exerciseId));
   const ago = (r) => { const w = done.find((x) => x.routineId === r.id); return w ? (now - new Date(w.date)) / 36e5 : Infinity; };
   let pick = null;
-  for (const r of state.routines) {
+  const mine = state.routines.filter((r) => !!r.gym === !!state.settings.gymHome);
+  for (const r of mine) {
     const parts = [...new Set(r.items.map((i) => partOf[i.exerciseId]).filter(Boolean))];
     if (!parts.length) continue;
     const overlap = r.items.filter((i) => lastIds.has(i.exerciseId)).length / r.items.length;

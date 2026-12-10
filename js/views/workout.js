@@ -13,6 +13,7 @@ import { targetTags, countNote } from '../target.js';
 import { historyStart, rampInfo } from '../pasthist.js';
 import { setupForm } from './setup.js';
 import { quickPlan } from '../generator.js';
+import { buildGymRoutines, untouched, inMode } from '../gymroutine.js';
 import { ROTATE_DAYS } from '../rotate.js';
 import { reportUi } from './stats.js';
 import { routineLoad, adjustSets, volumeChallenge, weekHeat } from '../stats.js';
@@ -84,7 +85,7 @@ function planRequest(s) {
   const r = recommendToday(s).routine;
   if (!r || r.id === 'mini') return;
   const plan = adjustSets(s, r.items).map((it) => { const p = plannedSet(null, { exerciseId: it.exerciseId, target: { sets: it.sets, reps: it.reps } }); return { exerciseId: it.exerciseId, name: exName(it.exerciseId), w: p.w, r: p.r, sets: it.sets }; });
-  (s.aiReqs ??= []).push({ id: uid(), type: 'plan', for: tomorrowKey(), routineId: r.id, plan, createdAt: new Date().toISOString(), status: 'queued' });
+  (s.aiReqs ??= []).push({ id: uid(), type: 'plan', for: tomorrowKey(), routineId: r.id, gym: !!s.settings.gymHome, plan, createdAt: new Date().toISOString(), status: 'queued' });
 }
 
 // 덤벨 원판 갈아끼우기 최소화: 큰 근육 종목 → 작은 근육 종목 순서는 지키고, 각 묶음 안에서 무게 내림차순(원판을 빼기만 하게)
@@ -627,6 +628,7 @@ function workoutView(wo) {
   const title = wo.orig ? '기록 수정' : wo.pending ? '오늘 운동' : '운동 중';
   return `<div class="row"><div><p class="eyebrow">${fmtDate(wo.date)}</p><h1 class="hello">${title}</h1></div>${wo.orig ? '' : `<span class="pill" id="elapsed">${wo.pending && !wo.timed ? '시작 전' : ''}</span>`}</div>
     ${wo.pending && !wo.orig ? preSummary(wo) : ''}
+    ${(() => { const r = !wo.orig && srcRoutine(wo); return r && !inMode(store.state, r) && !untouched(wo) ? `<section class="card"><p class="small">${store.state.settings.gymHome ? '헬스장' : '홈트'} 모드로 바뀌었어. 남은 종목을 새 루틴으로 바꿀까?</p><p class="muted small">한 세트라도 한 종목은 그대로 둬</p><button class="big primary" data-act="swapToMode">새 루틴으로 바꾸기</button></section>` : ''; })()}
     ${rampCard()}
     ${warmupCard(wo)}
     ${wo.pending ? planChooser(wo) : ''}
@@ -829,7 +831,30 @@ function swapEntry(i, id) {
 }
 
 export const workoutActions = {
-  toggleGym() { const st = store.state.settings; setGym(st, !st.gymHome); toast(st.gymHome ? '헬스장 모드 켰어' : '홈트 장비로 돌아왔어'); commit(); },
+  toggleGym() {
+    const s = store.state, st = s.settings;
+    setGym(st, !st.gymHome);
+    if (st.gymHome && !buildGymRoutines(s)) { setGym(st, false); return toast('헬스장 장비로 만들 수 있는 루틴이 없어'); }
+    const rec = recommendToday(s), wo = active(), msg = st.gymHome ? '헬스장 모드 켰어' : '홈트 장비로 돌아왔어';
+    if (untouched(wo) && rec.routine) { // 아직 시작 전이면 바로 새 루틴으로 교체
+      const before = wo.entries.map((e) => exName(e.exerciseId));
+      wo.routineId = rec.routine.id; wo.entries = entriesFor(wo.id, rec.routine);
+      const add = wo.entries.map((e) => exName(e.exerciseId)).filter((n) => !before.includes(n));
+      toast(`${msg}. 오늘 운동 바뀜: ${add.slice(0, 3).join(', ') || '같은 종목'}${add.length > 3 ? ` 외 ${add.length - 3}` : ''}`);
+    } else {
+      const names = rec.routine ? todayItems(rec.routine).map((i) => exName(i.exerciseId)) : [];
+      toast(`${msg}. 오늘 운동: ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` 외 ${names.length - 3}` : ''}`);
+    }
+    commit();
+  },
+  swapToMode() { // 이미 시작한 운동: 한 세트라도 한 종목은 두고 나머지만 새 루틴으로
+    const s = store.state, wo = active(), rec = recommendToday(s);
+    if (!wo || !rec.routine) return;
+    const keep = wo.entries.filter((e) => e.sets.length), have = new Set(keep.map((e) => e.exerciseId));
+    wo.routineId = rec.routine.id;
+    wo.entries = [...keep, ...entriesFor(wo.id, rec.routine).filter((e) => !have.has(e.exerciseId))];
+    focus.i = 0; toast('새 루틴으로 바꿨어'); commit();
+  },
   noteOpen({ ex }) { openNoteSheet(ex); },
   exInfoOpen({ ex, i }) { const wo = active(); openExInfo(ex, (id) => swapEntry(Number(i), id), '교체', wo.entries.map((x) => x.exerciseId)); },
   noteClose() { closeNoteSheet(); },
