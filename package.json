@@ -5,6 +5,8 @@
   "scripts": {
     "start": "npx --yes serve -l 5173 .",
     "test": "node --test --test-reporter=dot test/*.test.js",
-    "bump": "node scripts/bump-sw.mjs"
+    "bump": "node scripts/bump-sw.mjs",
+    "ship-check": "node scripts/ship-check.mjs",
+    "ingr-audit": "node scripts/ingr-audit.mjs"
   }
 }
