@@ -1,5 +1,6 @@
 // 식단 계산 (순수 함수): 하루 목표, 하루 합계
 import { weightTrend } from './stats.js';
+import { item, totals } from './ingredients.js';
 import { STORAGES, storageOf, warnable, guessStorage } from './fridge.js';
 
 const KG_KCAL = 32; // 매일 운동하는 사람 유지 칼로리 대략 체중×32 (나이·키·활동량에 따라 ±10%)
@@ -152,6 +153,12 @@ export function expiringSoon(pantry = [], todayStr, n = 3) {
 }
 export const stockOf = (pantry, name) => pantry.find((x) => norm(x.name) === norm(name));
 
+// AI가 재료 목록(uses)을 줬고 양 있는 재료가 전부 재료표에 있으면 AI 추정 대신 재료 양 × 재료표로 계산 (하나라도 모르면 null → AI 값 그대로)
+function tableNutri(uses) {
+  if (!Array.isArray(uses) || !uses.length) return null;
+  const rows = uses.filter((u) => u?.name && +u.qty > 0).map((u) => item(u.name, u.qty, u.unit));
+  return rows.length && rows.every((x) => x.per) ? totals(rows) : null;
+}
 // 말로 적은 메모의 AI 결과 반영: { pantry: [{ name, qty(+/-), unit }], meals: [{ name, serving, kcal, p, c, f, slot, date }] }
 // 되돌릴 수 있게 무엇을 했는지 돌려줌. at = { slot, date }: 끼니 추가 화면에서 적은 건 그 끼니·날짜로 고정
 // day: AI가 날짜를 안 줬을 때 쓸 날(보낸 날). 22시 이후 보낸 건 다음날 아침에 처리돼도 보낸 날로 들어가게
@@ -168,7 +175,8 @@ export function applyNote(state, res, newId, at = {}, day) {
     const m = { ...m0, ...at };
     const id = newId();
     if (state.meals.some((x) => x.id === id)) { done.meals.push(id); continue; } // 이미 반영됨
-    state.meals.push({ id, date: m.date || day, slot: m.slot || '간식', qty: 1, name: m.name, serving: m.serving ?? '', kcal: +m.kcal || 0, p: +m.p || 0, c: +m.c || 0, f: +m.f || 0, water: estWater(m), ...brothFields(m), ai: true });
+    const n = tableNutri(m.uses);
+    state.meals.push({ id, date: m.date || day, slot: m.slot || '간식', qty: 1, name: m.name, serving: m.serving ?? '', kcal: n?.kcal ?? (+m.kcal || 0), p: n?.p ?? (+m.p || 0), c: n?.c ?? (+m.c || 0), f: n?.f ?? (+m.f || 0), water: estWater(m), ...brothFields(m), ...(n ? { uses: m.uses.map(({ name, qty, unit }) => ({ name, qty, unit })) } : {}), ai: true });
     done.meals.push(id);
   }
   return done;

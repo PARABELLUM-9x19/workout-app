@@ -212,3 +212,13 @@ test('renameStock: 이름만 바뀌고 칸·아이콘 유지, 같은 이름은 �
   assert.equal(renameStock(p, 'a', '생강 가루'), 'merged');
   assert.equal(p.length, 1); assert.equal(p[0].qty, 3);
 });
+
+test('applyNote: 재료 목록(uses)이 다 표에 있으면 AI 숫자 대신 재료 기준 계산', () => {
+  const st = { pantry: [], meals: [] };
+  applyNote(st, { meals: [{ name: '닭 구이', kcal: 100, p: 5, c: 0, f: 1, uses: [{ name: '닭가슴살', qty: 200, unit: 'g' }] }] }, () => 'm1', {}, '2026-12-10');
+  assert.equal(st.meals[0].kcal, 218);
+  assert.equal(st.meals[0].p, 46);
+  const st2 = { pantry: [], meals: [] };
+  applyNote(st2, { meals: [{ name: '비밀 요리', kcal: 100, p: 5, c: 0, f: 1, uses: [{ name: '정체불명 재료', qty: 200, unit: 'g' }] }] }, () => 'm2', {}, '2026-12-10');
+  assert.equal(st2.meals[0].kcal, 100);
+});
