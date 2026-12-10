@@ -32,9 +32,9 @@ test('recipeItems: 처음 열면 레시피 합계 그대로, 모르는 재료는
   assert.equal(totals(items).p, 46);
 });
 
-test('recipeItems: 모르는 재료 없으면 표 값을 레시피 합계에 맞춤', () => {
+test('recipeItems: 모르는 재료 없으면 표 값 그대로 (레시피 합계에 안 맞춤)', () => {
   const r = { kcal: 300, p: 30, c: 0, f: 5, uses: [{ name: '닭가슴살', qty: 100, unit: 'g' }, { name: '달걀', qty: 1, unit: '개' }] };
-  assert.deepEqual(Object.values(totals(recipeItems(r))).slice(0, 2), [300, 30]);
+  assert.deepEqual(Object.values(totals(recipeItems(r))).slice(0, 2), [182, 29.2]);
 });
 
 test('mineItems: 원본 재료는 원본 영양, 새 재료는 표', () => {
@@ -84,9 +84,9 @@ test('deductPantry: 같은 재료(계란=달걀), 단위 달라도 무게로', (
   assert.equal(searchIngr('닭')[0].name, '닭가슴살');
 });
 
-test('recipeItems: 표 재료만으로 넘치면 줄여서 레시피 합계에 맞춤', () => {
+test('recipeItems: 표 재료만으로 넘치면 줄이지 않고 표 값 그대로', () => {
   const r = { kcal: 200, p: 10, c: 5, f: 10, uses: [{ name: '두부', qty: 200, unit: 'g' }, { name: '달걀', qty: 2, unit: '개' }, { name: '비밀소스', qty: 20, unit: 'g' }] };
-  assert.equal(totals(recipeItems(r)).kcal, 200);
+  assert.equal(totals(recipeItems(r)).kcal, 313);
 });
 
 test('scaleQty/scaleUses: 인분 바꾸면 개수는 0.5 단위, g은 정수', () => {
@@ -173,5 +173,5 @@ test('recipeItems: servings 2인 레시피는 재료 통째 양을 1인분으로
   const r = { kcal: 680, p: 40, c: 38, f: 36, servings: 2, uses: [{ name: '닭다리살', qty: 500, unit: 'g' }, { name: '마요네즈', qty: 5, unit: '큰술' }] };
   const rows = recipeItems(r);
   assert.equal(rows[0].qty, 250);
-  assert.equal(totals(rows).kcal, 680);
+  assert.equal(Math.round(rows[0].per.kcal * rows[0].qty), 313); // 닭다리살 250g = 125*2.5, 레시피 합계로 안 깎임
 });
