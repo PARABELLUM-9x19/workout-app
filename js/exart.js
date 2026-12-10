@@ -33,7 +33,7 @@ export const MUSCLES = {
   '고블릿 스쿼트': squat, '맨몸 스쿼트': squat, '점프 스쿼트': M('quadriceps', 'gluteal hamstring calves'), '월 싯': M('quadriceps', 'gluteal'),
   '덤벨 루마니안 데드리프트': M('hamstring gluteal', 'lower_back forearm'),
   '덤벨 런지': lunge, '맨몸 런지': lunge, '리버스 런지': lunge, '덤벨 불가리안 스플릿 스쿼트': lunge, '맨몸 불가리안 스플릿 스쿼트': lunge, '덤벨 스텝업': lunge,
-  '덤벨 벤트오버 로우': row, '원암 덤벨로우': row, '벤치 원암 덤벨로우': row, '체스트 서포티드 로우': row,
+  '덤벨 벤트오버 로우': row, '원암 덤벨로우': row, '벤치 원암 덤벨로우': row, '인클라인 원암 덤벨로우': row,
   '사이드 레터럴 레이즈': lat, '인클라인 사이드 레터럴 레이즈': lat, '벤트오버 리어 델트 플라이': rear, '체스트 서포티드 리어 델트 플라이': rear,
   '덤벨 플라이': fly, '인클라인 덤벨 플라이': fly, '덤벨 플로어 플라이': fly,
   '덤벨 숄더프레스': ohp, '시티드 덤벨 숄더프레스': ohp, '아놀드 프레스': ohp,
