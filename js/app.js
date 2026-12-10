@@ -84,6 +84,17 @@ document.addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerT
 }
 
 window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
+// 보던 화면 기억: 앱이 백그라운드에서 종료돼 다시 떠도 같은 화면·스크롤로 복귀 (6시간 넘으면 홈)
+const VIEW_KEY = 'fitlog-lastview';
+const saveView = () => { try { localStorage.setItem(VIEW_KEY, JSON.stringify({ h: location.hash, y: window.scrollY, t: Date.now() })); } catch {} };
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveView(); });
+window.addEventListener('pagehide', saveView);
+window.addEventListener('hashchange', saveView);
+let restoreY = 0;
+try {
+  const v = JSON.parse(localStorage.getItem(VIEW_KEY) || 'null');
+  if (v && !location.hash && !location.search && Date.now() - v.t < 6 * 3600e3) { history.replaceState(null, '', v.h || location.pathname); restoreY = v.y || 0; }
+} catch {}
 // 새로 연 창이 주인. 이전 창은 가림막 띄우고 저장·동기화 멈춤 → '여기서 계속하기' 누르면 최신 기록 불러와서 다시 주인
 claim();
 const $away = document.getElementById('away');
@@ -97,6 +108,7 @@ $away.querySelector('button').addEventListener('click', () => {
 // 4주마다 고립 종목 교체 (열 때, 다시 볼 때)
 const rotateNow = () => rotate(store.state, today()) && commit();
 render();
+if (restoreY) requestAnimationFrame(() => window.scrollTo(0, restoreY));
 rotateNow();
 
 // 기록 동기화: 열 때, 다시 볼 때, 바뀐 뒤 4초
