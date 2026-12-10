@@ -63,3 +63,8 @@ test('예전 세트를 운동 기록으로: 날짜별, 웜업 구분, 다시 넣
   assert.ok(st.exercises.find((e) => e.name === '티바로우' && e.custom));
   assert.equal(appNameOf('풀 업'), '풀업');
 });
+
+test('가져온 과거 운동(fleek-)은 복귀 램프 주차에 안 셈', () => {
+  const st = { pastHist: parseFleek(csv), workouts: [{ id: 'fleek-2025-06-01', finished: true, date: '2025-06-01T12:00:00.000Z' }] };
+  assert.equal(rampFactor(st, new Date('2026-12-10')), 0.55);
+});

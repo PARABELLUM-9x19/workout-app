@@ -94,7 +94,7 @@ export function rampFactor(state, now = new Date()) {
   const h = state.pastHist;
   const gap = h?.to ? (now - new Date(h.to)) / 864e5 : 999;
   const start = gap >= 120 ? 0.55 : gap >= 45 ? 0.7 : 0.85;
-  const first = state.workouts.filter((w) => w.finished).map((w) => w.date).sort()[0];
+  const first = state.workouts.filter((w) => w.finished && !String(w.id).startsWith('fleek-')).map((w) => w.date).sort()[0];
   const weeks = first ? Math.max(0, Math.floor((now - new Date(first)) / 6048e5)) : 0;
   return Math.min(0.9, start + weeks * 0.07);
 }
