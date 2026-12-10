@@ -610,8 +610,8 @@ function ingList() {
   const b = ui.b, s = store.state;
   const list = b.q.trim() ? searchIngr(b.q, s.pantry ?? [], s.myIngr ?? []).slice(0, 12)
     : [...(s.myIngr ?? []).map((x) => ({ name: x.name, unit: x.unit, mine: true })), ...searchIngr('', s.pantry ?? []).filter((x) => x.pantry)].slice(0, 12);
-  if (!list.length) return b.q.trim() ? `<p class="muted small">표에 없어.</p><button class="chip on" data-act="bNewIngr" data-name="${esc(b.q.trim())}">+ ‘${esc(b.q.trim())}’ 직접 추가 (영양 값 넣기)</button>` : '<p class="muted small">재료 이름을 쳐봐. 냉장고 재료·내 재료는 여기 먼저 떠.</p>';
-  return list.map((x) => `<button class="chip" data-act="bAdd" data-name="${esc(x.name)}" data-unit="${esc(x.unit)}">${esc(x.name)}${x.pantry ? ' · 냉장고' : x.mine ? ' · 내 재료' : ''}</button>`).join('');
+  if (!list.length) return b.q.trim() ? `<p class="muted small">표에 없어.</p><button class="chip on" data-act="bNewIngr" data-name="${esc(b.q.trim())}">+ ‘${esc(b.q.trim())}’ 직접 추가 (영양 값 넣기)</button>` : '<p class="muted small">재료 이름을 쳐봐. 재고 재료·내 재료는 여기 먼저 떠.</p>';
+  return list.map((x) => `<button class="chip" data-act="bAdd" data-name="${esc(x.name)}" data-unit="${esc(x.unit)}">${esc(x.name)}${x.pantry && b.q.trim() ? ` · 재고 ${STORAGES.find((z) => z[0] === storageOf(x))[2]}` : x.mine ? ' · 내 재료' : ''}</button>`).join('');
 }
 const firstQty = (unit) => ({ g: 100, ml: 200, kg: 0.1, L: 0.2 })[unit] ?? 1;
 
