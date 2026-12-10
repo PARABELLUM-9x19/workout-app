@@ -271,7 +271,7 @@ export function searchIngr(q, pantry = [], mine = []) {
 function searchIngr0(q, pantry, mine) {
   const m = matcher(q);
   const fromMine = mine.filter((x) => m(x.name)).map((x) => ({ name: x.name, unit: x.unit, mine: true }));
-  const fromPantry = pantry.filter((x) => m(x.name)).map((x) => ({ name: x.name, unit: x.unit === 'kg' ? 'g' : x.unit === 'L' ? 'ml' : x.unit, pantry: true }));
+  const fromPantry = pantry.filter((x) => m(x.name)).map((x) => ({ name: x.name, unit: x.unit === 'kg' ? 'g' : x.unit === 'L' ? 'ml' : x.unit, pantry: true, storage: x.storage }));
   const starts = (x) => (norm(x.name).startsWith(norm(q)) || chosung(norm(x.name)).startsWith(norm(q)) ? 0 : 1);
   const fromTable = INGREDIENTS.filter((x) => !fromPantry.some((y) => findIngr(y.name) === x) && (m(x.name) || x.alias.some(m))).sort((a, b) => starts(a) - starts(b) || a.name.length - b.name.length).map((x) => ({ name: x.name, unit: DEF_UNIT[x.name] ?? 'g' }));
   return [...fromMine, ...fromPantry.filter((x) => !fromMine.some((y) => norm(y.name) === norm(x.name))), ...fromTable];
