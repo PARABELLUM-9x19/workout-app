@@ -737,6 +737,7 @@ function addMeal(food) {
 }
 
 export const dietActions = {
+  noteClose() { if (ui.link) closeLinkSheet(); else if (stockSheet) closeStock(); else { const box = document.getElementById('sheet'); box.hidden = true; box.innerHTML = ''; document.body.classList.remove('sheet-on'); } },
   dietDay({ d }) { const n = shift(day(), Number(d)); ui.day = n >= today() ? null : n; render(); },
   dietOpenAdd({ slot }) { ui.q = ''; go(`#dietadd/${encodeURIComponent(slot)}`); },
   dietBack() { ui.q = ''; ui.talk = false; go('#diet'); },
