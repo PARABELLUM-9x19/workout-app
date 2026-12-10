@@ -179,6 +179,14 @@ label.check input { width: 20px; height: 20px; margin: 0; accent-color: var(--ac
 .filebtn { cursor: pointer; font-weight: 600; color: var(--fg); background: transparent; border: 1px solid var(--line2); }
 details summary { cursor: pointer; list-style: none; padding: 6px 0; }
 details summary::-webkit-details-marker { display: none; }
+.recipe-card .recipe-fold > summary { display: block; padding: 0; }
+.recipe-card .recipe-fold > summary .row { margin: 0 0 6px; }
+.recipe-card .recipe-macro { line-height: 1.4; }
+.recipe-card .recipe-detail { padding-top: 8px; }
+.ingredient-link { display: inline; padding: 0; border: 0; border-radius: 0; background: none; color: inherit; font: inherit; text-align: left; text-decoration: underline dotted; text-underline-offset: 3px; cursor: pointer; }
+.ingredient-link.stk-none { color: var(--danger, #ff4d6d); }
+.ingredient-link.stk-low { color: var(--warn); }
+
 details summary::after { content: "›"; display: inline-block; margin-left: 6px; transition: transform .2s; }
 details[open] summary::after { transform: rotate(90deg); }
 .ai-fold summary { display: flex; align-items: center; gap: 10px; padding: 0; }
