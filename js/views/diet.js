@@ -556,7 +556,9 @@ export function buildView() {
   const t = totals(b.items);
   const r = b.src ? recipeOf(b.src, b.i) : null;
   const unknown = b.items.filter((x) => !x.per && x.qty > 0).length;
-  const inPantry = (x) => (s.pantry ?? []).some((y) => y.name === x.name || (findIngr(y.name) && findIngr(y.name) === findIngr(x.name)));
+  const pantryOf = (x) => (s.pantry ?? []).find((y) => y.name === x.name || (findIngr(y.name) && findIngr(y.name) === findIngr(x.name)));
+  const inPantry = (x) => !!pantryOf(x);
+  const stgTag = (x) => { const y = pantryOf(x); return y ? ` <span class="tag">${{ fridge: '냉장고', freezer: '냉동', room: '실온' }[storageOf(y)] ?? '냉장고'}</span>` : ''; };
   const done = doneSet(b), nDone = b.items.filter((x) => done.has(x.name)).length;
   return `<div class="row"><h2>${esc(b.title || '재료로 만들기')}${b.serv && b.serv !== 1 ? ` <small class="muted">${b.serv}인분</small>` : ''}</h2><button class="icon" data-act="bClose" aria-label="닫기">✕</button></div>
     <div class="chips">${SLOTS.map((m) => `<button class="chip ${b.slot === m ? 'on' : ''}" data-act="bSlot" data-v="${m}">${m}</button>`).join('')}</div>
@@ -566,7 +568,7 @@ export function buildView() {
       <ol class="small">${r.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>
       ${b.serv && b.serv !== 1 ? '<p class="small muted">글 속 숫자는 원본 기준이야. 실제 양은 아래 재료 줄을 봐.</p>' : ''}${r.source ? `<p class="small"><a href="${esc(r.source)}" target="_blank" rel="noopener">원본 보기</a></p>` : ''}</details>` : ''}
     <section class="card">${b.items.length ? `<p class="small muted" id="bDoneN">넣은 재료 ${nDone}/${b.items.length}</p>` : ''}${b.items.map((x, i) => `<div class="ing ${x.qty ? '' : 'off'} ${done.has(x.name) ? 'cooked' : ''}" id="bRow${i}">
-        <div class="ing-top"><button class="ck" data-act="bDone" data-i="${i}" aria-pressed="${done.has(x.name)}" aria-label="${esc(x.name)} 넣음">${done.has(x.name) ? '✓' : ''}</button><span class="ing-nm">${esc(x.name)}${x.est ? ' <span class="tag">추정</span>' : ''}${!x.per ? ' <span class="tag">영양 모름</span>' : ''}${inPantry(x) ? ' <span class="tag">냉장고</span>' : ''}${x.blank ? ' <span class="tag warn">레시피에 양 없음</span>' : ''}${x.qty && unitGuess(x.name, x.unit) ? ' <span class="tag">환산 추정</span>' : ''}</span>
+        <div class="ing-top"><button class="ck" data-act="bDone" data-i="${i}" aria-pressed="${done.has(x.name)}" aria-label="${esc(x.name)} 넣음">${done.has(x.name) ? '✓' : ''}</button><span class="ing-nm"><span id="bNm${i}" class="stk-${stockOf(x)}">${esc(x.name)}</span>${x.est ? ' <span class="tag">추정</span>' : ''}${!x.per ? ' <span class="tag">영양 모름</span>' : ''}${stgTag(x)}${x.blank ? ' <span class="tag warn">레시피에 양 없음</span>' : ''}${x.qty && unitGuess(x.name, x.unit) ? ' <span class="tag">환산 추정</span>' : ''}</span>
           <span class="small muted" id="bLine${i}">${lineOf(x)}</span></div>
         <div class="ing-ctl"><button class="icon" data-act="bStep" data-hold="1" data-i="${i}" data-d="-1" aria-label="${esc(x.name)} 줄이기">−</button>
           <label class="ing-q"><input id="bIn${i}" inputmode="decimal" value="${fmtN(x.qty)}" data-change="bQty" data-i="${i}" aria-label="${esc(x.name)} 양"><select data-change="bUnit" data-i="${i}" aria-label="${esc(x.name)} 단위">${unitOpts(x.name, x.unit).map((u) => `<option value="${esc(u)}" ${u === x.unit ? 'selected' : ''}>${esc(UNIT_LABEL[u] ?? u)}</option>`).join('')}</select></label>
@@ -602,6 +604,7 @@ function refreshBuild(i) {
   $(`bIn${i}`).value = fmtN(x.qty);
   $(`bLine${i}`).textContent = lineOf(x);
   $(`bRow${i}`).classList.toggle('off', !x.qty);
+  $(`bNm${i}`).className = `stk-${stockOf(x)}`;
   if (!$('bLogBtn')) return;
   $('bLogBtn').textContent = logLabel(b, t);
   $('bLogBtn').disabled = !b.items.some((y) => y.qty);
