@@ -81,7 +81,8 @@ test('deductPantry: 같은 재료(계란=달걀), 단위 달라도 무게로', (
   assert.equal(pantry[0].qty, 0.5);
   assert.equal(pantry[1].qty, 8);
   assert.equal(pantry.length, 2);
-  assert.equal(searchIngr('닭')[0].name, '닭가슴살');
+  const chick = searchIngr('닭').map((x) => x.name);
+  assert.ok(chick.includes('닭가슴살') && chick.includes('닭다리살') && chick.includes('닭날개'));
 });
 
 test('recipeItems: 표 재료만으로 넘치면 줄이지 않고 표 값 그대로', () => {
