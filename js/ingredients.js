@@ -221,9 +221,7 @@ export function recipeItems(recipe, uses = recipe.uses ?? []) {
     for (const x of unknown) x.per ??= { kcal: 0, p: 0, c: 0, f: 0, w: 0 };
     if (unkG > 0 && have <= want) {
       for (const x of unknown) x.per[k] = ((want - have) * (x.g / unkG)) / x.qty;
-    } else if (have > 0) { // 표 재료만으로 이미 넘치면 표 재료를 줄여 맞춤 (모르는 재료는 0)
-      for (const x of known) if (x.qty > 0) x.per = { ...x.per, [k]: x.per[k] * (want / have) }; // 양 비어 있던 재료는 표 값 그대로 (채우면 표대로 더해짐)
-    }
+    } // 표 재료만으로 이미 레시피 합계를 넘거나 같으면 표 값 그대로: 재료 기준이 정확하니 레시피 합계에 맞춰 깎지 않음 (모르는 재료는 0)
   }
   for (const x of unknown) { x.per.w = (x.g * 0.6) / x.qty; x.est = true; } // 모르는 재료 수분은 무게의 60%로
   return rows.map(({ g, ...x }) => x);
