@@ -156,3 +156,10 @@ test('없는 재료: 보관 위치 무관·양념·동의어는 빼고, 소스�
   assert.deepEqual(_sm(miss, pantry).map((x) => x.name), ['대파', '토마토']);
   assert.equal(_same('다진마늘', '마늘'), true);
 });
+
+import { deductPantry as _dp } from '../js/ingredients.js';
+test('재료 차감: 냉장·냉동에 나뉜 같은 재료는 이어서 뺌', () => {
+  const p = [{ name: '달걀', qty: 6, unit: '개' }, { name: '달걀', qty: 4, unit: '개', storage: 'freezer' }];
+  _dp(p, [{ name: '계란', qty: 8, unit: '개' }]);
+  assert.deepEqual(p.map((x) => x.qty), [2]);
+});

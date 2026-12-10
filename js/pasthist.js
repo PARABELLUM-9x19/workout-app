@@ -90,14 +90,18 @@ export function mappedBest(hist) {
 }
 
 // 복귀 램프: 오래 쉬었을수록 낮게 시작해 앱에서 운동한 주마다 올림 (최대 과거 10회 무게의 90%)
-export function rampFactor(state, now = new Date()) {
+// 규칙: 마지막 과거 기록이 4개월+ 전 55%, 6주+ 70%, 아니면 85%, 앱에서 운동한 주마다 +7%
+export function rampInfo(state, now = new Date()) {
   const h = state.pastHist;
   const gap = h?.to ? (now - new Date(h.to)) / 864e5 : 999;
   const start = gap >= 120 ? 0.55 : gap >= 45 ? 0.7 : 0.85;
   const first = state.workouts.filter((w) => w.finished && !String(w.id).startsWith('fleek-')).map((w) => w.date).sort()[0];
   const weeks = first ? Math.max(0, Math.floor((now - new Date(first)) / 6048e5)) : 0;
-  return Math.min(0.9, start + weeks * 0.07);
+  const total = Math.ceil((0.9 - start) / 0.07 - 1e-9);
+  const factor = Math.min(0.9, start + weeks * 0.07);
+  return { start, weeks: Math.min(weeks, total), total, factor, done: factor >= 0.9 - 1e-9 };
 }
+export const rampFactor = (state, now = new Date()) => rampInfo(state, now).factor;
 
 // 처음 하는 종목의 시작 무게. 과거 기록 매핑이 없으면 null
 export function historyStart(state, ex, now = new Date()) {

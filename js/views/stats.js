@@ -1,12 +1,14 @@
 // 통계 탭: 부위 균형, 주간 추이, 종목별 추이, 체중
 import { PARTS, WEEKLY_SET_TARGET, MUSCLES, volumeZone } from '../config.js';
 import { store, render, esc, unit, fmtDate, lineChart, bar, exById, fmtSet } from '../store.js';
-import { exerciseHistory, weeklySummary, partSets, muscleSets, workoutVolume, prBoard, monthSummary, compareLine } from '../stats.js';
+import { exerciseHistory, weeklySummary, partSets, muscleSets, workoutVolume, prBoard, monthSummary, compareLine, exerciseTrend } from '../stats.js';
 import { bodyCard, bodyActions } from './bodycard.js';
 import { weeklyReport } from '../report.js';
 import { cardioMonth } from '../cardio.js';
 
 let statsEx = null;
+let exDays = 90;
+const EX_RANGES = [[90, '3개월'], [365, '1년'], [0, '전체']];
 export const reportUi = { offset: 0 };
 
 export function statsView() {
@@ -49,9 +51,13 @@ export function statsView() {
     <section class="card"><h3>주간 세트</h3>
       ${weeks.slice().reverse().map((w, i) => `<div class="kv"><span class="small">${i === weeks.length - 1 ? '이번 주' : w.start.toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' })}</span>${bar((w.sets / maxSets) * 100)}<span class="small">${w.count}회 ${w.sets}세트</span></div>`).join('')}
       <p class="muted small">누적 ${done.length}회 · 총 볼륨 ${done.reduce((n, w) => n + workoutVolume(w), 0).toLocaleString()}${unit()}</p></section>
-    ${withData.length ? `<section class="card"><h3>종목별 추이</h3>
+    ${withData.length ? `<section class="card"><div class="row"><h3>종목별 추이</h3>
+      <div class="seg-s">${EX_RANGES.map(([d, l]) => `<button class="${exDays === d ? 'on' : ''}" data-act="exRange" data-d="${d}">${l}</button>`).join('')}</div></div>
       <select data-change="statsEx">${withData.map((x) => `<option value="${x.id}" ${x.id === statsEx ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
-      ${lineChart(hist.map((h) => ({ t: h.date, v: h.best })), ex?.kind === 'w' ? unit() : ex?.kind === 't' ? '초' : '회')}
+      ${(() => { const u = ex?.kind === 'w' ? unit() : ex?.kind === 't' ? '초' : '회'; const t = exerciseTrend(hist, ex?.kind ?? 'w', exDays);
+        return `<div class="tiles"><div class="tile"><span class="small muted">${ex?.kind === 'w' ? '최고 무게' : '최고 기록'}</span><b>${t.best?.v ?? '–'}<small>${t.best ? u : ''}</small></b><span class="small muted">${t.best ? fmtDate(t.best.date) : '이 기간 기록 없음'}</span></div>
+        <div class="tile"><span class="small muted">신기록(PR)</span><b>${t.prs}<small>번</small></b><span class="small muted">${t.delta == null ? '변화 없음' : `${t.delta > 0 ? '▲' : t.delta < 0 ? '▼' : ''} ${Math.abs(t.delta)}${u} (기간 시작 대비)`}</span></div></div>
+        ${lineChart(t.pts.map((p) => ({ t: p.date, v: p.v })), ex?.kind === 'w' ? `최고 ${u}` : u, { empty: '이 기간엔 기록이 2개 미만이야.' })}`; })()}
       <table><tr><th>날짜</th><th>최고 세트</th><th>${label}</th></tr>
       ${hist.slice(-10).reverse().map((h) => `<tr><td>${fmtDate(h.date)}</td><td>${fmtSet(ex, h.top, true)}</td><td>${h.best}</td></tr>`).join('')}</table>
     </section>` : '<p class="muted">운동을 끝내면 종목별 추이가 여기 나와.</p>'}
@@ -80,4 +86,5 @@ export const statsActions = {
   reportWeek({ o }) { reportUi.offset = Number(o); render(); },
   ...bodyActions,
   statsEx(_, el) { statsEx = el.value; render(); },
+  exRange({ d }) { exDays = Number(d); render(); },
 };

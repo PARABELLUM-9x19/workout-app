@@ -755,3 +755,6 @@ button.shelf-h { width: 100%; background: none; border: 0; padding: 4px 2px; mar
 .small b.ok { color: var(--ok); }
 .link.warn { color: var(--warn); }
 .stock-name { flex: 1; min-width: 0; font-size: 1.1rem; }
+.ramp .hero { font-size: 2.2rem; font-weight: 600; letter-spacing: -0.02em; margin: 2px 0 8px; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.ramp .hero small { font-size: .8rem; font-weight: 500; color: var(--muted); margin-left: 2px; }
+.ramp-r { text-align: right; } .ramp-r b { display: block; font-size: 1.5rem; font-weight: 600; font-variant-numeric: tabular-nums; }
