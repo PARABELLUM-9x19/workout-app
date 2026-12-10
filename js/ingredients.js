@@ -311,7 +311,9 @@ export function deductPantry(pantry, uses) {
     if (!(rem > 0)) continue;
     const ing = findIngr(u.name);
     // 냉장·냉동·실온에 나뉘어 있어도 합쳐서 뺌: 앞 칸이 모자라면 다음 칸에서 이어서
-    const xs = pantry.filter((y) => norm(y.name) === norm(u.name) || (ing && findIngr(y.name) === ing));
+    // 순서: 이름이 정확히 같은 것 먼저 → 소비기한 빠른 것(기한 없으면 뒤) → 나머지 비슷한 이름. 부족분은 다음 칸에서 이어서
+    const xs = pantry.filter((y) => sameIngr(y.name, u.name))
+      .sort((a, b) => (norm(a.name) === norm(u.name) ? 0 : 1) - (norm(b.name) === norm(u.name) ? 0 : 1) || String(a.exp || '9999').localeCompare(String(b.exp || '9999')));
     const gu = gramsOf(1, u.unit, ing);
     for (const x of xs) {
       if (rem <= 0) break;
@@ -330,28 +332,51 @@ export function deductPantry(pantry, uses) {
   return out;
 }
 
+// 빼기 전에 보여줄 요약: 어떤 칸에서 얼마 빠지는지 (실제 재고는 안 건드림)
+export function previewDeduct(pantry, uses) {
+  const copy = structuredClone(pantry);
+  deductPantry(copy, uses);
+  return pantry.map((x, i) => ({ x, d: Math.round((x.qty - (copy.find((y) => y.id === x.id && y.name === x.name)?.qty ?? 0)) * 100) / 100 })).filter(({ d }) => d > 0)
+    .map(({ x, d }) => `${x.name} −${d}${x.unit}`);
+}
+
 // ---------- 재료로 만들기: 가진 재료로 만들 수 있는 레시피 ----------
 // 양념·물은 집에 있다고 치고 개수에서 뺌 (레시피 글마다 소금·후추·간장이 거의 다 있어서 안 빼면 일치율이 다 낮아짐)
 const STAPLES = ['물', '소금', '후추', '설탕', '간장', '맛술', '미림', '굴소스', '알룰로스', '스테비아', '올리고당', '물엿', '꿀', '식용유', '참기름', '들기름', '올리브유', '올리브오일', '식초', '참치액', '액젓', '케첩', '마요네즈', '깨', '통깨', '고춧가루', '고추장', '된장', '쯔유', '치킨스톡', '야채스톡', '미원', '다시다', '전분', '전분가루', '감자전분', '레몬즙', '파슬리', '크러쉬드 페퍼', '면수', '카레가루', '머스타드', '스리라차'].map(norm);
 export const isStaple = (name) => { const n = norm(name); return STAPLES.some((s) => n === s || (s.length >= 2 && n.includes(s))); };
 // 같은 재료인지: 이름이 서로 포함(두 글자 이상)하거나 영양표에서 같은 재료 (계란 = 달걀, 다진마늘 ⊃ 마늘)
-const NOT_SAME = /^(종|쫑|빵|액|즙|잎|순)|(종|쫑|빵|액)$/;
+// 같은 재료 판단: 브랜드·상태(다진·냉동·삶은·무염…)만 떼고 이름이 같으면 한 재료. 그 밖의 "이름에 포함"은 안 침
+// (마늘 ≠ 마늘종, 버터 ≠ 땅콩버터, 우유 ≠ 아몬드우유, 소금 ≠ 후추). 동의어 묶음은 SYN
 const PROCESSED = /소스|케찹|케첩|페이스트|주스|즙|잼|장국|육수|시즈닝/;
+const BRAND = /^(백설|오뚜기|청정원|피코크|해찬들|샘표|동원|cj|씨제이|비비드|김단단|꼬기다|사세|널담|더칼로리|풀무원|종가|대상|롯데|농심|하인즈|노브랜드|서울|매일)/;
+const MOD = /^(다진|냉동|통|깐|삶은|반숙|무염|볶은|생|건조|저당|저염|저지방|무지방|골드|청양|홍|국산|수입|드링킹|스틱|수비드|찰)/;
+const SYN = [['계란', '달걀'], ['소고기', '쇠고기'], ['미림', '맛술'], ['케찹', '케첩', '토마토케찹', '토마토케첩'], ['전분', '전분가루', '감자전분'],
+  ['간장', '양조간장', '진간장'], ['국간장', '조선간장'], ['생강가루', '생강분말'], ['파스타면', '파스타건면', '스파게티면'], ['알룰로스', '알룰로스가루', '가루알룰로스'], ['밥', '햇반']];
+const synOf = new Map(SYN.flatMap((g) => g.map((n) => [n, g[0]])));
+const coreCache = new Map();
+function core(name) {
+  const k = String(name ?? '');
+  let v = coreCache.get(k);
+  if (v === undefined) {
+    let t = k.trim().toLowerCase();
+    for (let i = 0; i < 3; i++) {
+      const u = t.replace(BRAND, '').trim().replace(MOD, '').trim();
+      if (u.replace(/\s/g, '').length < 2 || u === t) break;
+      t = u;
+    }
+    v = t.replace(/\s/g, '');
+    v = synOf.get(v) ?? v;
+    coreCache.set(k, v);
+  }
+  return v;
+}
 export function sameIngr(a, b) {
   const x = norm(a), y = norm(b);
   if (!x || !y) return false;
   if (x === y) return true;
   if (PROCESSED.test(x) !== PROCESSED.test(y)) return false; // 토마토 ≠ 토마토스파게티소스
-  const [s, l] = x.length <= y.length ? [x, y] : [y, x];
-  if (s.length >= 2 && l.includes(s)) return !NOT_SAME.test(l.replace(s, '')); // 마늘 ≠ 마늘종·마늘빵
-  // 영양표 동의어: 이름이 정확히 같거나, 두 글자 이상 별칭이 들어 있을 때만 (한 글자 '파'가 '파프리카'를 대파로 보면 안 됨)
-  const fa = exactIngr(x);
-  return !!fa && fa === exactIngr(y);
-}
-const exactCache = new Map();
-function exactIngr(n) {
-  if (!exactCache.has(n)) exactCache.set(n, INGREDIENTS.find((i) => norm(i.name) === n) ?? INGREDIENTS.find((i) => i.alias.some((al) => norm(al) === n)) ?? INGREDIENTS.find((i) => i.alias.some((al) => norm(al).length >= 2 && n.includes(norm(al)))) ?? null);
-  return exactCache.get(n);
+  const cx = core(a), cy = core(b);
+  return cx === cy || (cx === '식초' && cy.endsWith('식초')) || (cy === '식초' && cx.endsWith('식초')); // 그냥 '식초'는 사과·화이트식초 아무거나
 }
 // have: 고른 재료 이름들, soon: 그중 기한 급한 것. 반환 [{ r, i, got, miss, total, soonHit }]
 // 순서: 부족한 재료 적은 것(바로 만들 수 있는 것) → 고른 재료 많이 쓰는 것 → 급한 재료 쓰는 것 → 단백질. 고른 재료를 하나도 안 쓰면 뺌

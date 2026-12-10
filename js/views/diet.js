@@ -7,7 +7,7 @@ import { sendAiRequest, syncOn, sync, runAiNow, aiRun } from '../sync.js';
 import { resize } from '../photos.js';
 import { SHELVES, RSHELVES, shelvesOf, STORAGES, storageOf, warnable, guessStorage, shelfOf, lookOf, ICON_GROUPS, fillOf, isLow, expLevel } from '../fridge.js';
 import { extractUrls, newUrls, importRequests } from '../share.js';
-import { gramsOf, item, totals, recipeItems, mineItems, labelIngr, searchIngr, searchRecipes, matcher, cookable, stillMissing, bookIngrs, isStaple, sameIngr, INGREDIENTS, stepOf as ingStep, findIngr, deductPantry, scaleUses, scaleQty, unitOpts, unitGuess, convertUnit, UNIT_LABEL } from '../ingredients.js';
+import { previewDeduct, gramsOf, item, totals, recipeItems, mineItems, labelIngr, searchIngr, searchRecipes, matcher, cookable, stillMissing, bookIngrs, isStaple, sameIngr, INGREDIENTS, stepOf as ingStep, findIngr, deductPantry, scaleUses, scaleQty, unitOpts, unitGuess, convertUnit, UNIT_LABEL } from '../ingredients.js';
 
 const SLOTS = ['아침', '점심', '저녁', '간식'];
 const ui = { stg: 'fridge', ck: null, serv: {}, day: null, q: '', rq: '', rn: 20, fav: false, all: false, meal: null, talk: false, b: null, edit: null };
@@ -592,11 +592,12 @@ export function buildView() {
     <section class="card">
       ${b.src ? '' : `<input placeholder="메뉴 이름 (비우면 재료 이름으로)" data-input="bName" value="${esc(b.name ?? '')}">`}
       ${b.fix ? '<p class="small muted">1인분 기준 양으로 맞춰. 저장하면 카드에 내 정량으로 떠 (기록은 안 남음).</p><button class="primary big" data-act="bFix">내 정량 저장</button>' : ''}
-      ${b.fix ? '' : `${b.items.some(inPantry) ? `<label class="check"><input type="checkbox" data-change="bOpt" data-k="stock" ${b.stock ? 'checked' : ''}> 냉장고 재고에서 빼기</label>` : ''}
+      ${b.fix ? '' : `${b.items.some(inPantry) ? `<label class="check"><input type="checkbox" data-change="bOpt" data-k="stock" ${b.stock ? 'checked' : ''}> 냉장고 재고에서 빼기</label><p class="small muted" id="bDed">${esc(dedLine(b))}</p>` : ''}
       ${b.src === 'book' ? `<label class="check"><input type="checkbox" data-change="bOpt" data-k="save" ${b.save ? 'checked' : ''}> 이 조정을 내 버전으로 저장 ${r?.mine ? '(지금 내 버전 덮어씀)' : '(다음에 이 양으로 열림)'}</label>`
         : b.src ? '' : `<label class="check"><input type="checkbox" data-change="bOpt" data-k="save" ${b.save ? 'checked' : ''}> 내 메뉴로 저장 (다음부터 검색됨)</label>`}
       <button class="primary big" id="bLogBtn" data-act="bLog" ${b.items.some((x) => x.qty) ? '' : 'disabled'}>${logLabel(b, t)}</button>`}</section>`;
 }
+const dedLine = (b) => { if (!b.stock) return ''; const xs = previewDeduct(store.state.pantry ?? [], b.items.filter((x) => x.qty > 0).map(({ name, qty, unit }) => ({ name, qty, unit }))); return xs.length ? `빠지는 재고: ${xs.join(', ')}` : ''; };
 const sumHtml = (t, unknown) => `<p class="hero">${t.kcal.toLocaleString()}<small> kcal</small></p>
   <div class="sum-row"><span><b>${t.p}</b>g 단백질</span><span><b>${t.c}</b>g 탄수</span><span><b>${t.f}</b>g 지방</span><span><b>${t.w}</b>ml 수분</span></div>
   ${unknown ? `<p class="small warn">영양 모르는 재료 ${unknown}개는 0으로 계산돼. 라벨 값으로 넣으면 정확해.</p>` : ''}`;
@@ -612,6 +613,7 @@ function refreshBuild(i) {
   $(`bLine${i}`).textContent = lineOf(x);
   $(`bRow${i}`).classList.toggle('off', !x.qty);
   $(`bNm${i}`).className = `stk-${stockOf(x)}`;
+  if ($('bDed')) $('bDed').textContent = dedLine(b);
   if (!$('bLogBtn')) return;
   $('bLogBtn').textContent = logLabel(b, t);
   $('bLogBtn').disabled = !b.items.some((y) => y.qty);
@@ -926,7 +928,7 @@ export const dietActions = {
     commit();
   },
   bName(_, el) { ui.b.name = el.value; },
-  bOpt({ k }, el) { ui.b[k] = el.checked; },
+  bOpt({ k }, el) { ui.b[k] = el.checked; if (k === 'stock' && document.getElementById('bDed')) document.getElementById('bDed').textContent = dedLine(ui.b); },
   bFix() {
     const r = recipeOf(ui.b.src, ui.b.i);
     r.mine = ui.b.items.map(({ name, qty, unit }) => ({ name, qty, unit }));
