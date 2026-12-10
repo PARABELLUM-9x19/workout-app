@@ -431,7 +431,7 @@ function barUpdate(wo, left) {
     bar.dataset.mode = mode ?? '';
     bar.innerHTML = mode === 'rest'
       ? '<i></i><div class="wb-time"><span>휴식</span><b>0:00</b></div><button data-act="timerAdd" data-d="-10" aria-label="10초 줄이기">−10</button><button data-act="timerAdd" data-d="10" aria-label="10초 늘리기">+10</button><button class="skip" data-act="timerSkip">건너뛰기</button>'
-      : mode === 'next' ? '<button class="primary wb-next" data-act="barLog"><b>다음 세트 완료</b><small></small></button>' : '';
+      : mode === 'next' ? '<button class="primary wb-next" data-act="barLog"><b>세트 완료</b><small></small></button>' : '';
   }
   bar.hidden = !mode;
   if (mode === 'rest') {
