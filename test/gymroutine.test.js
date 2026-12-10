@@ -12,6 +12,7 @@ test('헬스장 모드 켜면 헬스장 루틴으로, 끄면 홈트 루틴으로
   setGym(s.settings, true);
   assert.ok(buildGymRoutines(s) > 0);
   assert.ok(recommendToday(s).routine.gym);
+  assert.ok(recommendToday(s).routine.items.some((i) => s.exercises.find((e) => e.id === i.exerciseId).needs?.includes('헬스장')));
   setGym(s.settings, false);
   assert.equal(recommendToday(s).routine.id, 'h1');
 });

@@ -9,7 +9,7 @@ export const inMode = (state, r) => !!r.gym === !!state.settings.gymHome;
 export function buildGymRoutines(state) {
   state.routines = state.routines.filter((r) => !r.gym);
   const st = state.settings;
-  const { routines } = generateRoutines(state.exercises, { ...st, equipment: st.equipment, pastHist: state.pastHist });
+  const { routines } = generateRoutines(state.exercises, { ...st, equipment: st.equipment, pastHist: state.pastHist, gym: true });
   const made = routines.filter((r) => r.items.length).map((r) => ({ id: uid(), name: `헬스장 · ${r.name}`, gym: true, items: r.items }));
   state.routines.push(...made);
   return made.length;
