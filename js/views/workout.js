@@ -18,7 +18,7 @@ import { reportUi } from './stats.js';
 import { routineLoad, adjustSets, volumeChallenge, weekHeat } from '../stats.js';
 import { MUSCLES } from '../config.js';
 import { rings, recColor } from './bodymap.js';
-import { warmupPlan, warmupSecs, bigLift, warmSet, cooldownPlan, daySeed } from '../warmup.js';
+import { warmupPlan, warmupSecs, canWarm, warmSet, cooldownPlan, daySeed } from '../warmup.js';
 import { moveFrame, moveSvg } from '../stickman.js';
 import { hasExAnim, exFrame, exSvg, exPhase } from '../exanim.js';
 import { hasArt, artHtml, musclesOf } from '../exart.js';
@@ -102,6 +102,7 @@ export function orderForPlates(woId, entries) {
 // 입력 기본값: 이번 세션에 한 본세트가 있으면 그 값, 처음이면 계획 무게
 function draftFor(wo, entry) {
   const key = entry.exerciseId;
+  if (draft[key]?.type === 'w' && !entry.sets.length && warmedUp(wo, entry)) delete draft[key]; // 앞 종목으로 이미 데워짐
   const aw = !draft[key] && autoWarm(wo, entry);
   if (aw) draft[key] = { w: aw.w, r: aw.r, type: 'w', rpe: '' };
   if (!draft[key]) {
@@ -116,9 +117,11 @@ function draftFor(wo, entry) {
 // 본세트 무게: 직접 바꾼 값, 없으면 계획 무게
 const workWeight = (wo, e) => workW[e.exerciseId] ?? plannedSet(wo.id, e).w;
 const snapFor = (ex) => { const opts = usesDb(ex) ? dbOpts() : null; return (w) => (opts ? nearest(opts, w).w : Math.round(w / store.state.settings.step) * store.state.settings.step); };
-// 큰 복합 종목은 아직 아무 세트도 안 했으면 웜업 1세트부터 (5분 미니는 생략)
-const autoWarm = (wo, e) => (e.sets.length || wo.routineId === 'mini' ? null : warmSet(exById(e.exerciseId), workWeight(wo, e), snapFor(exById(e.exerciseId))));
-const warmPending = (wo, e) => !e.sets.length && draft[e.exerciseId]?.type === 'w' && bigLift(exById(e.exerciseId));
+// 무게 종목은 아직 아무 세트도 안 했으면 웜업 1세트부터 (5분 미니는 생략)
+// 같은 부위를 이미 본세트로 한 종목이 있으면 몸이 데워진 걸로 보고 생략. 설정에서 끌 수 있음
+const warmedUp = (wo, e) => { const part = exById(e.exerciseId)?.part; return !!part && wo.entries.some((x) => x !== e && exById(x.exerciseId)?.part === part && x.sets.some((t) => t.type !== 'w')); };
+const autoWarm = (wo, e) => (e.sets.length || wo.routineId === 'mini' || store.state.settings.warmSets === false || warmedUp(wo, e) ? null : warmSet(exById(e.exerciseId), workWeight(wo, e), snapFor(exById(e.exerciseId))));
+const warmPending = (wo, e) => !e.sets.length && draft[e.exerciseId]?.type === 'w' && canWarm(exById(e.exerciseId));
 
 // 오늘 세트: 루틴 세트를 최근 7일 부위별 세트로 ±1 조절 (5분 미니 제외)
 const todayItems = (routine) => (routine.id === 'mini' ? routine.items
@@ -274,18 +277,6 @@ function setupGuide(wo) {
   return `<details class="card" ${wo.entries.some((e) => e.sets.length) ? '' : 'open'}><summary><b>덤벨 세팅 순서</b> <span class="muted small">×2는 두 개 똑같이 · 원판은 한쪽 기준</span></summary>${plateLegend(store.state.settings.db)}${rows.join('')}</details>`;
 }
 
-// 워밍업 추천: 작업 무게의 50%×8, 75%×4 (덤벨이면 실제 맞출 수 있는 무게)
-function warmups(ex, planned) {
-  if (ex.kind !== 'w' || !(planned > 0)) return [];
-  const snap = snapFor(ex);
-  const out = [];
-  for (const [pct, r] of [[0.5, 8], [0.75, 4]]) {
-    const w = snap(planned * pct);
-    if (w > 0 && w < planned && !out.some((x) => x.w === w)) out.push({ w, r });
-  }
-  return out;
-}
-
 // 같은 동작 패턴(없으면 같은 부위)의 다른 종목. 내 장비로 되는 것만, 이번 운동에 이미 있는 건 빼고
 function swapList(wo, e, i) {
   const ex = exById(e.exerciseId);
@@ -327,10 +318,8 @@ function entryCard(wo, e, i) {
   const isDone = e.target && done >= e.target.sets;
   const guide = GUIDES[ex.name], cue = CUES[ex.name];
   const prevTop = prev ? Math.max(0, ...prev.filter((x) => x.type !== 'w').map((x) => x.w)) : 0;
-  const big = bigLift(ex);
+  const big = canWarm(ex);
   const wPend = warmPending(wo, e);
-  const wu = done === 0 && !big ? warmups(ex, workW[e.exerciseId] ?? (prog?.w || prevTop || Number(d.w))) : []; // 바꾼 작업 무게 기준
-  const wuDone = e.sets.filter((x) => x.type === 'w').length;
   const group = e.group ? wo.entries.filter((x) => x.group === e.group) : [];
   let setup = '';
   if (usesDb(ex)) {
@@ -369,7 +358,6 @@ function entryCard(wo, e, i) {
     ${!prev?.length && !e.sets.length ? (() => { const hs = historyStart(s, ex); return hs ? `<div class="tip">시작 ${hs.w}kg 추천 · ${esc(hs.text)}</div>` : ''; })() : ''}
     ${prog ? `<div class="tip">${esc(prog.reason)}${prog.w ? ` → <button class="link" data-act="useProg" ${k} data-k="w" data-v="${prog.w}">${prog.w}kg로</button>` : ''}${prog.r && ex.kind !== 'w' ? ` → <button class="link" data-act="useProg" ${k} data-k="r" data-v="${prog.r}">${prog.r}${ex.kind === 't' ? '초' : '회'}로</button>` : ''}${prog.r && ex.kind === 'w' ? ` → <button class="link" data-act="useProg" ${k} data-k="r" data-v="${prog.r}">${prog.r}회로</button>` : ''}${prog.harder ? `<br>또는 다음 단계 <button class="link" data-act="swapHarder" data-i="${i}">${esc(prog.harder)}</button>` : ''}</div>` : ''}
     ${wPend ? `<div class="tip">웜업 1세트 먼저: 본 무게 ${workWeight(wo, e)}kg의 절반쯤으로 8회 가볍게 <span class="muted small">(목표 세트·통계엔 안 들어가)</span> <button class="link" data-act="skipWarm" ${k}>건너뛰기</button></div>` : ''}
-    ${wu.length && wuDone < wu.length ? `<div class="tip">워밍업 <span class="muted small">(본 세트 전에 가볍게 몸 푸는 세트, 목표 세트 수엔 안 들어가)</span><br>${wu.map((x) => `${x.w}×${x.r}`).join(' → ')} <button class="link" data-act="fillWarmup" ${k} data-w="${wu[wuDone].w}" data-r="${wu[wuDone].r}">${wuDone + 1}세트 채우기</button></div>` : ''}
     <div class="input ${ex.kind}">
       ${ex.kind === 'w' ? stepper('w', '무게', unit(), 'w') : ''}
       ${stepper('r', ex.kind === 't' ? '시간' : '횟수', ex.kind === 't' ? '초' : '회', ex.kind)}
@@ -955,7 +943,6 @@ export const workoutActions = {
   },
   deloadLater() { store.state.settings.deloadSnooze = new Date(Date.now() + 7 * 864e5).toISOString(); commit(); },
   deloadEnd() { store.state.settings.deloadUntil = new Date().toISOString(); commit(); },
-  fillWarmup({ ex, w, r }) { Object.assign(draft[ex], { w: Number(w), r: Number(r), type: 'w' }); render(); },
   toggleSuperset({ i }) {
     const es = active().entries, a = es[Number(i)], b = es[Number(i) + 1];
     if (a.group && a.group === b.group) {

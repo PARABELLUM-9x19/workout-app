@@ -45,12 +45,13 @@ test('워밍업 동작마다 그림(스틱맨 애니메이션)·주의 한 줄�
   }
 });
 
-test('종목별 웜업 세트: 큰 복합 종목만 본 무게 55%×8 한 세트, 고립·맨몸은 없음', async () => {
+test('종목별 웜업 세트: 큰 복합 55%·고립 50%, ×8 한 세트. 코어·맨몸은 없음', async () => {
   const { warmSet } = await import('../js/warmup.js');
   const snap = (w) => Math.round(w / 2) * 2;
   assert.deepEqual(warmSet({ kind: 'w', pattern: 'push_h' }, 20, snap), { w: 12, r: 8 });
   assert.deepEqual(warmSet({ kind: 'w', pattern: 'squat' }, 16, snap), { w: 8, r: 8 });
-  for (const p of ['side', 'rear', 'bi', 'tri', 'calf', 'core']) assert.equal(warmSet({ kind: 'w', pattern: p }, 20, snap), null, p);
+  for (const p of ['side', 'rear', 'bi', 'tri', 'calf']) assert.deepEqual(warmSet({ kind: 'w', pattern: p }, 20, snap), { w: 10, r: 8 }, p);
+  for (const p of ['core', 'cardio']) assert.equal(warmSet({ kind: 'w', pattern: p }, 20, snap), null, p);
   assert.equal(warmSet({ kind: 'r', pattern: 'push_h' }, 0, snap), null); // 맨몸
   assert.equal(warmSet({ kind: 'w', pattern: 'push_h' }, 2, () => 2), null); // 더 가볍게 못 맞추면 생략
 });

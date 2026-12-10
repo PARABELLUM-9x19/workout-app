@@ -137,6 +137,7 @@ function settingsPage() {
       <label>기본 휴식 시간(초, 0이면 끔) <input type="number" inputmode="numeric" data-change="setting" data-k="rest" value="${st.rest}"></label>
       ${st.equipment.includes('헬스장') ? `<label>바벨 봉 무게 <input type="number" inputmode="decimal" data-change="setting" data-k="bar" value="${st.bar}"></label>` : ''}
       <label class="check"><input type="checkbox" data-change="setting" data-k="wakeLock" ${st.wakeLock ? 'checked' : ''}> 운동 중 화면 꺼짐 방지</label>
+      <label class="check"><input type="checkbox" data-change="setting" data-k="warmSets" ${st.warmSets !== false ? 'checked' : ''}> 종목별 웜업 세트 추천 (같은 부위 먼저 했으면 생략)</label>
       <p class="muted small">단위를 바꿔도 이미 적은 숫자는 변환되지 않아.</p>
     </section>`;
 }
