@@ -156,11 +156,20 @@ export const INGREDIENTS = T.map(([name, alias, kcal, p, c, f, w, units]) => ({ 
 // 단위 → g (재료별 값이 없을 때)
 const UNIT_G = { g: 1, ml: 1, cc: 1, kg: 1000, L: 1000, l: 1000, 큰술: 15, T: 15, 밥숟가락: 15, 작은술: 5, t: 5, 티스푼: 5, 컵: 200, 스쿱: 30, 줌: 20, 개: 50, 장: 20, 팩: 200, 봉: 100, 캔: 100, 쪽: 5, 공기: 210, 모: 300, 꼬집: 0.5, 대: 100, 인분: 150 };
 
-const norm = (s) => String(s ?? '').replace(/[\s()·]/g, '').toLowerCase();
+// 자주 부르는 함수라 결과를 기억해 둠 (레시피 카드마다 재료×재고를 수백 번 비교함)
+const normCache = new Map();
+const norm = (s) => {
+  const k = String(s ?? '');
+  let v = normCache.get(k);
+  if (v === undefined) { v = k.replace(/[\s()·]/g, '').toLowerCase(); normCache.set(k, v); }
+  return v;
+};
+const findCache = new Map();
 export function findIngr(name) {
   const n = norm(name);
   if (!n) return null;
-  return INGREDIENTS.find((x) => norm(x.name) === n) ?? INGREDIENTS.find((x) => x.alias.some((a) => n.includes(norm(a)))) ?? null;
+  if (!findCache.has(n)) findCache.set(n, INGREDIENTS.find((x) => norm(x.name) === n) ?? INGREDIENTS.find((x) => x.alias.some((a) => n.includes(norm(a)))) ?? null);
+  return findCache.get(n);
 }
 // 양 → g. 모르는 단위면 개(50g)로 침
 export function gramsOf(qty, unit, ing) {
@@ -324,9 +333,13 @@ export function sameIngr(a, b) {
   const [s, l] = x.length <= y.length ? [x, y] : [y, x];
   if (s.length >= 2 && l.includes(s)) return true;
   // 영양표 동의어: 이름이 정확히 같거나, 두 글자 이상 별칭이 들어 있을 때만 (한 글자 '파'가 '파프리카'를 대파로 보면 안 됨)
-  const exact = (n) => INGREDIENTS.find((i) => norm(i.name) === n) ?? INGREDIENTS.find((i) => i.alias.some((al) => norm(al) === n)) ?? INGREDIENTS.find((i) => i.alias.some((al) => norm(al).length >= 2 && n.includes(norm(al))));
-  const fa = exact(x);
-  return !!fa && fa === exact(y);
+  const fa = exactIngr(x);
+  return !!fa && fa === exactIngr(y);
+}
+const exactCache = new Map();
+function exactIngr(n) {
+  if (!exactCache.has(n)) exactCache.set(n, INGREDIENTS.find((i) => norm(i.name) === n) ?? INGREDIENTS.find((i) => i.alias.some((al) => norm(al) === n)) ?? INGREDIENTS.find((i) => i.alias.some((al) => norm(al).length >= 2 && n.includes(norm(al)))) ?? null);
+  return exactCache.get(n);
 }
 // have: 고른 재료 이름들, soon: 그중 기한 급한 것. 반환 [{ r, i, got, miss, total, soonHit }]
 // 순서: 부족한 재료 적은 것(바로 만들 수 있는 것) → 고른 재료 많이 쓰는 것 → 급한 재료 쓰는 것 → 단백질. 고른 재료를 하나도 안 쓰면 뺌
