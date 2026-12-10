@@ -335,6 +335,7 @@ export function deductPantry(pantry, uses) {
 const STAPLES = ['물', '소금', '후추', '설탕', '간장', '맛술', '미림', '굴소스', '알룰로스', '스테비아', '올리고당', '물엿', '꿀', '식용유', '참기름', '들기름', '올리브유', '올리브오일', '식초', '참치액', '액젓', '케첩', '마요네즈', '깨', '통깨', '고춧가루', '고추장', '된장', '쯔유', '치킨스톡', '야채스톡', '미원', '다시다', '전분', '전분가루', '감자전분', '레몬즙', '파슬리', '크러쉬드 페퍼', '면수', '카레가루', '머스타드', '스리라차'].map(norm);
 export const isStaple = (name) => { const n = norm(name); return STAPLES.some((s) => n === s || (s.length >= 2 && n.includes(s))); };
 // 같은 재료인지: 이름이 서로 포함(두 글자 이상)하거나 영양표에서 같은 재료 (계란 = 달걀, 다진마늘 ⊃ 마늘)
+const NOT_SAME = /^(종|쫑|빵|액|즙|잎|순)|(종|쫑|빵|액)$/;
 const PROCESSED = /소스|케찹|케첩|페이스트|주스|즙|잼|장국|육수|시즈닝/;
 export function sameIngr(a, b) {
   const x = norm(a), y = norm(b);
@@ -342,7 +343,7 @@ export function sameIngr(a, b) {
   if (x === y) return true;
   if (PROCESSED.test(x) !== PROCESSED.test(y)) return false; // 토마토 ≠ 토마토스파게티소스
   const [s, l] = x.length <= y.length ? [x, y] : [y, x];
-  if (s.length >= 2 && l.includes(s)) return true;
+  if (s.length >= 2 && l.includes(s)) return !NOT_SAME.test(l.replace(s, '')); // 마늘 ≠ 마늘종·마늘빵
   // 영양표 동의어: 이름이 정확히 같거나, 두 글자 이상 별칭이 들어 있을 때만 (한 글자 '파'가 '파프리카'를 대파로 보면 안 됨)
   const fa = exactIngr(x);
   return !!fa && fa === exactIngr(y);

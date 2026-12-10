@@ -7,7 +7,7 @@ import { sendAiRequest, syncOn, sync, runAiNow, aiRun } from '../sync.js';
 import { resize } from '../photos.js';
 import { SHELVES, RSHELVES, shelvesOf, STORAGES, storageOf, warnable, guessStorage, shelfOf, lookOf, ICON_GROUPS, fillOf, isLow, expLevel } from '../fridge.js';
 import { extractUrls, newUrls, importRequests } from '../share.js';
-import { item, totals, recipeItems, mineItems, labelIngr, searchIngr, searchRecipes, matcher, cookable, stillMissing, bookIngrs, isStaple, sameIngr, INGREDIENTS, stepOf as ingStep, findIngr, deductPantry, scaleUses, scaleQty, unitOpts, unitGuess, convertUnit, UNIT_LABEL } from '../ingredients.js';
+import { gramsOf, item, totals, recipeItems, mineItems, labelIngr, searchIngr, searchRecipes, matcher, cookable, stillMissing, bookIngrs, isStaple, sameIngr, INGREDIENTS, stepOf as ingStep, findIngr, deductPantry, scaleUses, scaleQty, unitOpts, unitGuess, convertUnit, UNIT_LABEL } from '../ingredients.js';
 
 const SLOTS = ['아침', '점심', '저녁', '간식'];
 const ui = { stg: 'fridge', ck: null, serv: {}, day: null, q: '', rq: '', rn: 20, fav: false, all: false, meal: null, talk: false, b: null, edit: null };
@@ -176,13 +176,17 @@ const favBtn = (r, i) => `<button class="ghost" data-act="recipeFav" data-i="${i
 
 // 레시피북 카드 재료 색: 냉장고 기준. ok=충분(또는 양념·양 모름), low=조금 부족, none=없음
 const baseU = (q, u) => (u === 'kg' ? [q * 1000, 'g'] : u === 'L' ? [q * 1000, 'ml'] : [q, u]);
+// 이름이 같은 종류(다진마늘·냉동 마늘·통마늘…)는 냉장·냉동·실온 가리지 않고 전부 합쳐서 봄
+const stockMatches = (name) => (store.state.pantry ?? []).filter((y) => sameIngr(y.name, name));
 function stockOf(u, n = 1) {
   if (isStaple(u.name)) return 'ok';
-  const x = (store.state.pantry ?? []).find((y) => sameIngr(y.name, u.name));
-  if (!x) return 'none';
+  const xs = stockMatches(u.name);
+  if (!xs.length) return 'none';
   if (!+u.qty) return 'ok';
-  const [hq, hu] = baseU(+x.qty, x.unit), [nq, nu] = baseU(+u.qty * n, u.unit);
-  return hu === nu && hq < nq ? 'low' : 'ok';
+  const [nq, nu] = baseU(+u.qty * n, u.unit);
+  const have = xs.every((x) => baseU(+x.qty, x.unit)[1] === nu) ? xs.reduce((t, x) => t + baseU(+x.qty, x.unit)[0], 0)
+    : xs.reduce((t, x) => t + gramsOf(x.qty, x.unit, findIngr(x.name)), 0) / (gramsOf(1, nu, findIngr(u.name)) || 1);
+  return have < nq * 0.999 ? 'low' : 'ok';
 }
 function bookStock(uses, n) {
   const st = uses.filter((u) => !isStaple(u.name)).map((u) => [u, stockOf(u, n)]);
@@ -556,9 +560,12 @@ export function buildView() {
   const t = totals(b.items);
   const r = b.src ? recipeOf(b.src, b.i) : null;
   const unknown = b.items.filter((x) => !x.per && x.qty > 0).length;
-  const pantryOf = (x) => (s.pantry ?? []).find((y) => y.name === x.name || (findIngr(y.name) && findIngr(y.name) === findIngr(x.name)));
-  const inPantry = (x) => !!pantryOf(x);
-  const stgTag = (x) => { const y = pantryOf(x); return y ? ` <span class="tag">${{ fridge: '냉장고', freezer: '냉동', room: '실온' }[storageOf(y)] ?? '냉장고'}</span>` : ''; };
+  const inPantry = (x) => stockMatches(x.name).length > 0;
+  // 칩: 보관 위치 + (이름이 다르거나 여러 개면) 합산된 항목들. 눌러서 펼침
+  const stgTag = (x) => { const ys = stockMatches(x.name); if (!ys.length) return '';
+    const L = { fridge: '냉장고', freezer: '냉동', room: '실온' }, where = [...new Set(ys.map((y) => L[storageOf(y)] ?? '냉장고'))].join('·');
+    const det = ys.length > 1 || ys[0].name !== x.name ? ys.map((y) => `${esc(y.name)} ${fmtQ(y)}`).join(' + ') : '';
+    return det ? ` <details class="tag-d"><summary class="tag">${where} ${ys.length}종</summary><span class="small muted">${det} 포함</span></details>` : ` <span class="tag">${where}</span>`; };
   const done = doneSet(b), nDone = b.items.filter((x) => done.has(x.name)).length;
   return `<div class="row"><h2>${esc(b.title || '재료로 만들기')}${b.serv && b.serv !== 1 ? ` <small class="muted">${b.serv}인분</small>` : ''}</h2><button class="icon" data-act="bClose" aria-label="닫기">✕</button></div>
     <div class="chips">${SLOTS.map((m) => `<button class="chip ${b.slot === m ? 'on' : ''}" data-act="bSlot" data-v="${m}">${m}</button>`).join('')}</div>
