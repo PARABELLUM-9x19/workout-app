@@ -10,6 +10,7 @@ import { openExInfo } from './exinfo.js';
 import { GUIDES, videoLink } from '../guides.js';
 import { CUES } from '../cues.js';
 import { targetTags, countNote } from '../target.js';
+import { historyStart } from '../pasthist.js';
 import { setupForm } from './setup.js';
 import { quickPlan } from '../generator.js';
 import { ROTATE_DAYS } from '../rotate.js';
@@ -56,7 +57,8 @@ const aiFor = (id, day) => aiPlan(day)?.items?.[id] ?? null;
 function plannedSet(woId, entry, day) {
   const ex = exById(entry.exerciseId);
   const prev = (lastSets(store.state, entry.exerciseId, woId) ?? []).filter((x) => x.type !== 'w');
-  const fallback = { w: ex?.kind === 'w' ? START_WEIGHT[ex.pattern] ?? DEFAULT_SET.w : 0, r: entry.target?.reps ?? (ex?.kind === 't' ? 30 : DEFAULT_SET.r) };
+  const hs = !prev.length ? historyStart(store.state, ex) : null; // 처음 하는 종목은 과거 기록 기반 시작값
+  const fallback = { w: ex?.kind === 'w' ? hs?.w ?? START_WEIGHT[ex.pattern] ?? DEFAULT_SET.w : 0, r: entry.target?.reps ?? (ex?.kind === 't' ? 30 : DEFAULT_SET.r) };
   const prog = prev.length && !deloadOn() ? progression(store.state, ex, entry.target?.reps, store.state.settings) : null;
   const rule = (prog ? { w: prog.w ?? prev[0].w, r: prog.r ?? prev[0].r } : prev[0]) || fallback;
   const ai = aiFor(entry.exerciseId, day); // Claude가 손본 값이 있으면 그걸로
@@ -364,6 +366,7 @@ function entryCard(wo, e, i) {
     ${guide || cue ? `<details class="guide"><summary>${cue ? '자세·자극 팁' : '자세 팁'}</summary>${cue ? `<p class="cue"><b>자극 포인트</b> ${esc(cue[0])}</p><p class="cue warn"><b>흔한 실수</b> ${esc(cue[1])}</p>` : ''}${guide ? `<ul>${guide.map((g) => `<li>${esc(g)}</li>`).join('')}</ul>` : ''}<a href="${videoLink(ex.name)}" target="_blank" rel="noopener">▶ 영상으로 보기</a></details>` : ''}
     ${e.sets.length ? `<ol class="sets">${e.sets.map((x, j) => `<li><button class="set-edit" data-act="setEditOpen" data-i="${i}" data-j="${j}" aria-label="${j + 1}세트 고치기">${x.type !== 'n' ? `<b class="tag t-${x.type}">${SET_TYPES[x.type]}</b> ` : ''}${fmtSet(ex, x)}${x.rpe ? ` <span class="muted">@${x.rpe}</span>` : ''}${x.pr ? ' <b class="tag t-pr">PR</b>' : ''}</button>
       <button class="icon" data-act="rmSet" data-i="${i}" data-j="${j}" aria-label="세트 삭제">✕</button></li>`).join('')}</ol>` : ''}
+    ${!prev?.length && !e.sets.length ? (() => { const hs = historyStart(s, ex); return hs ? `<div class="tip">시작 ${hs.w}kg 추천 · ${esc(hs.text)}</div>` : ''; })() : ''}
     ${prog ? `<div class="tip">${esc(prog.reason)}${prog.w ? ` → <button class="link" data-act="useProg" ${k} data-k="w" data-v="${prog.w}">${prog.w}kg로</button>` : ''}${prog.r && ex.kind !== 'w' ? ` → <button class="link" data-act="useProg" ${k} data-k="r" data-v="${prog.r}">${prog.r}${ex.kind === 't' ? '초' : '회'}로</button>` : ''}${prog.r && ex.kind === 'w' ? ` → <button class="link" data-act="useProg" ${k} data-k="r" data-v="${prog.r}">${prog.r}회로</button>` : ''}${prog.harder ? `<br>또는 다음 단계 <button class="link" data-act="swapHarder" data-i="${i}">${esc(prog.harder)}</button>` : ''}</div>` : ''}
     ${wPend ? `<div class="tip">웜업 1세트 먼저: 본 무게 ${workWeight(wo, e)}kg의 절반쯤으로 8회 가볍게 <span class="muted small">(목표 세트·통계엔 안 들어가)</span> <button class="link" data-act="skipWarm" ${k}>건너뛰기</button></div>` : ''}
     ${wu.length && wuDone < wu.length ? `<div class="tip">워밍업 <span class="muted small">(본 세트 전에 가볍게 몸 푸는 세트, 목표 세트 수엔 안 들어가)</span><br>${wu.map((x) => `${x.w}×${x.r}`).join(' → ')} <button class="link" data-act="fillWarmup" ${k} data-w="${wu[wuDone].w}" data-r="${wu[wuDone].r}">${wuDone + 1}세트 채우기</button></div>` : ''}

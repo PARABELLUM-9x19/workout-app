@@ -7,6 +7,7 @@ import { enableRemind, disableRemind } from '../remind.js';
 import { beep, BEEP_LEVELS } from '../beep.js';
 import { isNative, askPermission, APK_PAGE } from '../native.js';
 import { EXTRA } from './bodycard.js';
+import { parseFleek, mappedBest, rampFactor } from '../pasthist.js';
 
 const EXTRA_LABEL = { chest: '가슴', arm: '팔', thigh: '허벅지', hip: '엉덩이', calf: '종아리' };
 
@@ -56,11 +57,12 @@ const ICON = {
   recipes: '<path d="M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M8 8h7M8 12h7"/>',
   alarm: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 21h4"/>',
   sync: '<path d="M20 11a8 8 0 0 0-14.5-4.5M4 13a8 8 0 0 0 14.5 4.5"/><path d="M5 3v4h4M19 21v-4h-4"/>',
+  past: '<path d="M12 7v5l3 2"/><path d="M3.5 12a8.5 8.5 0 1 0 2.5-6M3.5 4v4h4"/>',
   backup: '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M4 18v2h16v-2"/>',
 };
 const row = (href, ic, title, sub, cls = '') => `<a class="lrow" href="${href}"><span class="ic gray"><svg viewBox="0 0 24 24">${ICON[ic]}</svg></span><span class="tx">${title}<small class="${cls}">${sub}</small></span><span class="end">›</span></a>`;
 
-const PAGES = { body: ['신체 기록', bodyPage], photo: ['눈바디', photoPage], db: ['내 덤벨', dbPage], settings: ['운동 설정', settingsPage], fridge: ['냉장고 설정', fridgePage], alarm: ['알림·소리', alarmPage], sync: ['자동 동기화', syncCard], backup: ['백업', backupPage] };
+const PAGES = { body: ['신체 기록', bodyPage], photo: ['눈바디', photoPage], db: ['내 덤벨', dbPage], settings: ['운동 설정', settingsPage], fridge: ['냉장고 설정', fridgePage], alarm: ['알림·소리', alarmPage], sync: ['자동 동기화', syncCard], backup: ['백업', backupPage], past: ['과거 기록', pastPage] };
 
 // 하위 화면 뒤로: 나 탭에서 들어왔으면 history.back (폰 뒤로가기와 같은 흐름), 바로 열었으면 나 탭으로 바꿔치기
 let fromMe = false;
@@ -87,7 +89,7 @@ export function meView(sub) {
     <div class="group">${row('#history', 'history', '기록', '지난 운동, 달력')}${row('#stats', 'stats', '통계', '세트, 신기록, 주간 리포트')}${row('#coach', 'coach', 'AI 코치', '물어보기, 메모 반영')}${row('#routines', 'routines', '루틴 설정', '종목 묶음, 장비·목표 바꿔 다시 추천')}${row('#exercises', 'exercises', '종목 관리', '메모, 부위, 휴식 시간')}</div>
     <div class="group">${row('#me/body', 'body', '신체 기록', esc(bodySub))}${row('#me/photo', 'photo', '눈바디', ph.list?.length ? `사진 ${ph.list.length}장` : '사진 찍어 비교')}</div>
     <div class="group">${row('#recipes', 'recipes', '레시피북', `저장한 레시피 ${s.recipes?.length ?? 0}개`)}${row('#pantry', 'fridge', '냉장고', `재료 ${s.pantry?.length ?? 0}개 · 기한 ${st.soonDays ?? 3}일 전부터 표시`)}</div>
-    <div class="group">${row('#me/db', 'db', '내 덤벨', `1개 ${opts[0].w}~${opts.at(-1).w}kg · ${opts.length}단계`)}${row('#me/settings', 'settings', '운동 설정', `${st.unit} · 휴식 ${st.rest ? `${st.rest}초` : '끔'}${st.wakeLock ? ' · 화면 켜둠' : ''}`)}${row('#me/alarm', 'alarm', '알림·소리', `알림음 ${BEEP_LEVELS[st.beepVol ?? 'high']?.[0] ?? ''} · 매일 알림 ${st.remindHour == null ? '끔' : `${st.remindHour}시`}`)}${row('#me/sync', 'sync', '자동 동기화', syncOn() ? `연결됨${at ? ` · ${at}` : ''}${syncStatus.msg ? ' · 오류' : ''}` : '꺼짐', syncStatus.msg ? 'warn' : '')}${row('#me/backup', 'backup', '백업', `마지막 파일 백업 ${days === null ? '없음' : `${days}일 전`}`, !syncOn() && (days === null || days > 7) ? 'warn' : '')}</div>
+    <div class="group">${row('#me/db', 'db', '내 덤벨', `1개 ${opts[0].w}~${opts.at(-1).w}kg · ${opts.length}단계`)}${row('#me/settings', 'settings', '운동 설정', `${st.unit} · 휴식 ${st.rest ? `${st.rest}초` : '끔'}${st.wakeLock ? ' · 화면 켜둠' : ''}`)}${row('#me/alarm', 'alarm', '알림·소리', `알림음 ${BEEP_LEVELS[st.beepVol ?? 'high']?.[0] ?? ''} · 매일 알림 ${st.remindHour == null ? '끔' : `${st.remindHour}시`}`)}${row('#me/sync', 'sync', '자동 동기화', syncOn() ? `연결됨${at ? ` · ${at}` : ''}${syncStatus.msg ? ' · 오류' : ''}` : '꺼짐', syncStatus.msg ? 'warn' : '')}${row('#me/past', 'past', '과거 기록', store.state.pastHist ? `${store.state.pastHist.from.slice(0, 7)}~${store.state.pastHist.to.slice(0, 7)} · ${store.state.pastHist.days}일치` : 'Fleek 기록 불러와 무게·루틴 추천에 쓰기')}${row('#me/backup', 'backup', '백업', `마지막 파일 백업 ${days === null ? '없음' : `${days}일 전`}`, !syncOn() && (days === null || days > 7) ? 'warn' : '')}</div>
     <p class="muted small credit">종목 근육 그림: <a href="https://github.com/everkinetic/data" target="_blank" rel="noopener">Everkinetic</a> (CC BY-SA 4.0) · 근육 지도: react-body-highlighter (MIT)</p>`;
 }
 
@@ -170,6 +172,24 @@ function backupPage() {
       <button class="big" data-act="exportCSV">엑셀용 내보내기 (CSV)</button>
       <label class="big filebtn">백업 파일 불러오기<input type="file" accept="application/json,.json" data-change="importFile" hidden></label>
     </section>`;
+}
+
+function pastPage() {
+  const h = store.state.pastHist;
+  if (!h) {
+    return `<section class="card">
+      <p class="small">Fleek에서 내보낸 CSV를 고르면 이 폰에서 종목별 최고 기록만 뽑아 저장해. 원본 세트는 안 남기고, 시작 무게 추천과 루틴 만들기에 써.</p>
+      <label class="big filebtn primary">CSV 파일 고르기<input type="file" accept=".csv,text/csv" data-change="importPast" hidden></label>
+    </section>`;
+  }
+  const best = Object.entries(mappedBest(h)).sort((a, b) => b[1].w - a[1].w);
+  const f = rampFactor(store.state);
+  return `<section class="card">
+      <p class="small">${h.from}~${h.to} · 운동한 ${h.days}일. 지금은 과거 덤벨 환산 무게의 <b>${Math.round(f * 100)}%</b>에서 시작해, 앱에서 운동한 주마다 올라가 (최대 90%). 앱에 기록이 있는 종목은 그 기록이 먼저야.</p>
+      <label class="big filebtn">다른 CSV로 바꾸기<input type="file" accept=".csv,text/csv" data-change="importPast" hidden></label>
+      <button class="big" data-act="clearPast">과거 기록 지우기</button>
+    </section>
+    <div class="group">${best.map(([n, m]) => `<div class="lrow"><span class="tx">${esc(n)}<small>${esc(m.from)} 1RM ${Math.round(m.e1)}kg${m.est ? ' · 덤벨 환산 추정' : ''}</small></span><span class="end"><b>${Math.round(m.w * f * 2) / 2}kg</b></span></div>`).join('')}</div>`;
 }
 
 function syncCard() {
@@ -287,6 +307,13 @@ export const meActions = {
     commit();
   },
   exportCSV() { download(`workout-sets-${today()}.csv`, '﻿' + toCSV(store.state), 'text/csv'); },
+  async importPast(_, el) {
+    const file = el.files[0];
+    if (!file) return;
+    try { store.state.pastHist = parseFleek(await file.text()); commit(); toast('과거 기록 반영함'); } catch (e) { toast(`불러오기 실패: ${e.message}`); }
+    el.value = '';
+  },
+  clearPast() { if (!confirm('과거 기록 요약을 지울까?')) return; delete store.state.pastHist; commit(); },
   async importFile(_, el) {
     const file = el.files[0];
     if (!file) return;
