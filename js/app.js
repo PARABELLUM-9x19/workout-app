@@ -93,7 +93,7 @@ window.addEventListener('hashchange', saveView);
 let restoreY = 0;
 try {
   const v = JSON.parse(localStorage.getItem(VIEW_KEY) || 'null');
-  if (v && !location.hash && !location.search && Date.now() - v.t < 6 * 3600e3) { history.replaceState(null, '', v.h || location.pathname); restoreY = v.y || 0; }
+  if (v && !location.hash && !location.search && Date.now() - v.t < 6 * 3600e3) { history.replaceState(null, '', v.h || location.pathname); restoreY = v.h === '#build' ? 0 : v.y || 0; }
 } catch {}
 // 새로 연 창이 주인. 이전 창은 가림막 띄우고 저장·동기화 멈춤 → '여기서 계속하기' 누르면 최신 기록 불러와서 다시 주인
 claim();
