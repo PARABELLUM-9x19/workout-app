@@ -7,7 +7,7 @@ import { sendAiRequest, syncOn, sync, runAiNow, aiRun } from '../sync.js';
 import { resize } from '../photos.js';
 import { SHELVES, RSHELVES, shelvesOf, STORAGES, storageOf, warnable, guessStorage, shelfOf, lookOf, ICON_GROUPS, fillOf, isLow, expLevel } from '../fridge.js';
 import { extractUrls, newUrls, importRequests } from '../share.js';
-import { item, totals, recipeItems, mineItems, labelIngr, searchIngr, searchRecipes, matcher, cookable, stillMissing, bookIngrs, isStaple, sameIngr, INGREDIENTS, stepOf as ingStep, findIngr, deductPantry, scaleUses, scaleQty, unitOpts, unitGuess, convertUnit, UNIT_LABEL } from '../ingredients.js';
+import { previewDeduct, gramsOf, item, totals, recipeItems, mineItems, labelIngr, searchIngr, searchRecipes, matcher, cookable, stillMissing, bookIngrs, isStaple, sameIngr, INGREDIENTS, stepOf as ingStep, findIngr, deductPantry, scaleUses, scaleQty, unitOpts, unitGuess, convertUnit, UNIT_LABEL } from '../ingredients.js';
 
 const SLOTS = ['아침', '점심', '저녁', '간식'];
 const ui = { stg: 'fridge', ck: null, serv: {}, day: null, q: '', rq: '', rn: 20, fav: false, all: false, meal: null, talk: false, b: null, edit: null };
@@ -176,13 +176,17 @@ const favBtn = (r, i) => `<button class="ghost" data-act="recipeFav" data-i="${i
 
 // 레시피북 카드 재료 색: 냉장고 기준. ok=충분(또는 양념·양 모름), low=조금 부족, none=없음
 const baseU = (q, u) => (u === 'kg' ? [q * 1000, 'g'] : u === 'L' ? [q * 1000, 'ml'] : [q, u]);
+// 이름이 같은 종류(다진마늘·냉동 마늘·통마늘…)는 냉장·냉동·실온 가리지 않고 전부 합쳐서 봄
+const stockMatches = (name) => (store.state.pantry ?? []).filter((y) => sameIngr(y.name, name));
 function stockOf(u, n = 1) {
   if (isStaple(u.name)) return 'ok';
-  const x = (store.state.pantry ?? []).find((y) => sameIngr(y.name, u.name));
-  if (!x) return 'none';
+  const xs = stockMatches(u.name);
+  if (!xs.length) return 'none';
   if (!+u.qty) return 'ok';
-  const [hq, hu] = baseU(+x.qty, x.unit), [nq, nu] = baseU(+u.qty * n, u.unit);
-  return hu === nu && hq < nq ? 'low' : 'ok';
+  const [nq, nu] = baseU(+u.qty * n, u.unit);
+  const have = xs.every((x) => baseU(+x.qty, x.unit)[1] === nu) ? xs.reduce((t, x) => t + baseU(+x.qty, x.unit)[0], 0)
+    : xs.reduce((t, x) => t + gramsOf(x.qty, x.unit, findIngr(x.name)), 0) / (gramsOf(1, nu, findIngr(u.name)) || 1);
+  return have < nq * 0.999 ? 'low' : 'ok';
 }
 function bookStock(uses, n) {
   const st = uses.filter((u) => !isStaple(u.name)).map((u) => [u, stockOf(u, n)]);
@@ -556,7 +560,12 @@ export function buildView() {
   const t = totals(b.items);
   const r = b.src ? recipeOf(b.src, b.i) : null;
   const unknown = b.items.filter((x) => !x.per && x.qty > 0).length;
-  const inPantry = (x) => (s.pantry ?? []).some((y) => y.name === x.name || (findIngr(y.name) && findIngr(y.name) === findIngr(x.name)));
+  const inPantry = (x) => stockMatches(x.name).length > 0;
+  // 칩: 보관 위치 + (이름이 다르거나 여러 개면) 합산된 항목들. 눌러서 펼침
+  const stgTag = (x) => { const ys = stockMatches(x.name); if (!ys.length) return '';
+    const L = { fridge: '냉장고', freezer: '냉동', room: '실온' }, where = [...new Set(ys.map((y) => L[storageOf(y)] ?? '냉장고'))].join('·');
+    const det = ys.length > 1 || ys[0].name !== x.name ? ys.map((y) => `${esc(y.name)} ${fmtQ(y)}`).join(' + ') : '';
+    return det ? ` <details class="tag-d"><summary class="tag">${where} ${ys.length}종</summary><span class="small muted">${det} 포함</span></details>` : ` <span class="tag">${where}</span>`; };
   const done = doneSet(b), nDone = b.items.filter((x) => done.has(x.name)).length;
   return `<div class="row"><h2>${esc(b.title || '재료로 만들기')}${b.serv && b.serv !== 1 ? ` <small class="muted">${b.serv}인분</small>` : ''}</h2><button class="icon" data-act="bClose" aria-label="닫기">✕</button></div>
     <div class="chips">${SLOTS.map((m) => `<button class="chip ${b.slot === m ? 'on' : ''}" data-act="bSlot" data-v="${m}">${m}</button>`).join('')}</div>
@@ -566,7 +575,7 @@ export function buildView() {
       <ol class="small">${r.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>
       ${b.serv && b.serv !== 1 ? '<p class="small muted">글 속 숫자는 원본 기준이야. 실제 양은 아래 재료 줄을 봐.</p>' : ''}${r.source ? `<p class="small"><a href="${esc(r.source)}" target="_blank" rel="noopener">원본 보기</a></p>` : ''}</details>` : ''}
     <section class="card">${b.items.length ? `<p class="small muted" id="bDoneN">넣은 재료 ${nDone}/${b.items.length}</p>` : ''}${b.items.map((x, i) => `<div class="ing ${x.qty ? '' : 'off'} ${done.has(x.name) ? 'cooked' : ''}" id="bRow${i}">
-        <div class="ing-top"><button class="ck" data-act="bDone" data-i="${i}" aria-pressed="${done.has(x.name)}" aria-label="${esc(x.name)} 넣음">${done.has(x.name) ? '✓' : ''}</button><span class="ing-nm">${esc(x.name)}${x.est ? ' <span class="tag">추정</span>' : ''}${!x.per ? ' <span class="tag">영양 모름</span>' : ''}${inPantry(x) ? ' <span class="tag">냉장고</span>' : ''}${x.blank ? ' <span class="tag warn">레시피에 양 없음</span>' : ''}${x.qty && unitGuess(x.name, x.unit) ? ' <span class="tag">환산 추정</span>' : ''}</span>
+        <div class="ing-top"><button class="ck" data-act="bDone" data-i="${i}" aria-pressed="${done.has(x.name)}" aria-label="${esc(x.name)} 넣음">${done.has(x.name) ? '✓' : ''}</button><span class="ing-nm"><span id="bNm${i}" class="stk-${stockOf(x)}">${esc(x.name)}</span>${x.est ? ' <span class="tag">추정</span>' : ''}${!x.per ? ' <span class="tag">영양 모름</span>' : ''}${stgTag(x)}${x.blank ? ' <span class="tag warn">레시피에 양 없음</span>' : ''}${x.qty && unitGuess(x.name, x.unit) ? ' <span class="tag">환산 추정</span>' : ''}</span>
           <span class="small muted" id="bLine${i}">${lineOf(x)}</span></div>
         <div class="ing-ctl"><button class="icon" data-act="bStep" data-hold="1" data-i="${i}" data-d="-1" aria-label="${esc(x.name)} 줄이기">−</button>
           <label class="ing-q"><input id="bIn${i}" inputmode="decimal" value="${fmtN(x.qty)}" data-change="bQty" data-i="${i}" aria-label="${esc(x.name)} 양"><select data-change="bUnit" data-i="${i}" aria-label="${esc(x.name)} 단위">${unitOpts(x.name, x.unit).map((u) => `<option value="${esc(u)}" ${u === x.unit ? 'selected' : ''}>${esc(UNIT_LABEL[u] ?? u)}</option>`).join('')}</select></label>
@@ -583,11 +592,12 @@ export function buildView() {
     <section class="card">
       ${b.src ? '' : `<input placeholder="메뉴 이름 (비우면 재료 이름으로)" data-input="bName" value="${esc(b.name ?? '')}">`}
       ${b.fix ? '<p class="small muted">1인분 기준 양으로 맞춰. 저장하면 카드에 내 정량으로 떠 (기록은 안 남음).</p><button class="primary big" data-act="bFix">내 정량 저장</button>' : ''}
-      ${b.fix ? '' : `${b.items.some(inPantry) ? `<label class="check"><input type="checkbox" data-change="bOpt" data-k="stock" ${b.stock ? 'checked' : ''}> 냉장고 재고에서 빼기</label>` : ''}
+      ${b.fix ? '' : `${b.items.some(inPantry) ? `<label class="check"><input type="checkbox" data-change="bOpt" data-k="stock" ${b.stock ? 'checked' : ''}> 냉장고 재고에서 빼기</label><p class="small muted" id="bDed">${esc(dedLine(b))}</p>` : ''}
       ${b.src === 'book' ? `<label class="check"><input type="checkbox" data-change="bOpt" data-k="save" ${b.save ? 'checked' : ''}> 이 조정을 내 버전으로 저장 ${r?.mine ? '(지금 내 버전 덮어씀)' : '(다음에 이 양으로 열림)'}</label>`
         : b.src ? '' : `<label class="check"><input type="checkbox" data-change="bOpt" data-k="save" ${b.save ? 'checked' : ''}> 내 메뉴로 저장 (다음부터 검색됨)</label>`}
       <button class="primary big" id="bLogBtn" data-act="bLog" ${b.items.some((x) => x.qty) ? '' : 'disabled'}>${logLabel(b, t)}</button>`}</section>`;
 }
+const dedLine = (b) => { if (!b.stock) return ''; const xs = previewDeduct(store.state.pantry ?? [], b.items.filter((x) => x.qty > 0).map(({ name, qty, unit }) => ({ name, qty, unit }))); return xs.length ? `빠지는 재고: ${xs.join(', ')}` : ''; };
 const sumHtml = (t, unknown) => `<p class="hero">${t.kcal.toLocaleString()}<small> kcal</small></p>
   <div class="sum-row"><span><b>${t.p}</b>g 단백질</span><span><b>${t.c}</b>g 탄수</span><span><b>${t.f}</b>g 지방</span><span><b>${t.w}</b>ml 수분</span></div>
   ${unknown ? `<p class="small warn">영양 모르는 재료 ${unknown}개는 0으로 계산돼. 라벨 값으로 넣으면 정확해.</p>` : ''}`;
@@ -602,6 +612,8 @@ function refreshBuild(i) {
   $(`bIn${i}`).value = fmtN(x.qty);
   $(`bLine${i}`).textContent = lineOf(x);
   $(`bRow${i}`).classList.toggle('off', !x.qty);
+  $(`bNm${i}`).className = `stk-${stockOf(x)}`;
+  if ($('bDed')) $('bDed').textContent = dedLine(b);
   if (!$('bLogBtn')) return;
   $('bLogBtn').textContent = logLabel(b, t);
   $('bLogBtn').disabled = !b.items.some((y) => y.qty);
@@ -610,8 +622,8 @@ function ingList() {
   const b = ui.b, s = store.state;
   const list = b.q.trim() ? searchIngr(b.q, s.pantry ?? [], s.myIngr ?? []).slice(0, 12)
     : [...(s.myIngr ?? []).map((x) => ({ name: x.name, unit: x.unit, mine: true })), ...searchIngr('', s.pantry ?? []).filter((x) => x.pantry)].slice(0, 12);
-  if (!list.length) return b.q.trim() ? `<p class="muted small">표에 없어.</p><button class="chip on" data-act="bNewIngr" data-name="${esc(b.q.trim())}">+ ‘${esc(b.q.trim())}’ 직접 추가 (영양 값 넣기)</button>` : '<p class="muted small">재료 이름을 쳐봐. 냉장고 재료·내 재료는 여기 먼저 떠.</p>';
-  return list.map((x) => `<button class="chip" data-act="bAdd" data-name="${esc(x.name)}" data-unit="${esc(x.unit)}">${esc(x.name)}${x.pantry ? ' · 냉장고' : x.mine ? ' · 내 재료' : ''}</button>`).join('');
+  if (!list.length) return b.q.trim() ? `<p class="muted small">표에 없어.</p><button class="chip on" data-act="bNewIngr" data-name="${esc(b.q.trim())}">+ ‘${esc(b.q.trim())}’ 직접 추가 (영양 값 넣기)</button>` : '<p class="muted small">재료 이름을 쳐봐. 재고 재료·내 재료는 여기 먼저 떠.</p>';
+  return list.map((x) => `<button class="chip" data-act="bAdd" data-name="${esc(x.name)}" data-unit="${esc(x.unit)}">${esc(x.name)}${x.pantry && b.q.trim() ? ` · 재고 ${STORAGES.find((z) => z[0] === storageOf(x))[2]}` : x.mine ? ' · 내 재료' : ''}</button>`).join('');
 }
 const firstQty = (unit) => ({ g: 100, ml: 200, kg: 0.1, L: 0.2 })[unit] ?? 1;
 
@@ -916,7 +928,7 @@ export const dietActions = {
     commit();
   },
   bName(_, el) { ui.b.name = el.value; },
-  bOpt({ k }, el) { ui.b[k] = el.checked; },
+  bOpt({ k }, el) { ui.b[k] = el.checked; if (k === 'stock' && document.getElementById('bDed')) document.getElementById('bDed').textContent = dedLine(ui.b); },
   bFix() {
     const r = recipeOf(ui.b.src, ui.b.i);
     r.mine = ui.b.items.map(({ name, qty, unit }) => ({ name, qty, unit }));
