@@ -168,3 +168,10 @@ test('올리고당 = 알룰로스 같은 재료, 꿀·설탕과는 다름', () =
   assert.ok(_same('올리고당', '알룰로스') && _same('알룰로스', '올리고당') && _same('알룰로스가루', '올리고당'));
   assert.ok(!_same('올리고당', '설탕') && !_same('올리고당', '꿀'));
 });
+
+test('recipeItems: servings 2인 레시피는 재료 통째 양을 1인분으로 나눔', () => {
+  const r = { kcal: 680, p: 40, c: 38, f: 36, servings: 2, uses: [{ name: '닭다리살', qty: 500, unit: 'g' }, { name: '마요네즈', qty: 5, unit: '큰술' }] };
+  const rows = recipeItems(r);
+  assert.equal(rows[0].qty, 250);
+  assert.equal(totals(rows).kcal, 680);
+});
