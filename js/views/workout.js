@@ -34,7 +34,7 @@ const draft = {}; // 종목별 입력 중인 값
 const workW = {}; // 본세트 전에 직접 바꾼 작업 무게 (워밍업 기록 뒤에도 계획 무게로 안 돌아가게)
 const timer = { end: 0, total: 0, mode: 'rest', label: '', onDone: null };
 let summaryId = null;
-const focus = { on: true, i: 0 }; // 포커스 모드: 한 종목씩
+const focus = { on: true, i: 0, wid: null }; // 포커스 모드: 한 종목씩
 let wakeLock = null;
 let swapI = -1; // 종목 바꾸기 목록을 펼친 카드
 let stuckIds = new Set(); // 정체 종목 (화면 그릴 때 한 번 계산)
@@ -619,6 +619,11 @@ function rampCard() {
 function workoutView(wo) {
   const n = wo.entries.length;
   stuckIds = new Set(plateaus(store.state).map((x) => x.ex.id));
+  if (focus.wid !== wo.id) { // 앱 재시작 등으로 처음 보는 운동: 하던 종목(안 끝난 첫 종목)으로
+    focus.wid = wo.id;
+    const k = wo.entries.findIndex((e) => e.target && e.sets.filter((x) => x.type !== 'w').length < e.target.sets);
+    if (k > 0) focus.i = k;
+  }
   focus.i = Math.min(focus.i, Math.max(0, n - 1));
   const cards = focus.on && n
     ? `<div class="focusnav"><button data-act="focusGo" data-d="-1" ${focus.i === 0 ? 'disabled' : ''} aria-label="이전 종목"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
