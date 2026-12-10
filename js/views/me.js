@@ -189,7 +189,7 @@ function pastPage() {
       <label class="big filebtn">다른 CSV로 바꾸기<input type="file" accept=".csv,text/csv" data-change="importPast" hidden></label>
       <button class="big" data-act="clearPast">과거 기록 지우기</button>
     </section>
-    <div class="group">${best.map(([n, m]) => `<div class="lrow"><span class="tx">${esc(n)}<small>${esc(m.from)} 1RM ${Math.round(m.e1)}kg${m.est ? ' · 덤벨 환산 추정' : ''}</small></span><span class="end"><b>${Math.round(m.w * f * 2) / 2}kg</b></span></div>`).join('')}</div>`;
+    <div class="group">${best.map(([n, m]) => `<div class="lrow"><span class="tx">${esc(n)}<small>${esc(m.from)} 1RM ${Math.round(m.e1)}kg${m.est ? ' · 덤벨 환산 추정' : ''} · 시작 추천 ${Math.max(2, Math.round(m.w * f * 2) / 2)}kg</small></span><span class="end"><b>${m.w}kg</b></span></div>`).join('')}</div>`;
 }
 
 function syncCard() {

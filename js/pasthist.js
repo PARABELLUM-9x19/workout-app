@@ -94,7 +94,7 @@ export function rampFactor(state, now = new Date()) {
   const h = state.pastHist;
   const gap = h?.to ? (now - new Date(h.to)) / 864e5 : 999;
   const start = gap >= 120 ? 0.55 : gap >= 45 ? 0.7 : 0.85;
-  const first = state.workouts.filter((w) => w.finished).map((w) => w.date).sort()[0];
+  const first = state.workouts.filter((w) => w.finished && !String(w.id).startsWith('fleek-')).map((w) => w.date).sort()[0];
   const weeks = first ? Math.max(0, Math.floor((now - new Date(first)) / 6048e5)) : 0;
   return Math.min(0.9, start + weeks * 0.07);
 }
@@ -165,4 +165,16 @@ export function applySessions(state, sessions, makeId) {
     });
   }
   return sessions.length;
+}
+
+// 이 종목 마지막 운동이 8주 넘게 전이면 쉰 기간에 맞춰 낮춘 비율 (1이면 그대로). 앱에서 운동한 주마다 올라 최대 90%
+export function layoffFactor(state, exerciseId, now = new Date()) {
+  const last = state.workouts.filter((w) => w.finished && w.entries.some((e) => e.exerciseId === exerciseId && e.sets.length)).map((w) => w.date).sort().at(-1);
+  if (!last) return 1;
+  const gap = (now - new Date(last)) / 864e5;
+  if (gap < 56) return 1;
+  const start = gap >= 120 ? 0.55 : 0.7;
+  const real = state.workouts.filter((w) => w.finished && !String(w.id).startsWith('fleek-')).map((w) => w.date).sort()[0];
+  const weeks = real ? Math.max(0, Math.floor((now - new Date(real)) / 6048e5)) : 0;
+  return Math.min(0.9, start + weeks * 0.07);
 }
