@@ -270,7 +270,7 @@ export function recipesView() {
 function stockLinkSheet() {
   if (!ui.link) return;
   const { name, q } = ui.link, box = document.getElementById('sheet');
-  const normName = (x) => String(x ?? '').replace(/[\\s()·]/g, '').toLowerCase();
+  const normName = (x) => String(x ?? '').replace(/[\s()·]/g, '').toLowerCase();
   const query = normName(q);
   const score = (stock) => {
     const n = normName(stock.name);
