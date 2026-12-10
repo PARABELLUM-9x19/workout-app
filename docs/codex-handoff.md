@@ -1,6 +1,6 @@
 # Codex 작업 운영
 
-Codex가 운동앱의 코드·문서·QA와 요청된 반복 작업을 주도한다. Claude는 실제 연결이 가능한 경우 보조 검토자로 쓴다. 현재 Gemini 요청 처리는 private `workout-data`의 GitHub Actions가 담당하며, Codex가 그 코드와 작업 흐름을 관리한다.
+Codex가 운동앱의 코드·문서·QA와 요청된 반복 작업을 주도한다. 현재 Gemini의 즉시 처리 GitHub Actions를 보완해 Codex가 private `workout-data`의 대기 요청을 정기 처리한다. Claude의 기존 예약은 Codex에서 끌 수 없으므로 별도 변경 전까지 활성 상태일 수 있다.
 공통: 레포 루트 `AGENTS.md` 규칙, 앱 코드 변경은 새 브랜치와 PR, 완료 기준은 `npm run ship-check`. 사용자가 병합을 지시하면 체크 통과 후 Codex가 병합할 수 있다.
 
 ## 반복 작업
@@ -9,7 +9,7 @@ Codex가 운동앱의 코드·문서·QA와 요청된 반복 작업을 주도한
 |---|---|---|---|
 | 1 | 재료표 빈칸 채우기 | private 백업을 로컬에서 `npm run ingr-audit -- <backup.json>`로 집계하고, 빠진 일반 재료를 `js/ingredients.js`에 추가 | 재료 이름·횟수만 사용, 목록 감소, 테스트 통과 |
 | 2 | 재료표 값 점검 | `js/ingredients.js`를 식약처·농진청 성분표와 대조 | 변경 줄마다 출처와 전→후를 PR에 기록 |
-| 3 | 식단 성분표 점검 | 사용자 요청이 있거나 승인된 정기 작업에서 private 기록만 점검. 공개 레포에는 개인 기록을 복사하지 않음 | 기록 근거와 전→후 요약, 빠진 일반 재료는 코드 PR |
+| 3 | 식단 성분표 점검 | 승인된 정기 작업에서 private 기록만 점검. 공개 레포에는 개인 기록을 복사하지 않음 | 기록 근거와 전→후 요약, 빠진 일반 재료는 코드 PR |
 | 4 | 대기 AI 요청 처리 | private `requests/` 중 `responses/<id>.json`이 없는 요청을 `docs/ai-requests.md`대로 처리. 이미 응답이 있으면 건너뜀 | JSON 형식 확인, 같은 응답 덮어쓰기 금지 |
 | 5 | 배포 전 정리 | `npm run bump` → `npm run ship-check` | 전부 통과 |
 | 6 | 테스트 보강 | 테스트가 없는 순수 함수에 필요한 테스트 추가 | 전체 테스트 통과 |
@@ -18,13 +18,15 @@ Codex가 운동앱의 코드·문서·QA와 요청된 반복 작업을 주도한
 | 9 | 버그·소규모 기능 | 증상과 원하는 동작이 명확한 범위만 수정 | 재현 확인, 테스트 통과, 화면 변경 시 QA |
 | 10 | 문서·주석·의존성 점검 | README·docs를 실제 코드와 맞춤 | 코드 동작 변화 없으면 테스트 불필요 |
 
-## AI 요청 흐름
+## AI 요청 흐름과 예약
 
-- 냉장고/식단 입력, 사진, 레시피 요청과 캡션·스크린샷을 포함한 import는 기존 Gemini Actions가 처리한다.
-- 링크만 있는 Instagram import는 Gemini가 링크를 직접 읽지 못해 대기할 수 있다. 캡션을 붙여넣거나 스크린샷을 첨부한다.
-- 운동 계획(`plan`)은 `docs/ai-requests.md`에 정한 개인 운동 기록 규칙으로 처리한다. 매일 10시 Codex/Gemini 예약 처리는 별도 설정이 필요하며, 활성화 전에는 기존 예약 세션의 동작을 변경했다고 간주하지 않는다.
+- 냉장고·식단 입력, 사진·레시피 요청과 캡션·스크린샷이 있는 import는 기존 Gemini Actions가 즉시 처리한다.
+- Codex 예약은 매일 08:30·13:30·22:00 KST에 돈다. 오전·점심에는 대기 중인 일반 요청을 처리하고, `plan`은 저녁 회차까지 남긴다.
+- 링크만 있는 Instagram import는 Codex가 공개 게시물 링크를 열어 캡션을 확인한다. 링크에 접근할 수 없으면 내용을 지어내지 않고 대기시킨다.
+- 22:00에는 오늘 운동과 과거 운동 이력(세트·무게·횟수·RPE·메모·목표·덤벨 구성)을 private `backup.json`에서 확인하고, `docs/ai-requests.md` 규칙대로 다음날 `plan` 응답을 만든다.
+- 모든 회차는 기존 `responses/<id>.json`을 먼저 확인해 이미 처리된 요청을 건너뛴다. 결과는 private `workout-data`에만 저장한다.
 - 모델 API 키는 private 저장소 Secrets로만 관리한다. 키를 읽거나 로그에 남기지 않는다.
-- 개인 기록과 모델 입력은 private `workout-data` 안에서만 다룬다. public `workout-app` PR에는 개인 수치·요청 원문·응답을 넣지 않는다.
+- 개인 기록·요청 원문·응답은 public `workout-app` PR이나 보고에 복사하지 않는다.
 
 ## 사람 확인이 필요한 결정
 
