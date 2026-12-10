@@ -46,3 +46,20 @@ test('루틴 생성: 과거 기록 없으면 그대로, 있어도 정상 생성'
   assert.ok(b.routines.every((r) => r.items.length >= 4));
   assert.ok(genWeights(parseFleek(csv)).weak.includes('하체'));
 });
+
+import { fleekSessions, applySessions, appNameOf } from '../js/pasthist.js';
+test('예전 세트를 운동 기록으로: 날짜별, 웜업 구분, 다시 넣어도 중복 없음, 없는 종목은 새로 추가', () => {
+  const c = csv + row('2025-06-01', '티바로우', 40, 12) + row('2025-06-02', '야외 싸이클', '-', '-');
+  const ss = fleekSessions(c);
+  assert.equal(ss.length, 2);
+  const st = { exercises: DEFAULT_EXERCISES.map(makeExercise), workouts: [] };
+  let n = 0;
+  applySessions(st, ss, () => `x${n++}`);
+  applySessions(st, ss, () => `y${n++}`);
+  assert.equal(st.workouts.length, 2);
+  const w = st.workouts.find((x) => x.id === 'fleek-2025-06-01');
+  assert.equal(w.entries[0].exerciseId, st.exercises.find((e) => e.name === '벤치프레스').id);
+  assert.equal(w.entries[0].sets[1].type, 'w');
+  assert.ok(st.exercises.find((e) => e.name === '티바로우' && e.custom));
+  assert.equal(appNameOf('풀 업'), '풀업');
+});

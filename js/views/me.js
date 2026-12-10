@@ -7,7 +7,7 @@ import { enableRemind, disableRemind } from '../remind.js';
 import { beep, BEEP_LEVELS } from '../beep.js';
 import { isNative, askPermission, APK_PAGE } from '../native.js';
 import { EXTRA } from './bodycard.js';
-import { parseFleek, mappedBest, rampFactor } from '../pasthist.js';
+import { parseFleek, fleekSessions, applySessions, mappedBest, rampFactor } from '../pasthist.js';
 
 const EXTRA_LABEL = { chest: '가슴', arm: '팔', thigh: '허벅지', hip: '엉덩이', calf: '종아리' };
 
@@ -310,7 +310,12 @@ export const meActions = {
   async importPast(_, el) {
     const file = el.files[0];
     if (!file) return;
-    try { store.state.pastHist = parseFleek(await file.text()); commit(); toast('과거 기록 반영함'); } catch (e) { toast(`불러오기 실패: ${e.message}`); }
+    try {
+      const text = await file.text();
+      store.state.pastHist = parseFleek(text);
+      const n = applySessions(store.state, fleekSessions(text), uid);
+      commit(); toast(`과거 기록 반영함 · 운동 ${n}일 기록 탭에 추가`);
+    } catch (e) { toast(`불러오기 실패: ${e.message}`); }
     el.value = '';
   },
   clearPast() { if (!confirm('과거 기록 요약을 지울까?')) return; delete store.state.pastHist; commit(); },

@@ -123,3 +123,46 @@ export function genWeights(hist) {
   const weak = WEEKLY.filter((p) => part[p] / total < 0.12);
   return { fam, weak, part };
 }
+
+// ---- 예전 세트를 기록 탭에 실제 운동으로 넣기 ----
+const SAME = { '풀 업': '풀업', '푸시 업': '푸시업', '맨몸 스쿼트': '맨몸 스쿼트' };
+const TYPE = { 일반: 'n', 웜업: 'w', 드롭: 'd', 실패: 'f' };
+
+// CSV → 날짜별 세션 [{ date, entries: [{ name, sets: [{ w, r, type }] }] }]. 횟수 없는 유산소 줄은 건너뜀
+export function fleekSessions(text) {
+  const rows = text.replace(/^﻿/, '').split(/\r?\n/).filter(Boolean).slice(1).map((l) => l.split(','));
+  const days = new Map();
+  for (const [d, name, w, r, , , , type] of rows) {
+    const date = (d ?? '').slice(0, 10), reps = Number(r);
+    if (!/^\d{4}-\d\d-\d\d$/.test(date) || !name || !(reps >= 1)) continue;
+    const day = days.get(date) ?? new Map();
+    days.set(date, day);
+    const n = name.trim();
+    (day.get(n) ?? day.set(n, []).get(n)).push({ w: Number(w) > 0 ? Number(w) : 0, r: reps, type: TYPE[type] ?? 'n' });
+  }
+  return [...days].sort((a, b) => a[0].localeCompare(b[0])).map(([date, m]) => ({ date, entries: [...m].map(([name, sets]) => ({ name, sets })) }));
+}
+
+// Fleek 종목 이름 → 핏로그 종목 이름 (같은 동작 1:1인 것만, 없으면 null = 새 종목으로 추가)
+export const appNameOf = (fname) => SAME[fname] ?? FLEEK_MAP[fname]?.to.find(([, ratio], i, a) => ratio === 1 && a.length)?.[0] ?? null;
+
+// state에 반영: 예전에 넣은 과거 운동(id fleek-…)은 지우고 다시 넣음. 앱에 없는 종목은 '헬스장' 종목으로 새로 추가
+export function applySessions(state, sessions, makeId) {
+  state.workouts = state.workouts.filter((w) => !String(w.id).startsWith('fleek-'));
+  const byName = new Map(state.exercises.map((e) => [e.name, e]));
+  const get = (fname) => {
+    const app = appNameOf(fname);
+    if (app && byName.has(app)) return byName.get(app);
+    if (byName.has(fname)) return byName.get(fname);
+    const e = { id: makeId(), name: fname, part: FLEEK_MAP[fname]?.part ?? '기타', needs: ['헬스장'], kind: 'w', pattern: null, harder: null, note: '', custom: true };
+    state.exercises.push(e); byName.set(fname, e);
+    return e;
+  };
+  for (const s of sessions) {
+    state.workouts.push({
+      id: `fleek-${s.date}`, date: `${s.date}T12:00:00.000Z`, end: `${s.date}T13:00:00.000Z`, routineId: null, finished: true, note: '',
+      entries: s.entries.map((en) => { const ex = get(en.name); return { exerciseId: ex.id, sets: en.sets.map((x) => ({ ...x })) }; }),
+    });
+  }
+  return sessions.length;
+}
