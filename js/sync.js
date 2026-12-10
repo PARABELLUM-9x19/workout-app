@@ -6,7 +6,7 @@ import { check } from './single.js';
 import { toJSON, parseBackup } from './backup.js';
 import { mergeStates } from './merge.js';
 import { applyNote } from './nutrition.js';
-import { addImported } from './share.js';
+import { addImported, hasContent } from './share.js';
 import { allPhotos, putPhoto, delPhoto } from './photos.js';
 import { cardioWorkout, latestWeight } from './cardio.js';
 import { explain, NET_MSG } from './syncerr.js';
@@ -181,12 +181,12 @@ async function syncAi() {
 // "바로 처리": run/now.json을 올려서 workout-data의 Gemini 워크플로를 깨우고, 결과 올 때까지 잠깐씩 확인
 // (workflow_dispatch는 토큰에 Actions 권한이 따로 필요해서, 이미 있는 Contents 쓰기 권한으로 push 트리거)
 export const aiRun = { busy: false };
-const FAST = ['photo', 'note', 'recipe', 'cardio_capture', 'ex_note']; // Gemini가 처리하는 종류 (plan·import는 예약 처리만)
+const FAST = ['photo', 'note', 'recipe', 'cardio_capture', 'ex_note', 'import']; // Gemini가 처리하는 종류 (plan은 예약 처리만, import는 캡션·댓글 글이나 스크린샷이 있을 때만)
 export async function runAiNow() {
   if (!syncOn() || aiRun.busy) return;
   aiRun.busy = true; render();
   try {
-    const left = () => (store.state.aiReqs ?? []).filter((r) => r.status === 'sent' && FAST.includes(r.type)).length;
+    const left = () => (store.state.aiReqs ?? []).filter((r) => r.status === 'sent' && FAST.includes(r.type) && (r.type !== 'import' || hasContent(r))).length;
     if (!left()) { toast('바로 처리할 요청이 없어'); return; }
     await sync();
     if (!left()) return; // 올릴 때 이미 처리돼 있었음 (결과 도착 알림은 sync가 띄움)

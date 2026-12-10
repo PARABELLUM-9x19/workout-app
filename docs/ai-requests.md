@@ -3,7 +3,7 @@
 앱(핏로그)은 API 키 없이 AI 기능을 쓰려고, 비공개 데이터 레포(`PARABELLUM-9x19/workout-data`, main 브랜치)에 요청 파일을 올린다.
 예약된 Claude 세션(매일 22:00 KST 한 번)이 처리해서 결과 파일을 같은 레포에 올리고, 앱이 동기화 때 받아간다.
 
-**바로 처리 (Gemini)**: 데이터 레포의 GitHub Actions(`.github/workflows/ai.yml`, `.github/ai/process.mjs`)가 `requests/**`가 올라오거나 앱의 "바로 처리" 버튼이 `run/now.json`을 올리면 바로 돈다. `photo`·`note`·`recipe`·`cardio_capture`·`ex_note`만 처리(`plan`·`import`는 예약 처리만). 이 문서를 그대로 규칙으로 읽는다.
+**바로 처리 (Gemini)**: 데이터 레포의 GitHub Actions(`.github/workflows/ai.yml`, `.github/ai/process.mjs`)가 `requests/**`가 올라오거나 앱의 "바로 처리" 버튼이 `run/now.json`을 올리면 바로 돈다. `photo`·`note`·`recipe`·`cardio_capture`·`ex_note`와, 캡션·댓글 글(`text`)이나 스크린샷(`.jpg`)이 붙은 `import`만 처리(`plan`과 글·스크린샷 없는 `import`는 예약 처리만). 이 문서를 그대로 규칙으로 읽는다.
 키는 레포 Secrets `GEMINI_API_KEY`, `GEMINI_API_KEY_2`, `_3`, … (번호만 붙여 추가하면 늘어남). 1번이 한도·막힘이면 2번, 그다음 3번 순서로 이어받는다(사용자 선택, 구글 API 약관 한도 우회 금지 위험 알고 씀). 모델은 `.github/ai/model.json`(급별 flash·lite). Flash 실패하면 Lite, 그것도 실패하면 대기로 남아 예약 처리가 이어받는다. 새 정식 Flash 버전이 나오면 요청 하나로 지금 모델과 비교해 토큰 적은 쪽으로 바꾸고 `log`에 남긴다.
 Gemini 결과엔 `by: "gemini:<모델>"`이 붙는다. 예약 처리도 `responses/<id>.json`이 있으면 건너뛰니 중복 없음.
 
@@ -32,7 +32,7 @@ Gemini 결과엔 `by: "gemini:<모델>"`이 붙는다. 예약 처리도 `respons
 - `plan`: 운동 끝내기 누를 때 앱이 보냄. `for`(적용할 날 YYYY-MM-DD, 보통 내일), `routineId`(앱이 그날 돌릴 루틴), `plan`(앱 규칙으로 짠 계획 `[{exerciseId, name, w, r, sets}]`. w는 kg, kind가 r·t면 r이 횟수·초) `gym: true`면 헬스장 모드 루틴 기준. 헬스장·홈 두 벌을 22:00에 따로 짜진 않고, 지금 켜진 모드 쪽만 처리하며 반대쪽은 앱 규칙(종목·무게 자동)로 채운다(비용 때문).
 - `cardio_capture`: 추가 필드 없음. 같은 이름의 `.jpg`가 유산소 운동 앱 화면 캡처(스트라바·삼성헬스·가민·나이키런 등 아무 앱)
 - `ex_note`: 운동 끝난 뒤 종목 메모에 질문이 있으면 앱이 자동으로 보냄(최근 2주, id는 `exnote-<운동id>-<종목id>`). `woId`, `exerciseId`, `date`, `exercise`(종목 이름), `note`(사용자 메모 원문), `sets`(그날 본세트 `무게x횟수`, 덤벨 1개 kg)
-- `import`: `urls`(링크 1~10개, 주로 인스타 게시물·릴스), `text`(공유할 때 같이 온 글, 없을 수 있음). 인스타 공유 메뉴·링크 붙여넣기·저장 목록 내보내기에서 옴. 앱이 이미 보낸 링크는 다시 안 보냄(`failed` 난 링크는 다시 보낼 수 있음)
+- `import`: `urls`(링크 1~10개, 주로 인스타 게시물·릴스), `text`(공유할 때 같이 온 글 또는 사용자가 붙여넣은 캡션·댓글, 없을 수 있음), `photo: true`면 같은 id의 `.jpg`가 레시피 스크린샷(`urls`가 비어 있을 수 있음). 인스타 공유 메뉴·링크 붙여넣기·저장 목록 내보내기에서 옴. 앱이 이미 보낸 링크는 다시 안 보냄(`failed` 난 링크는 다시 보낼 수 있음)
 
 ## 결과 (`responses/<id>.json`)
 모두 `id`, `type`을 그대로 넣고, 숫자는 숫자로. kcal 정수, 단백질·탄수·지방(p·c·f) g 소수 1자리.
@@ -72,6 +72,7 @@ Gemini 결과엔 `by: "gemini:<모델>"`이 붙는다. 예약 처리도 `respons
   읽는 순서: WebFetch로 링크 → 안 되면 `https://www.instagram.com/p/<코드>/embed/captioned/` (릴스도 같은 코드) → 그래도 안 되면 요청의 `text`.
   인스타가 막혀서(클라우드 예약 처리는 프록시·robots로 막힘) 위 순서로 못 읽었는데 `text`에도 캡션이 없으면 `failed`로 쓰지 말고 **결과를 안 쓰고 대기로 남긴다**. 사용자 PC가 연결된 세션에서 PC 브라우저로 열어 한꺼번에 처리한다.
   레시피가 아닌 게시물(운동 영상 등)이거나, 열었는데 캡션에 레시피가 없으면 `failed`에 짧은 이유(반말, 예: "캡션을 못 읽었어. 캡션 복사해서 링크랑 같이 붙여넣어줘", "레시피 게시물이 아니야").
+  Gemini(바로 처리)는 링크를 읽지 않고 `text`와 이미지만 근거로 함. 스크린샷·글만 있고 링크가 없으면 `source`는 "스크린샷"·"붙여넣은 글".
   모든 링크는 `recipes` 아니면 `failed` 중 하나에 꼭 들어가야 함. 앱은 결과를 받으면 레시피북에 바로 넣음(같은 source면 건너뜀).
 
 - `cardio_capture`:
