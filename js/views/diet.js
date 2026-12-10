@@ -552,7 +552,7 @@ function ckInit() {
 const ckHave = () => [...ui.ck.sel, ...ui.ck.extra];
 function ckSug() {
   const q = ui.ck.q.trim(), book = store.state.recipes ?? [];
-  const taken = (n) => [...ckHave(), ...(store.state.pantry ?? []).map((x) => x.name)].some((h) => sameIngr(h, n));
+  const taken = (n) => [...ckHave()].some((h) => sameIngr(h, n)) || (store.state.pantry ?? []).some((x) => pantryMatch(x, n));
   const pool = q ? [...new Set([...book.flatMap((r) => (r.uses ?? []).map((u) => u?.name)).filter((n) => n && !isStaple(n)), ...INGREDIENTS.map((x) => x.name)])].filter(matcher(q))
     : bookIngrs(book, 16);
   const xs = pool.filter((n) => !taken(n)).sort((a, b) => a.length - b.length).slice(0, q ? 12 : 8);
@@ -579,8 +579,8 @@ export function cookView(slot) {
   const s = store.state, ck = ui.ck, t = today();
   const pantry = (s.pantry ?? []).map((x) => ({ x, d: expDays(x.exp, t) })).sort((a, b) => (a.d ?? 1e9) - (b.d ?? 1e9));
   const book = s.recipes ?? [];
-  const have = ckHave();
-  const soon = pantry.filter(({ x, d }) => warnable(x) && d != null && d <= soonN()).map(({ x }) => x.name);
+  const have = [...ckHave(), ...pantry.filter(({ x }) => ck.sel.has(x.name)).map(({ x }) => x)];
+  const soon = pantry.filter(({ x, d }) => warnable(x) && d != null && d <= soonN()).map(({ x }) => x);
   const list = cookable(book, have, soon);
   const chips = pantry.map(({ x, d }) => `<button class="chip ${ck.sel.has(x.name) ? 'on' : ''}" data-act="ckSel" data-name="${esc(x.name)}" aria-pressed="${ck.sel.has(x.name)}">${icoHtml(x)} ${esc(x.name)}${d != null && d <= soonN() ? ` <small>${expShort(d)}</small>` : ''}</button>`).join('')
     + ck.extra.map((n) => `<button class="chip on" data-act="ckRm" data-name="${esc(n)}" aria-label="${esc(n)} 빼기">${esc(n)} ✕</button>`).join('');
