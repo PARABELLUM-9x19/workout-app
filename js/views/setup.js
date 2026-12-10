@@ -49,7 +49,7 @@ export const setupActions = {
   genRoutines(_, f) {
     const st = store.state.settings;
     Object.assign(st, { equipment: f.getAll('eq'), goal: f.get('goal'), days: Number(f.get('days')), minutes: Number(f.get('minutes')), split: f.get('split') || 'full' });
-    preview = { ...generateRoutines(store.state.exercises, st), goal: st.goal };
+    preview = { ...generateRoutines(store.state.exercises, { ...st, pastHist: store.state.pastHist }), goal: st.goal };
     if (!preview.routines.some((r) => r.items.length)) { preview = null; toast('이 장비로 만들 수 있는 루틴이 없어'); }
     commit();
     setTimeout(() => document.querySelector('.glow')?.scrollIntoView({ behavior: 'smooth' }), 50);
@@ -57,7 +57,7 @@ export const setupActions = {
   presetSet({ k, v }) { pre[k] = k === 'minutes' ? Number(v) : v; render(); },
   presetGen() {
     const st = store.state.settings, v = presetNow();
-    preview = { ...generateRoutines(store.state.exercises, { ...st, goal: v.goal, minutes: v.minutes, equipment: presetEquipment(v.eq, st.equipment) }), goal: v.goal };
+    preview = { ...generateRoutines(store.state.exercises, { ...st, pastHist: store.state.pastHist, goal: v.goal, minutes: v.minutes, equipment: presetEquipment(v.eq, st.equipment) }), goal: v.goal };
     if (!preview.routines.some((r) => r.items.length)) { preview = null; toast('이 장비로 만들 수 있는 루틴이 없어'); }
     render();
     setTimeout(() => document.querySelector('.glow')?.scrollIntoView({ behavior: 'smooth' }), 50);
