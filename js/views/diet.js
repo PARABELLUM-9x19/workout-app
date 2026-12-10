@@ -175,7 +175,7 @@ function vitaminCard(d) {
 }
 
 // ---------- 레시피 ----------
-// 카드별 인분 (화면에서만 기억, 0.5~10). 레시피 데이터는 1인분 기준
+// 카드별 인분 (화면에서만 기억, 0.5~10). 원본 재료가 여러 인분이면 기본값을 전체 인분으로 둠
 const servOf = (src, i) => ui.serv[`${src}:${i}`] ?? (recipeOf(src, i)?.mine ? 1 : Math.max(1, Number(recipeOf(src, i)?.servings) || 1));
 const favBtn = (r, i) => `<button class="ghost" data-act="recipeFav" data-i="${i}" aria-pressed="${!!r.fav}">${r.fav ? '★ 즐겨찾기' : '☆ 즐겨찾기'}</button>`;
 
@@ -236,7 +236,7 @@ function recipeCard(r, i, src) {
       <span class="small muted">전체 ${n}인분 기준</span></div>
     ${src === 'book' && r.note ? `<p class="small rnote"><b>메모</b> ${esc(r.note)}</p>` : ''}
     ${src === 'book' && uses.length ? bookStock(uses, n) : ''}
-    ${uses.length ? `<p class="small">${mine ? '<b>내 정량</b>' : '쓰는 재료'}: ${uses.map((u) => { const c = src === 'book' ? ` stk-${stockOf(u, n)}` : '', nm = src === 'book' ? `<button class="ingredient-link ${c.trim()}" data-act="stockLinkOpen" data-name="${esc(u.name)}">${esc(u.name)}</button>` : `<span class="${c.trim()}">${esc(u.name)}</span>`; return +u.qty ? `${nm} ${fmtQ(u)}` : `${nm} <button class="link warn" data-act="qtyOpen" data-i="${i}" data-name="${esc(u.name)}">양?</button>`; }).join(', ')}</p>
+    ${uses.length ? `<p class="small">${mine ? '<b>내 정량</b>' : '쓰는 재료'}: ${uses.map((u) => { const c = src === 'book' ? ` stk-${stockOf(u, n)}` : '', nm = `<button class="ingredient-link ${c.trim()}" data-act="stockLinkOpen" data-name="${esc(u.name)}">${esc(u.name)}</button>`; return +u.qty ? `${nm} ${fmtQ(u)}` : `${nm} <button class="link warn" data-act="qtyOpen" data-i="${i}" data-name="${esc(u.name)}">양?</button>`; }).join(', ')}</p>
       ${src === 'book' && uses.some((u) => !+u.qty) ? `<p class="small muted">양?을 눌러 바로 적어 둬. 다음부터 숫자로 떠.</p>` : ''}` : ''}
     ${(r.swaps ?? []).length ? `<p class="small">대체: ${r.swaps.map((x) => esc(swapText(x))).join(', ')}</p>` : ''}
     ${missing.length ? `<p class="small warn">없는 재료: ${missing.map((u) => { const name = typeof u === 'string' ? u : u.name; const label = typeof u === 'string' ? u : `${u.name} ${fmtQ(u)}`; return `<button class="ingredient-link" data-act="stockLinkOpen" data-name="${esc(name)}">${esc(label)}</button>`; }).join(', ')} <button class="link" data-act="shopFrom" data-src="${src}" data-i="${i}" data-n="${n}">장보기에 추가</button></p>` : ''}
@@ -304,7 +304,6 @@ function bookList() {
   const book = store.state.recipes ?? [];
   if (!book.length) return '<p class="muted small">마음에 드는 추천을 저장하면 여기 모여.</p>';
   const q = ui.rq.trim();
-  if (!q && !ui.fav && !ui.all) return '<p class="muted small">요리 이름·재료·초성으로 찾아봐. 띄어 쓰면 재료 여러 개(둘 다 들어간 게 위로).</p>';
   const hit = searchRecipes(book, q, store.state.pantry ?? []).filter(({ r }) => !ui.fav || r.fav);
   const sig = book.map((r) => r.id ?? r.title).join('|');
   if (ui.bookOrder?.sig !== sig) {
