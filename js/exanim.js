@@ -54,10 +54,10 @@ const benchRow = { db: 'near', bench: [[P(64, 158), P(196, 158)]], keys: rep(
   { hip: P(108, 128), torso: 8, legN: { ik: P(122, 196), bend: -1 }, legF: { pts: [P(112, 150), P(70, 150)] }, armN: { ik: P(164, 186), bend: 1 }, armF: { ik: P(166, 151), bend: 1 } },
   { hip: P(108, 128), torso: 8, legN: { ik: P(122, 196), bend: -1 }, legF: { pts: [P(112, 150), P(70, 150)] }, armN: { ik: P(132, 130), bend: 1 }, armF: { ik: P(166, 151), bend: 1 } },
   ['한 손·한 무릎 벤치에, 팔꿈치를 엉덩이 쪽으로', '어깨까지 쭉 펴며 내리기'], { lo: 1, hi: 2 }) };
-const chestRow = { db: 'both', bench: [[P(112, 164), P(166, 118), true], [P(104, 170), P(150, 170)]], keys: rep(
-  { hip: P(112, 146), torso: 40, legN: { ik: P(82, 196), bend: 1 }, legF: { ik: P(76, 196), bend: 1 }, armN: { ik: P(160, 172), bend: 1 }, armF: { ik: P(156, 172), bend: 1 } },
-  { hip: P(112, 146), torso: 40, legN: { ik: P(82, 196), bend: 1 }, legF: { ik: P(76, 196), bend: 1 }, armN: { ik: P(124, 126), bend: 1 }, armF: { ik: P(120, 128), bend: 1 } },
-  ['가슴을 벤치에 대고 팔꿈치 뒤로 당기기', '천천히 쭉 펴기'], { lo: 1, hi: 2 }) };
+const chestRow = { db: 'near', bench: [[P(112, 164), P(166, 118), true], [P(104, 170), P(150, 170)]], keys: rep(
+  { hip: P(112, 146), torso: 40, legN: { ik: P(82, 196), bend: 1 }, legF: { ik: P(76, 196), bend: 1 }, armN: { ik: P(160, 172), bend: 1 }, armF: { ik: P(150, 140), bend: 1 } },
+  { hip: P(112, 146), torso: 40, legN: { ik: P(82, 196), bend: 1 }, legF: { ik: P(76, 196), bend: 1 }, armN: { ik: P(124, 126), bend: 1 }, armF: { ik: P(150, 140), bend: 1 } },
+  ['한 손 벤치 잡고 반대 팔꿈치 뒤로 당기기', '천천히 쭉 펴기'], { lo: 1, hi: 2 }) };
 const kickback = { db: 'both', keys: rep({ hip: P(128, 112), torso: 28, ...feet, armN: { a1: 200, a2: -90 }, armF: { a1: 204, a2: -92 } }, { hip: P(128, 112), torso: 28, ...feet, armN: { a1: 200, a2: 200 }, armF: { a1: 204, a2: 204 } }, ['팔꿈치는 몸통 옆에 고정', '뒤로 쭉 펴서 1초 짜기'], { lo: 0.9, hold: 0.5, hi: 1.6 }) };
 
 // ── 앞에서 본 모습 ──
@@ -157,7 +157,7 @@ const EX = {
   '덤벨 루마니안 데드리프트': rdl,
   '덤벨 런지': split(true), '맨몸 런지': split(false), '리버스 런지': split(false),
   '덤벨 불가리안 스플릿 스쿼트': bulgarian(true), '맨몸 불가리안 스플릿 스쿼트': bulgarian(false), '덤벨 스텝업': stepUp,
-  '덤벨 벤트오버 로우': bentRow(false), '원암 덤벨로우': bentRow(true), '벤치 원암 덤벨로우': benchRow, '체스트 서포티드 로우': chestRow,
+  '덤벨 벤트오버 로우': bentRow(false), '원암 덤벨로우': bentRow(true), '벤치 원암 덤벨로우': benchRow, '인클라인 원암 덤벨로우': chestRow,
   '사이드 레터럴 레이즈': lat, '인클라인 사이드 레터럴 레이즈': lat,
   '벤트오버 리어 델트 플라이': rearFly, '체스트 서포티드 리어 델트 플라이': rearFly,
   '덤벨 플라이': fly(true), '인클라인 덤벨 플라이': fly(true), '덤벨 플로어 플라이': fly(false),

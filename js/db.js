@@ -33,6 +33,8 @@ export function emptyState() {
 // 예전 버전 데이터를 현재 구조로 올림. 백업 불러오기에도 씀.
 export function migrate(s) {
   const from = s.version;
+  // 체스트 서포티드 로우 → 인클라인 원암 덤벨로우 (2026-12-10): 이름만 바꿈, id 그대로라 기록·루틴 유지
+  for (const e of s.exercises ?? []) if (e.name === '체스트 서포티드 로우') e.name = '인클라인 원암 덤벨로우';
   if (s.version === 1) {
     const known = Object.fromEntries(DEFAULT_EXERCISES.map((t) => [t[0], t]));
     s.exercises = s.exercises.map(({ cat, ...x }) => {
