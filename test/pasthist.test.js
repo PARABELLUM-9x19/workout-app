@@ -68,3 +68,13 @@ test('가져온 과거 운동(fleek-)은 복귀 램프 주차에 안 셈', () =>
   const st = { pastHist: parseFleek(csv), workouts: [{ id: 'fleek-2025-06-01', finished: true, date: '2025-06-01T12:00:00.000Z' }] };
   assert.equal(rampFactor(st, new Date('2026-12-10')), 0.55);
 });
+
+import { progression } from '../js/stats.js';
+test('마지막 기록이 5개월 전이면 예전 무게 그대로가 아니라 55%로 다시 시작', () => {
+  const ex = { id: 'sq', name: '스쿼트', kind: 'w', needs: ['헬스장'] };
+  const st = { exercises: [ex], workouts: [{ id: 'fleek-2025-06-01', finished: true, date: '2025-06-01T12:00:00.000Z', entries: [{ exerciseId: 'sq', sets: [{ w: 95, r: 10, type: 'n' }] }] }] };
+  const p = progression(st, ex, 10, { step: 2.5 });
+  assert.equal(p.w, 52.5);
+  st.workouts.push({ id: 'a', finished: true, date: new Date().toISOString(), entries: [{ exerciseId: 'sq', sets: [{ w: 52.5, r: 10, type: 'n' }] }] });
+  assert.notEqual(progression(st, ex, 10, { step: 2.5 })?.w, 52.5 * 0.55); // 최근 기록이 생기면 일반 진행
+});

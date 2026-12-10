@@ -2,6 +2,7 @@
 // 종목 기록 방식(kind): w 무게×횟수 → 추정 1RM, r 횟수 / t 시간 → 최고 횟수(초)
 import { PARTS, RECOVERY_HOURS, SECONDARY, MUSCLES, WEEKLY_SET_TARGET, muscleLoad } from './config.js';
 import { dumbbellOptions, stepWeight } from './dumbbell.js';
+import { layoffFactor } from './pasthist.js';
 
 const HOUR = 36e5;
 
@@ -162,6 +163,14 @@ export function progression(state, ex, targetReps, settings) {
   const [last, before] = recentSessions(state, ex.id, 2);
   if (!last) return null;
   const top = Math.max(...last.map((s) => s.w));
+  // 오래 쉬었으면(마지막 기록 8주+ 전) 예전 무게 그대로가 아니라 쉰 기간에 맞춰 낮춰서 다시 시작
+  const lf = ex.kind === 'w' ? layoffFactor(state, ex.id) : 1;
+  if (lf < 1) {
+    const raw = top * lf;
+    const opts = ex.needs?.includes('덤벨') ? dumbbellOptions(settings.db) : null;
+    const w = opts ? opts.filter((o) => o.w <= raw).at(-1)?.w ?? opts[0].w : Math.round(raw / settings.step) * settings.step;
+    return { w, reason: `마지막 기록(${top}kg)이 오래돼서 쉰 기간에 맞춰 ${Math.round(lf * 100)}%에서 다시 시작. 앱에서 운동한 주마다 올라가` };
+  }
   const atTop = ex.kind === 'w' ? last.filter((s) => s.w === top) : last;
   const hit = atTop.every((s) => s.r >= targetReps);
   const hard = atTop.some((s) => s.type === 'f' || s.rpe >= 9.5);
