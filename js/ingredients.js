@@ -298,14 +298,25 @@ export function searchRecipes(book, q, pantry = []) {
 export function deductPantry(pantry, uses) {
   const out = [];
   for (const u of uses) {
+    let rem = Number(u.qty);
+    if (!(rem > 0)) continue;
     const ing = findIngr(u.name);
-    const x = pantry.find((y) => norm(y.name) === norm(u.name)) ?? (ing && pantry.find((y) => findIngr(y.name) === ing));
-    if (!x || !(Number(u.qty) > 0)) continue;
-    const g1 = gramsOf(1, x.unit, findIngr(x.name));
-    const d = x.unit === u.unit ? Number(u.qty) : gramsOf(u.qty, u.unit, ing) / g1;
-    x.qty = Math.round((x.qty - d) * 1000) / 1000;
-    if (x.qty <= 0) pantry.splice(pantry.indexOf(x), 1);
-    out.push(x.name);
+    // 냉장·냉동·실온에 나뉘어 있어도 합쳐서 뺌: 앞 칸이 모자라면 다음 칸에서 이어서
+    const xs = pantry.filter((y) => norm(y.name) === norm(u.name) || (ing && findIngr(y.name) === ing));
+    const gu = gramsOf(1, u.unit, ing);
+    for (const x of xs) {
+      if (rem <= 0) break;
+      const gx = gramsOf(1, x.unit, findIngr(x.name));
+      const same = x.unit === u.unit;
+      const inUse = same ? x.qty : (gx && gu ? (x.qty * gx) / gu : 0); // 이 칸 재고를 쓴 단위로
+      if (!same && !inUse) continue;
+      const take = x === xs[xs.length - 1] ? rem : Math.min(rem, inUse);
+      const d = same ? take : (take * gu) / gx;
+      x.qty = Math.round((x.qty - d) * 1000) / 1000;
+      rem -= take;
+      if (x.qty <= 0.0005) pantry.splice(pantry.indexOf(x), 1);
+      out.push(x.name);
+    }
   }
   return out;
 }
