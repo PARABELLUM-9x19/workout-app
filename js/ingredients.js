@@ -208,6 +208,8 @@ export function totals(items) {
 // 표에 있는 재료는 표 값, 없는 재료는 (레시피 합계 − 표 재료 합)을 무게 비율로 나눠 가짐.
 // 모르는 재료가 없으면 표 재료를 레시피 합계에 맞춰 비례 조정. 그 뒤로는 양에 비례해서 바뀜
 export function recipeItems(recipe, uses = recipe.uses ?? []) {
+  const sv = Number(recipe.servings) > 1 ? Number(recipe.servings) : 1; // 가져온 레시피는 재료가 통째 양, kcal·단백질은 1인분 → 재료 양을 1인분으로 나눠야 표 값과 맞음
+  if (sv > 1) uses = uses.map((u) => ({ ...u, qty: Math.round((Number(u.qty) / sv) * 100) / 100 }));
   uses = uses.map((u) => (!+u.qty && defUnit(u.name) ? { ...u, unit: defUnit(u.name) } : u)); // 양 없는 재료는 그 재료에 맞는 단위로 (계란 0g → 0개)
   const rows = uses.map((u) => ({ ...item(u.name, u.qty, u.unit), ...(+u.qty ? {} : { blank: true }), g: gramsOf(u.qty, u.unit, findIngr(u.name)) }));
   const known = rows.filter((x) => x.per), unknown = rows.filter((x) => !x.per && x.qty > 0);
