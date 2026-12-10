@@ -365,7 +365,8 @@ button[disabled], textarea[disabled] { opacity: .5; }
 .guide .cue.warn b { color: var(--warn); }
 .modebar { margin: 10px 0 14px; }
 .focusnav { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
-.focusnav button { width: 44px; display: grid; place-items: center; line-height: 0; }
+.focusnav { position: sticky; top: 0; z-index: 5; background: var(--bg, #0b0f12); padding: 6px 0; }
+.focusnav button { width: 64px; height: 52px; display: grid; place-items: center; line-height: 0; }
 .focusnav span { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
 .focusnav i { width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
 .focusnav i.ok { background: #22c55e; }

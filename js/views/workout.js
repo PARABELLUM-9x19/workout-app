@@ -628,19 +628,22 @@ function workoutView(wo) {
   const cards = focus.on && n
     ? `<div class="focusnav"><button data-act="focusGo" data-d="-1" ${focus.i === 0 ? 'disabled' : ''} aria-label="이전 종목"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
         <span>${wo.entries.map((e, i) => `<i class="${i === focus.i ? 'cur' : ''} ${e.target && e.sets.filter((x) => x.type !== 'w').length >= e.target.sets ? 'ok' : ''}"></i>`).join('')}</span>
-        <button data-act="focusGo" data-d="1" ${focus.i >= n - 1 ? 'disabled' : ''} aria-label="다음 종목"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button></div>${entryCard(wo, wo.entries[focus.i], focus.i)}`
+        <button data-act="focusGo" data-d="1" ${focus.i >= n - 1 ? 'disabled' : ''} aria-label="다음 종목"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button></div>`
     : wo.entries.map((e, i) => entryCard(wo, e, i)).join('');
+  const one = focus.on && n ? entryCard(wo, wo.entries[focus.i], focus.i) : '';
+  const live = focus.on && n && !wo.pending && !wo.orig; // 진행 중 한 종목씩: 넘기기 막대를 맨 위로
   const title = wo.orig ? '기록 수정' : wo.pending ? '오늘 운동' : '운동 중';
   return `<div class="row"><div><p class="eyebrow">${fmtDate(wo.date)}</p><h1 class="hello">${title}</h1></div>${wo.orig ? '' : `<span class="pill" id="elapsed">${wo.pending && !wo.timed ? '시작 전' : ''}</span>`}</div>
+    ${live ? cards : ''}
     ${wo.pending && !wo.orig ? preSummary(wo) : ''}
     ${(() => { const r = !wo.orig && srcRoutine(wo); return r && !inMode(store.state, r) && !untouched(wo) ? `<section class="card"><p class="small">${store.state.settings.gymHome ? '헬스장' : '홈트'} 모드로 바뀌었어. 남은 종목을 새 루틴으로 바꿀까?</p><p class="muted small">한 세트라도 한 종목은 그대로 둬</p><button class="big primary" data-act="swapToMode">새 루틴으로 바꾸기</button></section>` : ''; })()}
-    ${rampCard()}
+    ${live ? '' : rampCard()}
     ${warmupCard(wo)}
     ${wo.pending ? planChooser(wo) : ''}
     <div class="row2 modebar"><button class="chip ${focus.on ? '' : 'on'}" data-act="setFocus" data-v="0">전체 보기</button><button class="chip ${focus.on ? 'on' : ''}" data-act="setFocus" data-v="1">한 종목씩</button></div>
     ${setupGuide(wo)}
     ${workoutLeft(wo)}
-    ${cards}
+    ${live ? '' : cards}${one}
     <button class="big ghost" data-act="addEntry">+ 종목 추가</button>
     <textarea class="grow" data-change="woNote" placeholder="오늘 전체 메모 (컨디션, 잠, 식사…)">${esc(wo.note)}</textarea>
     ${wo.pending
