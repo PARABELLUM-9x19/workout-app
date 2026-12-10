@@ -88,6 +88,7 @@ button.link { background: none; border: 0; padding: 0; color: var(--acc); font-w
 .chips { display: flex; gap: 8px; overflow-x: auto; margin-bottom: 12px; scrollbar-width: none; }
 .chips::-webkit-scrollbar { display: none; }
 .chips.wrap { flex-wrap: wrap; overflow: visible; }
+.chips.wrap .chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; } /* 긴 재료 이름이 화면 밖으로 밀어 페이지가 넓어지는 것 방지 */
 .chip, .chipbox span { white-space: nowrap; padding: 8px 14px; border-radius: 999px; font-size: .9rem; font-weight: 500; background: var(--field); border: 1px solid var(--line); color: var(--fg); }
 .chip.on, .chipbox input:checked + span { background: var(--acc); border-color: var(--acc); color: var(--on-acc); }
 .chipbox { display: inline-block; flex-shrink: 0; margin: 0; color: var(--fg); }
@@ -482,7 +483,7 @@ summary.lrow::after { color: var(--muted); font-size: 1.1rem; margin-left: 0; }
 .ring-legend { flex: 1; display: grid; gap: 10px; }
 .ring-legend div { display: grid; grid-template-columns: 10px 1fr auto; align-items: center; gap: 8px; }
 .ring-legend i { width: 10px; height: 10px; border-radius: 50%; }
-.ring-legend span { color: var(--muted); font-size: .85rem; font-weight: 600; }
+.ring-legend span { color: var(--muted); font-size: .85rem; font-weight: 600; word-break: keep-all; }
 .ring-legend b { font-size: 1.15rem; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
 .ring-legend b small { color: var(--muted); font-size: .78rem; font-weight: 600; }
 .map-card .row { margin-bottom: 6px; }
@@ -501,6 +502,7 @@ button.tint { background: var(--acc-soft); border-color: transparent; color: var
 .tip { border: 0; border-left: 0; background: var(--surface2); border-radius: 16px; }
 .water .hero { font-size: 2.2rem; font-weight: 800; letter-spacing: -0.02em; margin: 2px 0 10px; font-variant-numeric: tabular-nums; line-height: 1.1; }
 .water .hero small { font-size: .85rem; font-weight: 600; color: var(--muted); margin-left: 2px; }
+.water > .row > span:first-child { flex: none; white-space: nowrap; }
 .water-bar { display: flex; }
 .water-bar i { background: var(--blue); border-radius: 0; }
 .water-bar i.food { background: rgba(71,149,255,.4); }
@@ -657,9 +659,9 @@ a.lrow { text-decoration: none; }
 button.danger-link { display: block; margin: 14px auto 0; color: var(--danger); text-decoration-color: currentColor; }
 #toast .link { font-size: inherit; margin-left: 6px; }
 .cook-card b.ok { color: var(--ok); }
-.cook-go { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.cook-go { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .cook-go .serv { margin: 0; flex-wrap: nowrap; }
-.cook-go .primary { flex: 1; white-space: nowrap; }
+.cook-go .primary { flex: 1 1 9em; white-space: nowrap; }
 .memo b .tdots { margin-right: 0; }
 /* 종목 카드 동작 그림 */
 .ex-stage { position: relative; display: flex; align-items: center; gap: 4px; margin: 8px 0; padding: 18px 8px 4px 0; border-radius: 14px; background: var(--surface2); overflow: hidden; }
