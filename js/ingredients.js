@@ -304,7 +304,7 @@ export function matcher(word) {
 // 반환: [{ r, i, hits, have }]
 export function searchRecipes(book, q, pantry = []) {
   const words = String(q ?? '').trim().split(/[\s,]+/).filter(Boolean);
-  const inPantry = (name) => pantry.some((x) => { const a = norm(x.name), b = norm(name); return a && b && (a.includes(b) || b.includes(a)); });
+  const inPantry = (name) => pantry.some((x) => pantryMatch(x, name));
   return book.map((r, i) => {
     const fields = [r.title, ...(r.tags ?? []), ...(r.uses ?? []).map((u) => u.name)];
     const hits = words.filter((w) => fields.some(matcher(w))).length;
@@ -325,7 +325,7 @@ export function deductPantry(pantry, uses) {
     const ing = findIngr(u.name);
     // 냉장·냉동·실온에 나뉘어 있어도 합쳐서 뺌: 앞 칸이 모자라면 다음 칸에서 이어서
     // 순서: 이름이 정확히 같은 것 먼저 → 소비기한 빠른 것(기한 없으면 뒤) → 나머지 비슷한 이름. 부족분은 다음 칸에서 이어서
-    const xs = pantry.filter((y) => sameIngr(y.name, u.name))
+    const xs = pantry.filter((y) => pantryMatch(y, u.name))
       .sort((a, b) => (norm(a.name) === norm(u.name) ? 0 : 1) - (norm(b.name) === norm(u.name) ? 0 : 1) || String(a.exp || '9999').localeCompare(String(b.exp || '9999')));
     const gu = gramsOf(1, u.unit, ing);
     for (const x of xs) {
@@ -391,6 +391,8 @@ export function sameIngr(a, b) {
   const cx = core(a), cy = core(b);
   return cx === cy || (cx === '식초' && cy.endsWith('식초')) || (cy === '식초' && cx.endsWith('식초')); // 그냥 '식초'는 사과·화이트식초 아무거나
 }
+// 사용자가 냉장고에서 직접 연결한 이름만 같은 재료로 취급
+export const pantryMatch = (stock, name) => sameIngr(stock?.name, name) || (stock?.recipeAliases ?? []).some((x) => sameIngr(x, name));
 // have: 고른 재료 이름들, soon: 그중 기한 급한 것. 반환 [{ r, i, got, miss, total, soonHit }]
 // 순서: 부족한 재료 적은 것(바로 만들 수 있는 것) → 고른 재료 많이 쓰는 것 → 급한 재료 쓰는 것 → 단백질. 고른 재료를 하나도 안 쓰면 뺌
 export function cookable(book, have, soon = []) {
@@ -399,9 +401,9 @@ export function cookable(book, have, soon = []) {
     const seen = new Set();
     const uses = (r.uses ?? []).filter((u) => u?.name && !isStaple(u.name) && !seen.has(norm(u.name)) && seen.add(norm(u.name)));
     if (!uses.length) return null;
-    const got = uses.filter((u) => have.some((h) => sameIngr(h, u.name)));
+    const got = uses.filter((u) => have.some((h) => sameIngr(h, u.name) || (h && typeof h === 'object' && pantryMatch(h, u.name))));
     if (!got.length) return null;
-    const soonHit = got.filter((u) => soon.some((h) => sameIngr(h, u.name))).length;
+    const soonHit = got.filter((u) => soon.some((h) => sameIngr(h, u.name) || (h && typeof h === 'object' && pantryMatch(h, u.name)))).length;
     return { r, i, got, miss: uses.filter((u) => !got.includes(u)), total: uses.length, soonHit };
   }).filter(Boolean)
     .sort((a, b) => a.miss.length - b.miss.length || b.got.length - a.got.length || b.soonHit - a.soonHit || (b.r.p ?? 0) - (a.r.p ?? 0));
@@ -414,4 +416,4 @@ export function bookIngrs(book, n = 12) {
 }
 
 // AI가 적어 둔 '없는 재료' 중 지금 냉장고·냉동고·실온(보관 위치 상관없이)에 있거나 양념인 건 뺌 (AI 판단은 그때 기준이라 오래되거나 틀릴 수 있음)
-export const stillMissing = (missing, pantry) => (missing ?? []).filter((m) => { const n = typeof m === 'string' ? m : m?.name; return n && !isStaple(n) && !(pantry ?? []).some((x) => sameIngr(x.name, n)); });
+export const stillMissing = (missing, pantry) => (missing ?? []).filter((m) => { const n = typeof m === 'string' ? m : m?.name; return n && !isStaple(n) && !(pantry ?? []).some((x) => pantryMatch(x, n)); });
