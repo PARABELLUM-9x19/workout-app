@@ -21,6 +21,12 @@ function macro(label, eaten, goal, u = 'g') {
   return `<div class="macro"><span class="small muted">${label}</span><b>${Math.round(eaten)}<small>${goal ? ` / ${goal}${u}` : u}</small></b><div class="bar ${goal && eaten > goal * 1.1 ? 'over' : ''}"><i style="width:${pct}%"></i></div></div>`;
 }
 
+// 요리(재료 조정) 중이던 화면: 앱이 꺼져도 6시간 안이면 식단 탭 위에서 "이어서 할까요?" 물어봄
+const COOK_KEY = 'fitlog-cooking';
+const saveCook = () => { try { ui.b ? localStorage.setItem(COOK_KEY, JSON.stringify({ t: Date.now(), b: ui.b })) : localStorage.removeItem(COOK_KEY); } catch {} };
+const cookSaved = () => { if (ui.b) return null; try { const v = JSON.parse(localStorage.getItem(COOK_KEY)); return v && Date.now() - v.t < 6 * 3600e3 ? v : null; } catch { return null; } };
+const cookAsk = () => { const v = cookSaved(); return v ? `<section class="card"><p><b>${esc(v.b.title || '재료로 만들기')}</b> 하던 중이었어. 이어서 할까요?</p>
+  <div class="row2"><button class="primary" data-act="cookResume">이어서 하기</button><button class="ghost" data-act="cookDrop">버리기</button></div></section>` : ''; };
 export function dietView() {
   const s = store.state;
   const d = day();
@@ -34,7 +40,7 @@ export function dietView() {
        <div class="bar"><i style="width:${Math.min(100, (tot.kcal / tg.kcal) * 100)}%"></i></div>
        <p class="small muted">먹은 ${tot.kcal.toLocaleString()}kcal · ${esc(tg.why)}</p>`
     : `<p class="hero">${tot.kcal.toLocaleString()}<small> kcal</small></p><p class="small muted">나 탭에서 체중을 적으면 하루 목표를 계산해줘.</p>`;
-  return `<div class="row"><h1 class="hello">식단</h1>
+  return `${cookAsk()}<div class="row"><h1 class="hello">식단</h1>
       <div class="daynav"><button class="icon" data-act="dietDay" data-d="-1" aria-label="전날"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
       <span class="small">${d === today() ? '오늘' : fmtDate(`${d}T12:00:00`)}</span>
       <button class="icon" data-act="dietDay" data-d="1" aria-label="다음날" ${d >= today() ? 'disabled' : ''}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button></div></div>
@@ -528,6 +534,7 @@ const fmtN = (x) => String(Math.round(x * 100) / 100);
 function startBuild(b) {
   const pantry = store.state.pantry ?? [];
   ui.b = { q: '', save: false, stock: b.items.some((x) => pantry.some((y) => findIngr(y.name) && findIngr(y.name) === findIngr(x.name) || y.name === x.name)), ...b };
+  saveCook();
   go('#build');
 }
 function recipeBuild(r, src, i, slot, back, n = 1) {
@@ -556,6 +563,7 @@ const servItems = (items, n) => items.map((x) => ({ ...x, qty: scaleQty(x.qty, x
 export function buildView() {
   const b = ui.b;
   if (!b) { setTimeout(() => go('#diet')); return ''; }
+  saveCook();
   const s = store.state;
   const t = totals(b.items);
   const r = b.src ? recipeOf(b.src, b.i) : null;
@@ -607,6 +615,7 @@ const logLabel = (b, t) => `${b.slot}에 기록 · ${t.kcal.toLocaleString()}kca
 function refreshBuild(i) {
   const b = ui.b, x = b.items[i], t = totals(b.items);
   const $ = (id) => document.getElementById(id);
+  saveCook();
   if (!$('bSum')) return render();
   $('bSum').innerHTML = sumHtml(t, b.items.filter((y) => !y.per && y.qty > 0).length);
   $(`bIn${i}`).value = fmtN(x.qty);
@@ -887,7 +896,9 @@ export const dietActions = {
     const my = store.state.myIngr ?? [];
     startBuild({ title: f.name, name: f.name, menuId: id, src: null, slot: ui.slot, back: location.hash, items: f.uses.map((u) => item(u.name, u.qty, u.unit, my)) });
   },
-  bClose() { const back = ui.b?.back ?? '#diet'; ui.b = null; go(back); },
+  bClose() { const back = ui.b?.back ?? '#diet'; ui.b = null; saveCook(); go(back); },
+  cookResume() { const v = cookSaved(); if (!v) return; ui.b = v.b; go('#build'); },
+  cookDrop() { localStorage.removeItem(COOK_KEY); render(); },
   bSlot({ v }) { ui.b.slot = v; render(); },
   bVer({ v }) {
     const r = recipeOf(ui.b.src, ui.b.i);
@@ -932,7 +943,7 @@ export const dietActions = {
   bFix() {
     const r = recipeOf(ui.b.src, ui.b.i);
     r.mine = ui.b.items.map(({ name, qty, unit }) => ({ name, qty, unit }));
-    ui.b = null; toast('내 정량 저장'); go('#recipes'); commit();
+    ui.b = null; saveCook(); toast('내 정량 저장'); go('#recipes'); commit();
   },
   bLog() {
     const b = ui.b, s = store.state;
@@ -949,7 +960,7 @@ export const dietActions = {
       s.foods = (s.foods ?? []).filter((x) => x.id !== b.menuId && x.name !== name);
       s.foods.push({ id: uid(), name, serving, kcal: t.kcal, p: t.p, c: t.c, f: t.f, water: t.w, uses });
     }
-    ui.slot = b.slot; ui.b = null;
+    ui.slot = b.slot; ui.b = null; saveCook();
     addMeal({ name, serving, kcal: t.kcal, p: t.p, c: t.c, f: t.f, water: t.w, uses, ...(r?.id ? { recipeId: r.id } : {}) });
   },
 
