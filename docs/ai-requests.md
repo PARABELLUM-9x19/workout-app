@@ -41,7 +41,8 @@ Gemini 결과엔 `by: "gemini:<모델>"`이 붙는다. 예약 처리도 `respons
   `{ "items": [{ "name", "serving", "kcal", "p", "c", "f", "water", "broth", "brothEaten", "confidence": "high|mid|low" }], "note": "추정 근거나 주의 한 줄" }`
   음식이 안 보이면 `items: []`와 `note`에 이유.
 - `note`:
-  `{ "reply": "반영한 내용 한 줄 (반말)", "pantry": [{ "name", "qty", "unit" }], "meals": [{ "name", "serving", "kcal", "p", "c", "f", "water", "broth", "brothEaten", "slot", "date" }] }`
+  `{ "reply": "반영한 내용 한 줄 (반말)", "pantry": [{ "name", "qty", "unit" }], "meals": [{ "name", "serving", "kcal", "p", "c", "f", "water", "broth", "brothEaten", "slot", "date", "uses": [{ "name", "qty", "unit" }] }] }`
+  `uses`(선택): 이 음식에 쓴 재료와 양(g·ml·개·큰술 등). 재료 양이 전부 앱 재료표에 있으면 앱이 kcal·p·c·f를 **재료 양 × 재료표**로 다시 계산해서 넣는다(보낸 kcal 등은 무시). 하나라도 모르는 재료가 있으면 보낸 숫자를 그대로 씀. 재료를 알 수 있는 음식은 `uses`를 꼭 적는다(한 줄 추정이 낮게 나오는 걸 막으려고).
   `pantry`의 qty는 **변화량**(산 것 +, 먹거나 쓴 것 −). "이제 5개 남음"처럼 남은 양을 말하면 보낸 `pantry`와 비교해 차이를 넣는다.
   산 것(+)에 소비기한·유통기한을 말하면(예: "우유 샀어 12/10까지") 그 항목에 `exp`(YYYY-MM-DD, 연도 없으면 올해·지났으면 내년)를 넣는다. 말 안 하면 생략.
   산 것(+)에 보관 위치를 말했거나("냉동실에 넣었어"·"냉동 만두"·"쌀 실온") 분명하면 그 항목에 `storage`(fridge|freezer|room)를 넣는다. 문장에 위치가 없으면 요청의 `storage`(사용자가 넣기 카드에서 고른 위치)를 모든 산 항목에 넣는다. 둘 다 없으면 생략(앱이 이름으로 추정, 이미 있는 재료면 있는 곳에 합침).
