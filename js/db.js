@@ -127,3 +127,15 @@ export function alternatives(ex, all, equipment, n = 4, skip = []) {
     .sort((a, b) => (b.part === ex.part) - (a.part === ex.part) || (b.kind === ex.kind) - (a.kind === ex.kind))
     .slice(0, n);
 }
+
+// 헬스장 모드: 가는 날 헬스장 장비를 켬. 홈트 장비는 gymHome에 보관했다가 끄면 그대로 복귀
+export const GYM_EQUIP = ['헬스장', '벤치', '풀업바', '매트'];
+export function setGym(st, on) {
+  if (on && !st.gymHome) {
+    st.gymHome = [...st.equipment];
+    st.equipment = [...new Set([...st.equipment, ...GYM_EQUIP])];
+  } else if (!on && st.gymHome) {
+    st.equipment = st.gymHome;
+    delete st.gymHome;
+  }
+}

@@ -96,8 +96,20 @@ export function exerciseHistory(state, exerciseId) {
     const sets = working(wo.entries.filter((e) => e.exerciseId === exerciseId).flatMap((e) => e.sets));
     if (!sets.length) return [];
     const top = sets.reduce((a, b) => (score(kind, b) > score(kind, a) ? b : a));
-    return [{ date: wo.date, best: round1(score(kind, top)), top, volume: setsVolume(sets), reps: sets.reduce((n, s) => n + s.r, 0) }];
+    return [{ date: wo.date, best: round1(score(kind, top)), top, maxW: Math.max(...sets.map((x) => x.w)), volume: setsVolume(sets), reps: sets.reduce((n, s) => n + s.r, 0) }];
   });
+}
+
+// 종목 추이(통계 탭): 무게형이면 세션별 최고 무게, 아니면 최고 횟수/초. days=0이면 전체.
+// PR = 그 전까지의 최고를 넘긴 세션 (기간 앞의 기록도 기준으로 침). 기간 안 PR 횟수·시작 대비 변화도 줌
+export function exerciseTrend(hist, kind, days = 0, now = new Date()) {
+  const val = (h) => (kind === 'w' ? h.maxW : h.best);
+  let top = -Infinity;
+  const all = hist.map((h) => { const v = val(h); const pr = v > top; if (pr) top = v; return { date: h.date, v, pr }; });
+  const since = days ? +now - days * 864e5 : 0;
+  const pts = all.filter((p) => +new Date(p.date) >= since);
+  const best = pts.reduce((a, b) => (b.v >= (a?.v ?? -Infinity) ? b : a), null);
+  return { pts, best, prs: pts.filter((p) => p.pr).length, delta: pts.length >= 2 ? round1(pts.at(-1).v - pts[0].v) : null };
 }
 
 // 지금까지 최고 기록 (skip 워크아웃 제외, extra 세트 포함)

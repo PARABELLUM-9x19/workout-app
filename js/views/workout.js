@@ -1,7 +1,7 @@
 // 오늘 탭: 추천/시작 화면, 운동 중 기록 화면, 휴식·운동 타이머
 import { DEFAULT_SET, SET_TYPES, BARBELL, START_WEIGHT } from '../config.js';
 import { store, commit, removeWorkout, render, esc, exById, exName, active, unit, fmtDate, fmtDur, clock, toast, bar, go, foldOpen, fmtSet, fmtTarget, today as todayKey } from '../store.js';
-import { uid, canDo } from '../db.js';
+import { uid, canDo, setGym } from '../db.js';
 import { e1rm, working, planSummary, volumeDelta, editSet, setsLeft, exLeft, finishWorkout, resumeWorkout, unfinishedToday, lastSets, lastNote, exerciseNotes, checkPR, progression, plates, weeklySummary, workoutVolume, workoutSets, dayStreak, doneToday, plateaus, deloadAdvice } from '../stats.js';
 import { dumbbellOptions, dbCount, nearest, stepWeight, sideText, changeText, dumbbellSvg, plateLegend } from '../dumbbell.js';
 import { recommendToday } from '../recommend.js';
@@ -10,7 +10,7 @@ import { openExInfo } from './exinfo.js';
 import { GUIDES, videoLink } from '../guides.js';
 import { CUES } from '../cues.js';
 import { targetTags, countNote } from '../target.js';
-import { historyStart } from '../pasthist.js';
+import { historyStart, rampInfo } from '../pasthist.js';
 import { setupForm } from './setup.js';
 import { quickPlan } from '../generator.js';
 import { ROTATE_DAYS } from '../rotate.js';
@@ -232,7 +232,7 @@ function home() {
       ${muscleRecovery(rec.recovery)}
       <div class="chips wrap">${rec.recovery.map((r) => `<span class="rchip"><i style="background:${recColor(r.pct)}"></i>${r.part} ${r.pct}%</span>`).join('')}</div></section>
     ${weekHeatCard(s)}
-    <div class="group">${row('startEmpty', I.plus, 'gray', '빈 운동 시작', '종목을 직접 골라서', '›')}${row('goInterval', I.timer, 'gray', '인터벌 타이머', '타바타·서킷', '›')}
+    <div class="group">${row('toggleGym', I.bolt, s.settings.gymHome ? 'green' : 'gray', s.settings.gymHome ? '헬스장 모드 켜짐' : '헬스장 모드', s.settings.gymHome ? '바벨·머신·케이블 종목 켜짐. 홈트 장비는 그대로 저장돼 있어' : '가는 날 바벨·머신·케이블을 한 번에 켜기', `<span class="end btn">${s.settings.gymHome ? '끄기' : '켜기'}</span>`)}${row('startEmpty', I.plus, 'gray', '빈 운동 시작', '종목을 직접 골라서', '›')}${row('goInterval', I.timer, 'gray', '인터벌 타이머', '타바타·서킷', '›')}
       ${(() => { const n = (s.aiReqs ?? []).filter((r) => r.type === 'cardio_capture' && r.status === 'sent').length;
         return `<label class="lrow"><span class="ic gray">${I.pulse}</span><span class="tx">자전거·러닝 캡처로 기록<small>${n ? `캡처 ${n}개 읽는 중` : '운동 앱 화면 캡처 올리면 거리·시간 읽어서 저장'}</small></span><span class="end">›</span><input type="file" accept="image/*" data-change="cardioShot" hidden></label>`; })()}</div>`;
 }
@@ -617,6 +617,16 @@ function planChooser(wo) {
     ${cur !== 'full' ? `<p class="small muted">큰 종목만 2세트씩, 휴식 ${wo.rest}초로 줄였어. 그래도 오늘 출석은 그대로 인정.</p>` : ''}</section>`;
 }
 
+// 쉬었다 돌아온 램프 위치: 시작 비율이 90%에 닿으면 사라짐
+function rampCard() {
+  const s = store.state;
+  if (!s.pastHist) return '';
+  const r = rampInfo(s);
+  if (r.done) return '';
+  return `<section class="card ramp"><div class="row"><div><span class="small muted">복귀 램프</span><p class="hero">${r.weeks}<small>/${r.total}주</small></p></div><div class="ramp-r"><span class="small muted">시작 비율</span><b>${Math.round(r.factor * 100)}%</b></div></div>
+    ${bar((r.weeks / r.total) * 100)}<p class="small muted">과거 기록 무게의 ${Math.round(r.factor * 100)}%에서 시작. 앱에서 운동한 주마다 +7%, 최대 90%</p></section>`;
+}
+
 function workoutView(wo) {
   const n = wo.entries.length;
   stuckIds = new Set(plateaus(store.state).map((x) => x.ex.id));
@@ -629,6 +639,7 @@ function workoutView(wo) {
   const title = wo.orig ? '기록 수정' : wo.pending ? '오늘 운동' : '운동 중';
   return `<div class="row"><div><p class="eyebrow">${fmtDate(wo.date)}</p><h1 class="hello">${title}</h1></div>${wo.orig ? '' : `<span class="pill" id="elapsed">${wo.pending && !wo.timed ? '시작 전' : ''}</span>`}</div>
     ${wo.pending && !wo.orig ? preSummary(wo) : ''}
+    ${rampCard()}
     ${warmupCard(wo)}
     ${wo.pending ? planChooser(wo) : ''}
     <div class="row2 modebar"><button class="chip ${focus.on ? '' : 'on'}" data-act="setFocus" data-v="0">전체 보기</button><button class="chip ${focus.on ? 'on' : ''}" data-act="setFocus" data-v="1">한 종목씩</button></div>
@@ -830,6 +841,7 @@ function swapEntry(i, id) {
 }
 
 export const workoutActions = {
+  toggleGym() { const st = store.state.settings; setGym(st, !st.gymHome); toast(st.gymHome ? '헬스장 모드 켰어' : '홈트 장비로 돌아왔어'); commit(); },
   noteOpen({ ex }) { openNoteSheet(ex); },
   exInfoOpen({ ex, i }) { const wo = active(); openExInfo(ex, (id) => swapEntry(Number(i), id), '교체', wo.entries.map((x) => x.exerciseId)); },
   noteClose() { closeNoteSheet(); },
