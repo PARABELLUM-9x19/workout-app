@@ -1,6 +1,6 @@
 // 식단 계산 (순수 함수): 하루 목표, 하루 합계
 import { weightTrend } from './stats.js';
-import { item, totals, deductPantry } from './ingredients.js';
+import { item, totals, deductPantry, scaleQty } from './ingredients.js';
 import { STORAGES, storageOf, warnable, guessStorage } from './fridge.js';
 
 const KG_KCAL = 32; // 매일 운동하는 사람 유지 칼로리 대략 체중×32 (나이·키·활동량에 따라 ±10%)
@@ -183,6 +183,7 @@ export function applyNote(state, res, newId, at = {}, day) {
 }
 export function undoNote(state, done, newId) {
   for (const x of [...done.pantry].reverse()) changeStock(state.pantry, x.name, -x.qty, x.unit, newId);
+  for (const m of state.meals ?? []) if (done.meals.includes(m.id) && Array.isArray(m.took)) for (const x of m.took) putBack(state, x, x.qty, newId); // 재료로 고친 끼니가 뺀 재고도 돌려놓음
   state.meals = state.meals.filter((m) => !done.meals.includes(m.id));
 }
 
@@ -211,19 +212,23 @@ export function mergeTook(xs) {
 // 돌려놓은 건 done.back에 남겨 반영 내역에 표시. 반환: 돌려놓은 재고 글 | '' (깎은 거 없음) | null (연결 모름)
 export function removeMeal(state, id, newId) {
   const m = (state.meals ?? []).find((x) => x.id === id);
-  if (Array.isArray(m?.took)) { // 요리 화면에서 기록한 끼니: 뺀 칸에 그대로 돌려놓음
-    state.meals = state.meals.filter((x) => x !== m);
+  const back = m ? giveBack(state, m, newId) : null;
+  state.meals = (state.meals ?? []).filter((x) => x.id !== id);
+  return back && fmtTook(back);
+}
+// 끼니가 깎은 재고를 돌려놓음. 반환: 돌려놓은 것 [{ name, qty(+), unit }] | null (연결 모름)
+function giveBack(state, m, newId) {
+  if (Array.isArray(m.took)) { // 요리 화면에서 기록한 끼니: 뺀 칸에 그대로 돌려놓음
     for (const x of m.took) putBack(state, x, x.qty, newId);
-    return fmtTook(m.took);
+    return m.took;
   }
-  const link = mealStock(state, id);
-  state.meals = (state.meals ?? []).filter((m) => m.id !== id);
+  const link = mealStock(state, m.id);
   if (!link) return null;
   const { r, used } = link;
   for (const x of used) changeStock((state.pantry ??= []), x.name, -x.qty, x.unit, newId);
   r.done.pantry = r.done.pantry.filter((x) => !used.includes(x));
   if (used.length) r.done.back = [...(r.done.back ?? []), ...used];
-  return fmtStock(used);
+  return used.map((x) => ({ ...x, qty: -x.qty }));
 }
 // 양을 바꿀 때: 깎은 재고도 같은 비율로 더 빼거나 돌려놓음 (요청 기록도 같이 고쳐서 되돌리기가 맞게)
 export function scaleMealStock(state, id, from, to, newId) {
@@ -249,6 +254,42 @@ export function scaleMealStock(state, id, from, to, newId) {
     x.qty = q;
   }
   return fmtStock(link.used);
+}
+
+// 이미 기록한 끼니를 재료 조정 화면으로 열 때 재료 줄: 기록의 uses → (AI가 적은 거면) 그 요청이 준 재료 → 양 글("닭가슴살 200g, 밥 210g") 순.
+// 끼니 수량(×)까지 곱한 실제 먹은 양. 못 찾으면 []
+export function mealUses(state, m) {
+  const r = (state.aiReqs ?? []).find((x) => x.type === 'note' && x.done?.meals?.includes(m.id));
+  const fromAi = r?.result?.meals?.[r.done.meals.indexOf(m.id)]?.uses;
+  const ok = (us) => Array.isArray(us) && us.some((u) => u?.name && +u.qty > 0);
+  const us = ok(m.uses) ? m.uses : ok(fromAi) ? fromAi : servingUses(m.serving);
+  const n = +m.qty > 0 ? +m.qty : 1;
+  return us.filter((u) => u?.name && +u.qty > 0).map((u) => ({ name: String(u.name).trim(), qty: scaleQty(+u.qty, u.unit || 'g', n), unit: u.unit || 'g' }));
+}
+export function servingUses(serving) {
+  return String(serving ?? '').replace(/^\s*\d+(?:\.\d+)?인분\s*·\s*/, '').split(',').map((x) => x.trim().match(/^(.*\D)\s+(\d+(?:\.\d+)?)\s*([^\d\s]*)$/))
+    .filter(Boolean).map((x) => ({ name: x[1].trim(), qty: Number(x[2]), unit: x[3] || '개' }));
+}
+// 재료 조정 화면에서 이미 기록한 끼니를 고쳐 저장: 전에 뺀 재고를 다 돌려놓고 새 재료로 다시 뺌 → 결과적으로 차이만큼만 바뀜.
+// id·날짜는 그대로(AI 요청 연결·동기화 유지), 수량은 1(재료 양이 먹은 양 전체). v = { name, serving, kcal, p, c, f, water, uses, stock, slot }
+// 반환: { m, diff: '닭가슴살 50g 더 씀, 밥 30g 돌려놓음' } | null
+export function remakeMeal(state, id, v, newId, now = new Date()) {
+  const m = (state.meals ?? []).find((x) => x.id === id);
+  if (!m) return null;
+  const back = giveBack(state, m, newId) ?? [];
+  const took = [];
+  const uses = (v.uses ?? []).filter((u) => +u.qty > 0).map(({ name, qty, unit }) => ({ name, qty, unit }));
+  if (v.stock) deductPantry((state.pantry ??= []), uses, took);
+  const nut = { name: v.name || m.name, kcal: +v.kcal || 0, p: +v.p || 0, c: +v.c || 0, f: +v.f || 0, ...(v.water != null ? { water: v.water } : {}) };
+  Object.assign(m, nut, { serving: v.serving ?? m.serving, uses, qty: 1, took: mergeTook(took), water: estWater(nut), editedAt: now.toISOString() }, MEAL_SLOTS.includes(v.slot) ? { slot: v.slot } : {});
+  return { m, diff: netText(back, m.took) };
+}
+// 돌려놓은 것과 새로 뺀 것의 차이를 이름·단위별로: "닭가슴살 50g 더 씀, 밥 30g 돌려놓음"
+function netText(back, took) {
+  const d = new Map();
+  const add = (x, k) => { const key = `${x.name}\u0000${x.unit ?? ''}`; const y = d.get(key) ?? { name: x.name, unit: x.unit ?? '', q: 0 }; y.q = r3(y.q + k * x.qty); d.set(key, y); };
+  back.forEach((x) => add(x, -1)); took.forEach((x) => add(x, 1));
+  return [...d.values()].filter((x) => Math.abs(x.q) > 0.001).map((x) => `${x.name} ${Math.round(Math.abs(x.q) * 100) / 100}${x.unit} ${x.q > 0 ? '더 씀' : '돌려놓음'}`).join(', ');
 }
 
 // 반영된 식단 항목 고치기 (끼니 옮기기·이름·영양·양). id는 그대로 둬서 AI 요청(r.done.meals)과 연결 유지,
