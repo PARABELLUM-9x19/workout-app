@@ -35,6 +35,7 @@ export function planInput(state, req, { recovery = [], dbOpts = null, now = new 
   const w = (state.body ?? []).filter((b) => b.weight).sort((a, b) => String(a.date).localeCompare(String(b.date))).at(-1);
   return {
     for: req.for,
+    step: state.settings?.step || 2,
     goal: state.settings?.goal ?? '근비대',
     equipment: state.settings?.equipment ?? [],
     ...(anyDb && dbOpts ? { dumbbell: dbOpts.map((o) => o.w) } : {}),
@@ -56,10 +57,10 @@ export const PROMPT = `너는 홈트·헬스 코치야. 사용자의 다음날 �
 - workoutNotes: 운동 전체 메모, recovery: 부위별 회복도 %, dumbbell: 맞출 수 있는 덤벨 무게, goal, equipment, past: 예전 최고 기록 요약
 메모를 꼭 읽고 근거로 써(사용자가 이유가 있어서 적은 거야). 규칙:
 - 통증·불편 메모(어깨 찌릿 등): 그 종목 무게 유지나 한 단계 내리기, 세트 -1. 비슷한 부위 종목도 조심
-- "가벼웠음/쉬웠음" 메모나 RPE 7 이하가 이어짐: 한 단계 올리기(한 번에 15% 넘게 올리지 않음)
+- "가벼웠음/쉬웠음" 메모나 RPE 7 이하가 이어짐: 장비 한 칸(덤벨은 다음 무게, 그 밖엔 step) 올리기. 두 칸 넘게는 안 올림
 - 실패 세트나 RPE 9.5 이상 반복: 무게 유지, 필요하면 횟수 낮추기
 - 횟수는 종목의 reps 구간 안에서만. 덤벨이 최대 무게면 횟수를 올림. 모든 본세트는 RIR 1~3
-- 덤벨 종목 무게는 dumbbell 목록에 있는 값만
+- 덤벨 종목 무게는 dumbbell 목록에 있는 값만, 나머지는 step(kg) 단위
 - 세트는 종목당 1~5, 하루 전체 세트 합은 plan보다 줄이지 않음(줄인 종목이 있으면 다른 종목에 더함)
 - 회복도 80% 미만 부위는 무리하게 올리지 않음
 출력은 JSON 하나만:
@@ -67,7 +68,10 @@ export const PROMPT = `너는 홈트·헬스 코치야. 사용자의 다음날 �
 items엔 plan의 모든 종목을 넣는다(안 바꿔도 이유와 함께).`;
 
 // 결과 검증: 모르는 종목은 버리고, 숫자가 이상하면 규칙값으로 (fixed 표시)
-export function validatePlan(res, plan, dbOpts = null) {
+// 무게는 퍼센트 말고 장비 칸 기준: 계획 무게에서 최대 2칸까지만 올림(덤벨은 맞출 수 있는 무게 칸, 그 밖엔 설정 증량 단위 step).
+// 내리는 건 안 막음. 값은 그 장비 칸에 맞춰 반올림
+export const MAX_UP = 2;
+export function validatePlan(res, plan, { dbOpts = null, step = 2, isDb = () => !!dbOpts?.length } = {}) {
   if (!res || typeof res !== 'object' || typeof res.items !== 'object' || !res.items) throw new Error('형식이 이상해');
   const items = {};
   const num = (v) => (typeof v === 'number' ? v : Number(v));
@@ -76,12 +80,11 @@ export function validatePlan(res, plan, dbOpts = null) {
     if (!a || typeof a !== 'object') continue;
     const it = {}; let fixed = false;
     let w = num(a.w);
-    if (Number.isFinite(w) && p.w > 0) {
-      const opts = dbOpts?.length ? dbOpts : null;
-      const nextUp = opts ? opts.map((o) => o.w).filter((x) => x > p.w).sort((x, y) => x - y)[0] ?? p.w : p.w;
-      const max = Math.max(p.w * 1.15 + 1e-9, nextUp);
-      if (w > max || w < p.w * 0.5) { w = p.w; fixed = true; }
-      if (opts) w = nearest(opts, w).w;
+    if (Number.isFinite(w) && w >= 0 && p.w > 0) {
+      const opts = isDb(p.exerciseId) && dbOpts?.length ? dbOpts.map((o) => o.w).sort((x, y) => x - y) : null;
+      const snap = (x) => (opts ? nearest(opts.map((v) => ({ w: v })), x).w : Math.round(x / step) * step);
+      const max = opts ? opts.filter((x) => x > p.w)[MAX_UP - 1] ?? opts.at(-1) : p.w + MAX_UP * step;
+      w = w > max + 1e-9 ? (fixed = true, p.w) : snap(w);
       if (w !== p.w) it.w = w;
     }
     let r = Math.round(num(a.r));
@@ -132,7 +135,8 @@ export async function geminiPlan(state, req, ctx = {}, opts = {}) {
   if (!keys.length) return null;
   try {
     const out = await askGemini(planInput(state, req, ctx), keys, opts);
-    const result = validatePlan(out.result, req.plan, ctx.dbOpts);
+    const dbIds = new Set(state.exercises.filter((e) => e.kind === 'w' && e.needs?.includes('덤벨')).map((e) => e.id));
+    const result = validatePlan(out.result, req.plan, { dbOpts: ctx.dbOpts, step: state.settings?.step || 2, isDb: (id) => dbIds.has(id) });
     const by = `gemini:${out.model}`;
     Object.assign(req, { status: 'done', result, by });
     state.settings.aiPlan = { ...result, date: req.for, by };

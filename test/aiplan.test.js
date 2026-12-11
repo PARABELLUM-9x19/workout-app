@@ -31,22 +31,34 @@ test('보내는 요약에 메모·세트·회복도·덤벨이 들어가고 계�
   assert.equal(i.plan[1].reps, '12~20');
 });
 
-test('검증: 급증·급감 무게는 규칙값, 덤벨은 맞출 수 있는 무게로, 세트 1~5', () => {
+const v1 = { dbOpts: opts, step: 2.5, isDb: (id) => id !== 'm' };
+test('검증: 무게는 장비 칸 기준(2칸까지 올림, 내리는 건 허용), 덤벨은 맞출 수 있는 무게로, 세트 1~5', () => {
   const v = validatePlan({ note: '어깨 조심', items: {
     b: { w: 40, r: 8, sets: 3, why: '메모 어깨 찝힘 → 유지' },
     s: { w: 7.5, r: 16, sets: 9, why: '쉬웠음' },
     zz: { w: 1, r: 1, sets: 1 },
-  } }, plan, opts);
+  } }, plan, v1);
   assert.equal(v.note, '어깨 조심');
-  assert.deepEqual(v.items.b, { why: '메모 어깨 찝힘 → 유지', fixed: true });
-  assert.equal(v.items.s.w, 8); // 7.5 → 덤벨 8 (다음 한 단계라 허용)
+  assert.deepEqual(v.items.b, { why: '메모 어깨 찝힘 → 유지', fixed: true }); // 20 → 40은 3칸 넘음
+  assert.equal(v.items.s.w, 8); // 6 → 7.5는 덤벨 8로, 퍼센트는 커도 한 칸이라 허용
   assert.equal(v.items.s.r, 16);
   assert.equal(v.items.s.sets, 5);
   assert.equal(v.items.zz, undefined);
 });
 
+test('검증: 덤벨 2칸까지는 통과, 내리는 건 막지 않음', () => {
+  assert.equal(validatePlan({ items: { b: { w: 25 } } }, plan, v1).items.b.w, 25); // 20 → 22.5 → 25
+  assert.equal(validatePlan({ items: { b: { w: 8 } } }, plan, v1).items.b.w, 8);
+});
+
+test('검증: 덤벨 아닌 종목은 step 단위로 맞추고 2칸까지', () => {
+  const mp = [{ exerciseId: 'm', name: '머신', w: 40, r: 10, sets: 3 }];
+  assert.equal(validatePlan({ items: { m: { w: 44 } } }, mp, v1).items.m.w, 45); // 2.5 단위 반올림, 2칸
+  assert.equal(validatePlan({ items: { m: { w: 50 } } }, mp, v1).items.m.fixed, true); // 4칸
+});
+
 test('검증: 하루 세트 합이 줄면 세트는 원래대로', () => {
-  const v = validatePlan({ items: { b: { w: 20, r: 8, sets: 2 }, s: { w: 6, r: 15, sets: 3 } } }, plan, opts);
+  const v = validatePlan({ items: { b: { w: 20, r: 8, sets: 2 }, s: { w: 6, r: 15, sets: 3 } } }, plan, v1);
   assert.equal(v.items.b.sets, undefined);
 });
 
