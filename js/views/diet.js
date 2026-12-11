@@ -7,7 +7,7 @@ import { sendAiRequest, syncOn, sync, runAiNow, aiRun } from '../sync.js';
 import { resize } from '../photos.js';
 import { SHELVES, RSHELVES, shelvesOf, STORAGES, storageOf, warnable, guessStorage, shelfOf, lookOf, ICON_GROUPS, fillOf, isLow, expLevel } from '../fridge.js';
 import { extractUrls, newUrls, importRequests, hasContent, needsCaption, parseUses } from '../share.js';
-import { previewDeduct, gramsOf, item, totals, recipeItems, mineItems, labelIngr, searchIngr, searchRecipes, matcher, cookable, stillMissing, bookIngrs, isStaple, sameIngr, pantryMatch, INGREDIENTS, stepOf as ingStep, findIngr, deductPantry, scaleUses, scaleQty, unitOpts, unitGuess, convertUnit, UNIT_LABEL } from '../ingredients.js';
+import { previewDeduct, gramsOf, item, totals, recipeItems, mineItems, labelIngr, searchIngr, searchRecipes, matcher, cookable, stillMissing, bookIngrs, isStaple, sameIngr, pantryMatch, rankPantry, swapItem, INGREDIENTS, stepOf as ingStep, findIngr, deductPantry, scaleUses, scaleQty, unitOpts, unitGuess, convertUnit, UNIT_LABEL } from '../ingredients.js';
 
 const SLOTS = ['아침', '점심', '저녁', '간식'];
 const ui = { stg: 'fridge', ck: null, serv: {}, day: null, q: '', rq: '', rn: 20, fav: false, all: false, meal: null, talk: false, b: null, edit: null, link: null, bookOrder: null };
@@ -270,15 +270,7 @@ export function recipesView() {
 function stockLinkSheet() {
   if (!ui.link) return;
   const { name, q } = ui.link, box = document.getElementById('sheet');
-  const normName = (x) => String(x ?? '').replace(/[\s()·]/g, '').toLowerCase();
-  const query = normName(q);
-  const score = (stock) => {
-    const n = normName(stock.name);
-    const shared = new Set([...query].filter((c) => n.includes(c))).size;
-    return (query && (n.includes(query) || query.includes(n)) ? 100 : 0) + shared * 5 - Math.abs(n.length - query.length);
-  };
-  const rows = (store.state.pantry ?? []).map((x) => ({ x, score: score(x) })).filter(({ x, score: sc }) => query ? sc > 0 : true)
-    .sort((a, b) => b.score - a.score || a.x.name.localeCompare(b.x.name));
+  const rows = rankPantry(store.state.pantry, q);
   const linked = rows.filter(({ x }) => (x.recipeAliases ?? []).includes(name));
   const candidates = rows.filter(({ x }) => !(x.recipeAliases ?? []).includes(name)).slice(0, 30);
   box.innerHTML = `<button class="sheet-bg" data-act="noteClose" aria-label="닫기"></button>
@@ -294,6 +286,28 @@ function stockLinkSheet() {
 }
 function closeLinkSheet() {
   ui.link = null;
+  const box = document.getElementById('sheet'); box.hidden = true; box.innerHTML = '';
+  document.body.classList.remove('sheet-on');
+}
+// 재료 조정 화면: 재료 이름 누르면 지금 냉장고(냉장·냉동·실온)에 있는 재료 중에서 골라 바꿔 끼움
+function swapSheet() {
+  const sw = ui.swap, x = ui.b?.items[sw?.i];
+  if (!x) return;
+  const box = document.getElementById('sheet'), my = store.state.myIngr ?? [];
+  const L = { fridge: '냉장', freezer: '냉동', room: '실온' };
+  const rows = rankPantry(store.state.pantry, sw.q).filter(({ x: y }) => y.name !== x.name).slice(0, 30);
+  const nut = (y) => { const z = swapItem(x, y.name, my); return z.per ? `${Math.round(z.per.kcal * z.qty)}kcal · 단 ${n1(z.per.p * z.qty)}g${z.est ? ' (추정)' : ''}` : '영양 모름'; };
+  box.innerHTML = `<button class="sheet-bg" data-act="noteClose" aria-label="닫기"></button>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetT">
+      <div class="row"><h3 id="sheetT">${esc(x.name)} 대신</h3><button class="icon" data-act="noteClose" aria-label="닫기">✕</button></div>
+      <p class="small muted">지금 가진 재료에서 골라. 양(${fmtN(x.qty)}${esc(x.unit)})은 그대로, 영양은 고른 재료 기준으로 바뀌어.${ui.b.src ? ' 다음부터 이 레시피 이름도 고른 재료로 알아봐.' : ''}</p>
+      <input type="search" data-input="bSwapQ" value="${esc(sw.q)}" placeholder="재료 이름 검색 (비우면 전부)" autocomplete="off">
+      <div class="picks">${rows.length ? rows.map(({ x: y }) => pick(`data-act="bSwap" data-id="${y.id}"`, y.name, L[storageOf(y)], nut(y), `재고 ${fmtQ(y)}`)).join('') : '<p class="small muted">겹치는 이름이 없어. 검색어를 지우면 전부 보여.</p>'}</div>
+    </div>`;
+  box.hidden = false; document.body.classList.add('sheet-on');
+}
+function closeSwap() {
+  ui.swap = null;
   const box = document.getElementById('sheet'); box.hidden = true; box.innerHTML = '';
   document.body.classList.remove('sheet-on');
 }
@@ -658,7 +672,7 @@ export function buildView() {
       <ol class="small">${r.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>
       ${b.serv && b.serv !== 1 ? '<p class="small muted">글 속 숫자는 원본 기준이야. 실제 양은 아래 재료 줄을 봐.</p>' : ''}${r.source ? `<p class="small"><a href="${esc(r.source)}" target="_blank" rel="noopener">원본 보기</a></p>` : ''}</details>` : ''}
     <section class="card">${b.items.length ? `<p class="small muted" id="bDoneN">넣은 재료 ${nDone}/${b.items.length}</p>` : ''}${b.items.map((x, i) => `<div class="ing ${x.qty ? '' : 'off'} ${done.has(x.name) ? 'cooked' : ''}" id="bRow${i}">
-        <div class="ing-top"><button class="ck" data-act="bDone" data-i="${i}" aria-pressed="${done.has(x.name)}" aria-label="${esc(x.name)} 넣음">${done.has(x.name) ? '✓' : ''}</button><span class="ing-nm"><span id="bNm${i}" class="stk-${stockOf(x)}">${esc(x.name)}</span>${x.est ? ' <span class="tag">추정</span>' : ''}${!x.per ? ' <span class="tag">영양 모름</span>' : ''}${stgTag(x)}${x.blank ? ' <span class="tag warn">레시피에 양 없음</span>' : ''}${x.qty && unitGuess(x.name, x.unit) ? ' <span class="tag">환산 추정</span>' : ''}</span>
+        <div class="ing-top"><button class="ck" data-act="bDone" data-i="${i}" aria-pressed="${done.has(x.name)}" aria-label="${esc(x.name)} 넣음">${done.has(x.name) ? '✓' : ''}</button><span class="ing-nm"><button id="bNm${i}" class="ingredient-link stk-${stockOf(x)}" data-act="bSwapOpen" data-i="${i}" aria-label="${esc(x.name)} 다른 재료로 바꾸기">${esc(x.name)}</button>${x.est ? ' <span class="tag">추정</span>' : ''}${!x.per ? ' <span class="tag">영양 모름</span>' : ''}${stgTag(x)}${x.blank ? ' <span class="tag warn">레시피에 양 없음</span>' : ''}${x.qty && unitGuess(x.name, x.unit) ? ' <span class="tag">환산 추정</span>' : ''}</span>
           <span class="small muted" id="bLine${i}">${lineOf(x)}</span></div>
         <div class="ing-ctl"><button class="icon" data-act="bStep" data-hold="1" data-i="${i}" data-d="-1" aria-label="${esc(x.name)} 줄이기">−</button>
           <label class="ing-q"><input id="bIn${i}" inputmode="decimal" value="${fmtN(x.qty)}" data-change="bQty" data-i="${i}" aria-label="${esc(x.name)} 양"><select data-change="bUnit" data-i="${i}" aria-label="${esc(x.name)} 단위">${unitOpts(x.name, x.unit).map((u) => `<option value="${esc(u)}" ${u === x.unit ? 'selected' : ''}>${esc(UNIT_LABEL[u] ?? u)}</option>`).join('')}</select></label>
@@ -696,7 +710,7 @@ function refreshBuild(i) {
   $(`bIn${i}`).value = fmtN(x.qty);
   $(`bLine${i}`).textContent = lineOf(x);
   $(`bRow${i}`).classList.toggle('off', !x.qty);
-  $(`bNm${i}`).className = `stk-${stockOf(x)}`;
+  $(`bNm${i}`).className = `ingredient-link stk-${stockOf(x)}`;
   if ($('bDed')) $('bDed').textContent = dedLine(b);
   if (!$('bLogBtn')) return;
   $('bLogBtn').textContent = logLabel(b, t);
@@ -737,7 +751,7 @@ function addMeal(food) {
 }
 
 export const dietActions = {
-  noteClose() { if (ui.link) closeLinkSheet(); else if (stockSheet) closeStock(); else { const box = document.getElementById('sheet'); box.hidden = true; box.innerHTML = ''; document.body.classList.remove('sheet-on'); } },
+  noteClose() { if (ui.swap) closeSwap(); else if (ui.link) closeLinkSheet(); else if (stockSheet) closeStock(); else { const box = document.getElementById('sheet'); box.hidden = true; box.innerHTML = ''; document.body.classList.remove('sheet-on'); } },
   dietDay({ d }) { const n = shift(day(), Number(d)); ui.day = n >= today() ? null : n; render(); },
   dietOpenAdd({ slot }) { ui.q = ''; go(`#dietadd/${encodeURIComponent(slot)}`); },
   dietBack() { ui.q = ''; ui.talk = false; go('#diet'); },
@@ -1019,6 +1033,17 @@ export const dietActions = {
   bUnit({ i }, el) { ui.b.items[Number(i)] = convertUnit(ui.b.items[Number(i)], el.value); render(); },
   bDone({ i }) { toggleDone(ui.b, ui.b.items[Number(i)].name); render(); },
   bRm({ i }) { ui.b.items.splice(Number(i), 1); render(); },
+  bSwapOpen({ i }) { ui.swap = { i: Number(i), q: ui.b.items[Number(i)].name }; swapSheet(); },
+  bSwapQ(_, el) { ui.swap.q = el.value; swapSheet(); const q = document.querySelector('[data-input="bSwapQ"]'); q?.focus(); q?.setSelectionRange(q.value.length, q.value.length); },
+  bSwap({ id }) {
+    const b = ui.b, i = ui.swap?.i, old = b?.items[i], y = (store.state.pantry ?? []).find((z) => z.id === id);
+    if (!old || !y) return closeSwap();
+    b.items[i] = swapItem(old, y.name, store.state.myIngr ?? []);
+    const done = doneSet(b); if (done.has(old.name) && !done.has(y.name)) { toggleDone(b, old.name); toggleDone(b, y.name); }
+    // 레시피에서 바꾼 거면 냉장고 재료에 레시피 이름을 연결해 둠 (레시피 카드의 '연결'과 같은 것. 다음부터 이 이름도 이 재료로 봄)
+    if (b.src && !pantryMatch(y, old.name)) (y.recipeAliases ??= []).push(old.name);
+    closeSwap(); toast(`${old.name} → ${y.name}`); commit();
+  },
   bQ(_, el) { ui.b.q = el.value; document.getElementById('bList').innerHTML = ingList(); },
   bAdd({ name, unit }) {
     const b = ui.b;

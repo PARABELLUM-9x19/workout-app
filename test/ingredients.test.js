@@ -176,3 +176,30 @@ test('recipeItems: servings 2인 레시피는 재료 통째 양을 1인분으로
   assert.equal(rows[0].qty, 250);
   assert.equal(Math.round(rows[0].per.kcal * rows[0].qty), 313); // 닭다리살 250g = 125*2.5, 레시피 합계로 안 깎임
 });
+
+test('swapItem: 냉장고 재료로 바꾸면 이름·영양이 그 재료 기준, 양·단위는 그대로', async () => {
+  const { swapItem } = await import('../js/ingredients.js');
+  const old = item('초코맛 단백질 쉐이크 가루', 35, 'g'); // 표에 없음 → 영양 모름
+  const y = swapItem(old, '닭가슴살', []);
+  assert.equal(y.name, '닭가슴살');
+  assert.equal(y.qty, 35); assert.equal(y.unit, 'g');
+  assert.equal(totals([y]).kcal, Math.round(109 * 0.35));
+  assert.equal(y.from, '초코맛 단백질 쉐이크 가루');
+});
+
+test('swapItem: 새 재료 영양 모르면 원래 영양을 추정으로 유지, 내 라벨 재료는 그 단위로 환산', async () => {
+  const { swapItem } = await import('../js/ingredients.js');
+  const old = { name: '레시피 가루', qty: 30, unit: 'g', per: { kcal: 4, p: 0.8, c: 0, f: 0, w: 0 } };
+  const y = swapItem(old, '이상한이름xyz', []);
+  assert.equal(y.est, true); assert.equal(totals([y]).kcal, 120);
+  const mine = [labelIngr({ name: '내 프로틴', base: 1, unit: '스쿱', kcal: 120, p: 24 })];
+  const z = swapItem({ name: '프로틴 파우더', qty: 30, unit: 'g', per: null }, '내 프로틴', mine);
+  assert.equal(z.unit, '스쿱'); assert.equal(z.qty, 1); assert.equal(totals([z]).kcal, 120);
+});
+
+test('rankPantry: 이름 겹치는 순, 검색어 비면 전부', async () => {
+  const { rankPantry } = await import('../js/ingredients.js');
+  const pantry = [{ name: '양파' }, { name: '마이프로틴 초코' }, { name: '두부' }];
+  assert.equal(rankPantry(pantry, '초코맛 프로틴 파우더')[0].x.name, '마이프로틴 초코');
+  assert.equal(rankPantry(pantry, '').length, 3);
+});
