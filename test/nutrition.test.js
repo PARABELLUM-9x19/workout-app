@@ -263,3 +263,62 @@ test('요리 화면 기록인데 재고 빼기 껐거나 뺄 게 없었으면 �
   assert.equal(removeMeal(st, 'o', () => 'x'), null);
   assert.equal(st.pantry[0].qty, 1000);
 });
+
+test('mealUses: 기록 uses → AI 요청 재료 → 양 글 순으로 재료 줄 복원, 수량(×)까지 곱함', async () => {
+  const { mealUses, servingUses } = await import('../js/nutrition.js');
+  assert.deepEqual(mealUses({}, { id: 'a', qty: 2, uses: [{ name: '닭가슴살', qty: 100, unit: 'g' }] }), [{ name: '닭가슴살', qty: 200, unit: 'g' }]);
+  const st = { aiReqs: [{ type: 'note', done: { meals: ['x', 'b'] }, result: { meals: [{}, { uses: [{ name: '프로틴', qty: 30, unit: 'g' }, { name: '우유', qty: 250, unit: 'ml' }] }] } }] };
+  assert.deepEqual(mealUses(st, { id: 'b', qty: 1, serving: '1잔' }).map((u) => `${u.name}${u.qty}${u.unit}`), ['프로틴30g', '우유250ml']);
+  assert.deepEqual(mealUses({}, { id: 'c', qty: 1, serving: '2인분 · 닭가슴살 200g, 현미밥 210g' }).map((u) => `${u.name}${u.qty}${u.unit}`), ['닭가슴살200g', '현미밥210g']);
+  assert.deepEqual(mealUses({}, { id: 'd', qty: 1, serving: '1그릇' }), []);
+  assert.deepEqual(servingUses('계란 2개'), [{ name: '계란', qty: 2, unit: '개' }]);
+});
+
+test('remakeMeal: 기록한 끼니 재료를 냉장고 재료로 바꾸면 영양 다시 계산·전에 뺀 재고 돌려놓고 차이만큼만 뺌', async () => {
+  const { remakeMeal, removeMeal } = await import('../js/nutrition.js');
+  let n = 0; const id = () => `id${n++}`;
+  // 이름이 달라 재고가 안 빠졌던 쉐이크 (AI가 적은 기록, 연결된 요청 깎은 재고 없음)
+  const st = { pantry: [{ id: 'p', name: '마이프로틴 초코', qty: 1000, unit: 'g' }, { id: 'm', name: '우유', qty: 1000, unit: 'ml' }],
+    aiReqs: [{ type: 'note', done: { meals: ['s'], pantry: [] }, result: { meals: [{}] } }],
+    meals: [{ id: 's', date: '2026-12-11', slot: '아침', qty: 1, name: '쉐이크', serving: '1잔', kcal: 200, p: 20, c: 10, f: 3, ai: true }] };
+  const r = remakeMeal(st, 's', { name: '쉐이크', serving: '마이프로틴 초코 30g, 우유 250ml', kcal: 270, p: 30, c: 15, f: 8, uses: [{ name: '마이프로틴 초코', qty: 30, unit: 'g' }, { name: '우유', qty: 250, unit: 'ml' }], stock: true, slot: '아침' }, id);
+  assert.equal(r.diff, '마이프로틴 초코 30g 더 씀, 우유 250ml 더 씀');
+  assert.equal(st.pantry.find((x) => x.name === '마이프로틴 초코').qty, 970);
+  assert.equal(st.meals.length, 1);
+  assert.equal(st.meals[0].id, 's');
+  assert.equal(st.meals[0].date, '2026-12-11');
+  assert.equal(st.meals[0].kcal, 270);
+  assert.equal(st.meals[0].qty, 1);
+  // 한 번 더 고치면 차이만큼만: 우유 250→200
+  const r2 = remakeMeal(st, 's', { name: '쉐이크', serving: '', kcal: 250, p: 29, c: 13, f: 7, uses: [{ name: '마이프로틴 초코', qty: 30, unit: 'g' }, { name: '우유', qty: 200, unit: 'ml' }], stock: true }, id);
+  assert.equal(r2.diff, '우유 50ml 돌려놓음');
+  assert.equal(st.pantry.find((x) => x.name === '우유').qty, 800);
+  assert.equal(st.pantry.find((x) => x.name === '마이프로틴 초코').qty, 970);
+  // 지우면 다 돌아옴
+  removeMeal(st, 's', id);
+  assert.equal(st.pantry.find((x) => x.name === '우유').qty, 1000);
+  assert.equal(st.pantry.find((x) => x.name === '마이프로틴 초코').qty, 1000);
+});
+
+test('remakeMeal: AI 기록이 깎았던 재고는 돌려놓고 요청 되돌리기와 안 겹침, 재고 빼기 끄면 돌려놓기만', async () => {
+  const { remakeMeal, undoNote } = await import('../js/nutrition.js');
+  let n = 0; const id = () => `id${n++}`;
+  const req = { type: 'note', done: { meals: ['s'], pantry: [{ name: '두부', qty: -1, unit: '모' }] }, result: { meals: [{}] } };
+  const st = { pantry: [{ id: 't', name: '두부', qty: 1, unit: '모' }], aiReqs: [req], meals: [{ id: 's', qty: 1, name: '두부부침', kcal: 150, p: 15, c: 3, f: 9, ai: true }] };
+  const r = remakeMeal(st, 's', { name: '두부부침', kcal: 0, uses: [{ name: '두부', qty: 1, unit: '모' }], stock: false }, id);
+  assert.equal(r.diff, '두부 1모 돌려놓음');
+  assert.equal(st.pantry[0].qty, 2);
+  assert.deepEqual(req.done.pantry, []);
+  assert.deepEqual(st.meals[0].took, []);
+  // 다시 빼기 켜고 고친 뒤 요청 통째로 되돌리면 끼니가 뺀 것도 돌아옴
+  remakeMeal(st, 's', { name: '두부부침', kcal: 0, uses: [{ name: '두부', qty: 0.5, unit: '모' }], stock: true }, id);
+  assert.equal(st.pantry[0].qty, 1.5);
+  undoNote(st, req.done, id);
+  assert.equal(st.meals.length, 0);
+  assert.equal(st.pantry[0].qty, 2);
+});
+
+test('remakeMeal: 없는 기록이면 null', async () => {
+  const { remakeMeal } = await import('../js/nutrition.js');
+  assert.equal(remakeMeal({ meals: [] }, 'x', { uses: [] }, () => 'i'), null);
+});
