@@ -636,6 +636,7 @@ a.lrow { text-decoration: none; }
 .ft-name { font-size: .72rem; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ft-q { font-size: .68rem; color: var(--muted); }
 .ft.low .ft-q { color: var(--blue); font-weight: 700; }
+.ft.grp { box-shadow: 3px 3px 0 -1px var(--surface2), 3px 3px 0 0 var(--line2); } /* 대분류 묶음: 겹친 카드처럼 */
 .ft-exp { position: absolute; top: 3px; right: 3px; font-size: .6rem; font-weight: 800; padding: 1px 4px; border-radius: 6px; background: rgba(47,202,115,.2); color: var(--ok); }
 .ft.soon .ft-exp { background: rgba(255,181,71,.2); color: var(--warn); } .ft.bad .ft-exp { background: var(--danger); color: #fff; }
 .ft-bar { display: block; width: 80%; height: 4px; margin-top: 3px; border-radius: 2px; background: rgba(255,255,255,.08); overflow: hidden; }
