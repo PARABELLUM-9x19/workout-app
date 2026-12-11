@@ -7,7 +7,7 @@ import { sendAiRequest, syncOn, sync, runAiNow, aiRun } from '../sync.js';
 import { resize } from '../photos.js';
 import { SHELVES, RSHELVES, shelvesOf, STORAGES, storageOf, warnable, guessStorage, shelfOf, lookOf, ICON_GROUPS, fillOf, isLow, expLevel } from '../fridge.js';
 import { extractUrls, newUrls, importRequests, hasContent, needsCaption, parseUses } from '../share.js';
-import { previewDeduct, gramsOf, item, totals, recipeItems, mineItems, labelIngr, searchIngr, searchRecipes, matcher, cookable, stillMissing, bookIngrs, isStaple, sameIngr, pantryMatch, rankPantry, searchPantry, swapItem, INGREDIENTS, stepOf as ingStep, findIngr, deductPantry, scaleUses, scaleQty, unitOpts, unitGuess, convertUnit, UNIT_LABEL, catOf, groupByCat, stockItems } from '../ingredients.js';
+import { previewDeduct, gramsOf, item, totals, recipeItems, mineItems, labelIngr, searchIngr, searchRecipes, matcher, cookable, stillMissing, bookIngrs, isStaple, sameIngr, pantryMatch, rankPantry, searchPantry, searchNames, swapItem, INGREDIENTS, stepOf as ingStep, findIngr, deductPantry, scaleUses, scaleQty, unitOpts, unitGuess, convertUnit, UNIT_LABEL, catOf, groupByCat, stockItems } from '../ingredients.js';
 
 const SLOTS = ['아침', '점심', '저녁', '간식'];
 const ui = { stg: 'fridge', ck: null, serv: {}, day: null, q: '', rq: '', rn: 20, fav: false, all: false, meal: null, talk: false, b: null, edit: null, link: null, bookOrder: null };
@@ -271,17 +271,17 @@ export function recipesView() {
 function stockLinkSheet() {
   if (!ui.link) return;
   const { name, q } = ui.link, box = document.getElementById('sheet');
-  const rows = rankPantry(store.state.pantry, q);
-  const linked = rows.filter(({ x }) => (x.recipeAliases ?? []).includes(name));
-  const candidates = rows.filter(({ x }) => !(x.recipeAliases ?? []).includes(name)).slice(0, 30);
+  const isLinked = (x) => (x.recipeAliases ?? []).includes(name);
+  const linked = (store.state.pantry ?? []).filter(isLinked).map((x) => ({ x }));
+  const hits = searchPantry(store.state.pantry, q); // 초성·단어 맞는 것 먼저, 그다음 글자 겹치는 것
+  const candidates = [...hits, ...rankPantry(store.state.pantry, q).map(({ x }) => x).filter((x) => !hits.includes(x))].filter((x) => !isLinked(x)).slice(0, 12).map((x) => ({ x }));
   box.innerHTML = `<button class="sheet-bg" data-act="noteClose" aria-label="닫기"></button>
     <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetT">
       <div class="row"><h3 id="sheetT">${esc(name)} 연결</h3><button class="icon" data-act="noteClose" aria-label="닫기">✕</button></div>
-      <p class="small muted">냉장고 재료 후보를 보고 직접 골라. 선택한 재료만 다음부터 이 이름과 연결돼.</p>
+      <p class="small muted">냉장고 재료를 찾아서 골라. 고른 재료만 다음부터 이 이름과 연결돼.</p>
       <input type="search" data-input="stockLinkQ" value="${esc(q)}" placeholder="재료 이름 검색" autocomplete="off">
       ${linked.length ? `<p class="small label">현재 연결</p>${linked.map(({ x }) => `<div class="row"><span>${esc(x.name)}</span><button class="ghost" data-act="stockLinkRemove" data-id="${x.id}" data-name="${esc(name)}">연결 해제</button></div>`).join('')}` : ''}
-      <p class="small label">후보 ${candidates.length}개</p>
-      ${candidates.length ? `<div class="chips wrap">${candidates.map(({ x }) => `<button class="chip" data-act="stockLinkSave" data-id="${x.id}">${esc(x.name)} · ${fmtQ(x)}</button>`).join('')}</div>` : '<p class="small muted">겹치는 이름이 없어. 검색어를 바꿔봐.</p>'}
+      ${!q.trim() ? '<p class="small muted">냉장고 재료 이름을 쳐봐. 초성도 돼.</p>' : candidates.length ? `<div class="chips wrap">${candidates.map(({ x }) => `<button class="chip" data-act="stockLinkSave" data-id="${x.id}">${esc(x.name)} · ${fmtQ(x)}</button>`).join('')}</div>` : '<p class="small muted">겹치는 이름이 없어. 검색어를 바꿔봐.</p>'}
     </div>`;
   box.hidden = false; document.body.classList.add('sheet-on');
 }
@@ -457,6 +457,14 @@ function openGroup(cat) {
   box.hidden = false;
   document.body.classList.add('sheet-on');
 }
+// 대분류 칸: 치면(초성 OK) 냉장고 대분류·영양표 재료 이름이 칩으로 뜸
+function catSug(id, q) {
+  if (!q.trim()) return '';
+  const opts = [...new Set([...(store.state.pantry ?? []).map(catOf).filter(Boolean), ...INGREDIENTS.map((y) => y.name)])];
+  return searchNames(opts, q, (c) => c).filter((c) => c !== q.trim()).slice(0, 8)
+    .map((c) => `<button class="chip" data-act="stockCatPick" data-id="${id}" data-v="${esc(c)}">${esc(c)}</button>`).join('');
+}
+let catTimer = null;
 function openStock(id) {
   const x = store.state.pantry.find((y) => y.id === id), box = document.getElementById('sheet');
   if (!x) { closeStock(); return; }
@@ -470,8 +478,8 @@ function openStock(id) {
       <div class="qty"><button class="icon" data-act="stock" data-id="${x.id}" data-d="-${st}" aria-label="줄이기">−</button>
         <input id="stockQ" type="number" inputmode="decimal" step="any" min="0" value="${x.qty}" data-change="stockQty" data-id="${x.id}" aria-label="${esc(x.name)} 수량">
         <button class="icon" data-act="stock" data-id="${x.id}" data-d="${st}" aria-label="늘리기">+</button></div>
-      <label class="small muted">대분류 ${auto ? (cat ? '(자동)' : '') : '<button type="button" class="chip" data-act="stockCatAuto" data-id="' + x.id + '">자동으로</button>'}<input list="catList" value="${esc(cat)}" placeholder="없음 (예: 요거트)" data-change="stockCat" data-id="${x.id}" aria-label="${esc(x.name)} 대분류" maxlength="20"></label>
-      <datalist id="catList">${[...new Set([...(store.state.pantry ?? []).map(catOf).filter(Boolean), ...INGREDIENTS.map((y) => y.name)])].map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
+      <label class="small muted">대분류 ${auto ? (cat ? '(자동)' : '') : '<button type="button" class="chip" data-act="stockCatAuto" data-id="' + x.id + '">자동으로</button>'}<input type="search" value="${esc(cat)}" placeholder="없음 (예: 요거트)" data-input="stockCatQ" data-change="stockCat" data-id="${x.id}" aria-label="${esc(x.name)} 대분류" maxlength="20" autocomplete="off"></label>
+      <div id="catSug" class="chips wrap"></div>
       <p class="small muted">레시피에 대분류 이름이 나오면 이 재료에서 빠져. 비우면 묶지 않아.</p>
       <label class="small muted">칸 <select data-change="stockShelf" data-id="${x.id}" aria-label="${esc(x.name)} 칸">${shelvesOf(storageOf(x)).map(([k, l, ic]) => `<option value="${k}" ${k === lookOf(x)[0] ? 'selected' : ''}>${ic} ${l}</option>`).join('')}</select></label>
       <div class="small muted">아이콘</div><div class="ico-cur"><span class="chip on">${icoHtml(x)}</span><label class="chip">📷 사진<input type="file" accept="image/*" hidden data-change="stockImg" data-id="${x.id}"></label>${x.icon || x.img ? `<button class="chip" data-act="stockIcon" data-id="${x.id}" data-v="">자동</button>` : ''}</div>
@@ -565,7 +573,8 @@ function results() {
     const favs = book.map((r, i) => ({ r, i })).filter(({ r }) => r.fav).slice(0, 5);
     return `${freq.length ? `<p class="label">자주 먹은 것</p>${freq.slice(0, 3).map((f) => row(f)).join('')}` : ''}
       ${freq.length > 3 ? `<details class="more"><summary class="small muted">자주 먹은 것 ${freq.length - 3}개 더</summary>${freq.slice(3).map((f) => row(f)).join('')}</details>` : ''}
-      ${mine.length ? `<p class="label">내 메뉴</p>${mine.map((f) => row(f, true)).join('')}` : ''}
+      ${mine.length ? `<p class="label">내 메뉴</p>${mine.slice(0, 3).map((f) => row(f, true)).join('')}` : ''}
+      ${mine.length > 3 ? `<p class="small muted">내 메뉴 ${mine.length - 3}개 더는 위 검색창에 이름으로 찾아.</p>` : ''}
       ${favs.length ? `<p class="label">즐겨찾는 레시피</p>${favs.map(recipeRow).join('')}` : ''}
       ${book.length ? `<p class="small muted">레시피 ${book.length}개는 위 검색창에 이름·재료·초성으로 찾아.</p>` : ''}
       ${!freq.length && !mine.length && !book.length ? '<p class="muted small">음식 이름으로 검색해봐. 닭가슴살, 햇반, 김밥…</p>' : ''}`;
@@ -609,7 +618,9 @@ function ckSug() {
   const pool = q ? [...new Set([...book.flatMap((r) => (r.uses ?? []).map((u) => u?.name)).filter((n) => n && !isStaple(n)), ...INGREDIENTS.map((x) => x.name)])].filter(matcher(q))
     : bookIngrs(book, 16);
   const xs = pool.filter((n) => !taken(n)).sort((a, b) => a.length - b.length).slice(0, q ? 12 : 8);
-  return xs.map((n) => `<button class="chip" data-act="ckAdd" data-name="${esc(n)}">+ ${esc(n)}</button>`).join('') || (q ? `<button class="chip" data-act="ckAdd" data-name="${esc(q)}">+ ${esc(q)}</button>` : '');
+  const mine = q ? searchNames((store.state.pantry ?? []).filter((x) => !ui.ck.sel.has(x.name)), q).slice(0, 8) : []; // 안 고른 냉장고 재료
+  return mine.map((x) => `<button class="chip" data-act="ckSel" data-name="${esc(x.name)}">+ ${icoHtml(x)} ${esc(x.name)}</button>`).join('')
+    + xs.map((n) => `<button class="chip" data-act="ckAdd" data-name="${esc(n)}">+ ${esc(n)}</button>`).join('') || (q ? `<button class="chip" data-act="ckAdd" data-name="${esc(q)}">+ ${esc(q)}</button>` : '');
 }
 function cookCard(x) {
   const { r, i, got, miss, total } = x;
@@ -635,7 +646,7 @@ export function cookView(slot) {
   const have = [...ckHave(), ...pantry.filter(({ x }) => ck.sel.has(x.name)).map(({ x }) => x)];
   const soon = pantry.filter(({ x, d }) => warnable(x) && d != null && d <= soonN()).map(({ x }) => x);
   const list = cookable(book, have, soon);
-  const chips = pantry.map(({ x, d }) => `<button class="chip ${ck.sel.has(x.name) ? 'on' : ''}" data-act="ckSel" data-name="${esc(x.name)}" aria-pressed="${ck.sel.has(x.name)}">${icoHtml(x)} ${esc(x.name)}${d != null && d <= soonN() ? ` <small>${expShort(d)}</small>` : ''}</button>`).join('')
+  const chips = pantry.filter(({ x }) => ck.sel.has(x.name)).map(({ x, d }) => `<button class="chip on" data-act="ckSel" data-name="${esc(x.name)}" aria-pressed="true" aria-label="${esc(x.name)} 빼기">${icoHtml(x)} ${esc(x.name)}${d != null && d <= soonN() ? ` <small>${expShort(d)}</small>` : ''} ✕</button>`).join('')
     + ck.extra.map((n) => `<button class="chip on" data-act="ckRm" data-name="${esc(n)}" aria-label="${esc(n)} 빼기">${esc(n)} ✕</button>`).join('');
   const body = !book.length ? `<p class="muted small">레시피북이 비었어. <a href="#recipes">레시피</a>에서 인스타 링크를 가져오면 여기서 재료로 찾아줘.</p>`
     : !have.length ? `<p class="muted small">위에서 재료를 골라봐. 고른 재료를 많이 쓰는 레시피부터 보여줄게.</p>`
@@ -644,7 +655,7 @@ export function cookView(slot) {
     : '<p class="muted small">고른 재료로 만드는 레시피가 없어. 재료를 더 골라봐.</p>';
   return `<div class="row"><h2>재료로 만들기 <small class="muted">${slot}</small></h2><button class="icon" data-act="ckClose" aria-label="닫기">✕</button></div>
     <section class="card"><div class="row"><h3>${pantry.length ? '냉장고 재료' : '재료 고르기'}</h3><span class="small"><a href="#pantry">냉장고 ${pantry.length} ›</a></span></div>
-      ${pantry.length ? '<p class="small muted">기한 급한 거·넉넉한 거를 골라 뒀어. 눌러서 빼거나 넣어.</p>' : '<p class="small muted">냉장고가 비었어. 있는 재료를 골라봐 (냉장고에 넣어 두면 다음부터 자동으로 골라져).</p>'}
+      ${pantry.length ? `<p class="small muted">기한 급한 거·넉넉한 거를 골라 뒀어 (${ck.sel.size}/${pantry.length}). 눌러서 빼고, 다른 재료는 아래에서 찾아 넣어.</p>` : '<p class="small muted">냉장고가 비었어. 있는 재료를 골라봐 (냉장고에 넣어 두면 다음부터 자동으로 골라져).</p>'}
       <div class="chips wrap">${chips}</div>
       <form data-submit="ckType" class="row-in"><input type="search" name="q" placeholder="재료 더 넣기 (예: 두부, ㄷㅂ)" data-input="ckQ" value="${esc(ck.q)}" autocomplete="off"><button>넣기</button></form>
       <div id="ckSug" class="chips wrap">${ckSug()}</div>
@@ -926,7 +937,10 @@ export const dietActions = {
   stockExp({ id }, el) { const x = store.state.pantry.find((y) => y.id === id); if (el.value) x.exp = el.value; else delete x.exp; commit(); refreshStock(); },
   fridgePick({ id }) { foldOpen.delete('ico'); openStock(id); },
   fridgeGroup({ c }) { openGroup(c); },
-  stockCat({ id }, el) { const x = store.state.pantry.find((y) => y.id === id); if (x) { x.cat = el.value.trim(); commit(); toast(x.cat ? `${x.name} → ${x.cat}` : `${x.name} 대분류 없음`); } refreshStock(); },
+  // 칸에서 나가면 저장. 칩을 누르는 중일 수 있어서 창 다시 그리기는 조금 늦춤
+  stockCat({ id }, el) { const x = store.state.pantry.find((y) => y.id === id); if (x && (x.cat ?? '') !== el.value.trim()) { x.cat = el.value.trim(); commit(); toast(x.cat ? `${x.name} → ${x.cat}` : `${x.name} 대분류 없음`); } clearTimeout(catTimer); catTimer = setTimeout(refreshStock, 300); },
+  stockCatQ({ id }, el) { const box = document.getElementById('catSug'); if (box) box.innerHTML = catSug(id, el.value); },
+  stockCatPick({ id, v }) { clearTimeout(catTimer); const x = store.state.pantry.find((y) => y.id === id); if (x) { x.cat = v; commit(); toast(`${x.name} → ${v}`); } refreshStock(); },
   stockCatAuto({ id }) { const x = store.state.pantry.find((y) => y.id === id); if (x) { delete x.cat; commit(); } refreshStock(); },
   stgTab({ k }) { ui.stg = k; render(); },
   fridgeQ(_, el) { ui.fq = el.value; const p = el.selectionStart; el.blur(); render(); const n = document.querySelector('.fridge-q'); if (n) { n.focus(); n.setSelectionRange(p, p); } },
@@ -1039,11 +1053,11 @@ export const dietActions = {
   bNew() { ckInit(); go(`#cook/${encodeURIComponent(ui.slot ?? mealAt())}`); },
   bFree() { startBuild({ title: '', src: null, slot: ui.slot ?? mealAt(), back: location.hash, items: [] }); },
   ckClose() { ui.ck = null; go(`#dietadd/${encodeURIComponent(ui.slot ?? '간식')}`); },
-  ckSel({ name }) { const s = ui.ck.sel; if (s.has(name)) s.delete(name); else s.add(name); ui.ck.n = 10; render(); },
+  ckSel({ name }) { const s = ui.ck.sel; if (s.has(name)) s.delete(name); else { s.add(name); ui.ck.q = ''; } ui.ck.n = 10; render(); },
   ckAdd({ name }) { if (!ui.ck.extra.includes(name)) ui.ck.extra.push(name); ui.ck.q = ''; ui.ck.n = 10; render(); },
   ckRm({ name }) { ui.ck.extra = ui.ck.extra.filter((x) => x !== name); render(); },
   ckQ(_, el) { ui.ck.q = el.value; document.getElementById('ckSug').innerHTML = ckSug(); },
-  ckType(_, f) { const n = String(f.get('q') ?? '').trim(); if (n) dietActions.ckAdd({ name: n }); },
+  ckType(_, f) { const n = String(f.get('q') ?? '').trim(); if (!n) return; if ((store.state.pantry ?? []).some((x) => x.name === n)) dietActions.ckSel({ name: n }); else dietActions.ckAdd({ name: n }); },
   ckMore() { ui.ck.n += 10; render(); },
   ckShop({ i, n }) {
     const have = (store.state.pantry ?? []).filter((x) => ui.ck.sel.has(x.name));

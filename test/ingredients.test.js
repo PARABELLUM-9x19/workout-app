@@ -263,3 +263,12 @@ test('stockItems: 영양은 실제로 빠질 제품 기준, 모자란 만큼은 
   const [z] = stockItems([item('요거트', 150, 'g')], [], mine);
   assert.equal(Math.round(z.per.kcal * z.qty), 98); // 냉장고에 없으면 그대로
 });
+
+test('searchNames: 검색해서 고르는 창 공용, 이름 꺼내는 함수 지정', async () => {
+  const { searchNames } = await import('../js/ingredients.js');
+  const ex = [{ name: '바벨 벤치프레스' }, { name: '덤벨 벤치프레스' }, { name: '벤치 딥스' }, { name: '스쿼트' }];
+  assert.deepEqual(searchNames(ex, ''), []);
+  assert.deepEqual(searchNames(ex, '벤치').map((x) => x.name), ['벤치 딥스', '덤벨 벤치프레스', '바벨 벤치프레스']);
+  assert.deepEqual(searchNames(ex, 'ㅅㅋㅌ').map((x) => x.name), ['스쿼트']);
+  assert.deepEqual(searchNames(['요거트', '그릭요거트', '우유'], 'ㅇㄱㅌ', (c) => c), ['요거트', '그릭요거트']);
+});

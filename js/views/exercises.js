@@ -3,17 +3,25 @@ import { PARTS, KINDS } from '../config.js';
 import { store, commit, render, esc, exById, unit, fmtDate, lineChart, go, fmtSet } from '../store.js';
 import { uid, canDo, equipLabel } from '../db.js';
 import { exerciseHistory, bestOf } from '../stats.js';
+import { searchNames } from '../ingredients.js';
 
-const f = { part: '', mine: true };
+const f = { part: '', mine: true, q: '' };
 const metric = (x) => (x.kind === 'w' ? `추정 1RM ${unit()}` : x.kind === 't' ? '최고 시간(초)' : '최고 횟수');
 
-export function exercisesView() {
-  const eq = store.state.settings.equipment;
+// 검색해서 고름: 치거나(초성 OK) 부위를 골라야 목록이 뜸
+function exList() {
+  const eq = store.state.settings.equipment, q = f.q.trim();
   const list = store.state.exercises.filter((x) => (!f.part || x.part === f.part) && (!f.mine || canDo(x, eq)));
+  if (!q && !f.part) return `<p class="small muted">${list.length}개 중에서 이름을 쳐서 찾아. 초성도 돼 (예: ㅅㅋㅌ). 부위를 골라도 돼.</p>`;
+  const xs = q ? searchNames(list, q).slice(0, 20) : list;
+  return xs.map((x) => `<button class="pick" data-act="openEx" data-id="${x.id}">${esc(x.name)}<span class="muted small">${esc(x.part)} · ${esc(equipLabel(x))}${x.note ? ' · 메모' : ''}</span></button>`).join('') || '<p class="small muted">없어. 아래에서 새로 만들 수 있어.</p>';
+}
+export function exercisesView() {
   return `<div class="row"><h1 class="hello">종목</h1><button class="icon" data-act="goMe" aria-label="닫기">✕</button></div>
+    <input type="search" placeholder="종목 검색 (초성 OK)" data-input="exQ" value="${esc(f.q)}" autocomplete="off">
     <div class="chips">${['', ...PARTS].map((v) => `<button class="chip ${f.part === v ? 'on' : ''}" data-act="exFilter" data-v="${v}">${v || '전체'}</button>`).join('')}</div>
-    <label class="check"><input type="checkbox" data-change="exMine" ${f.mine ? 'checked' : ''}> 내 장비로 가능한 것만 (${list.length}개)</label>
-    ${list.map((x) => `<button class="pick" data-act="openEx" data-id="${x.id}">${esc(x.name)}<span class="muted small">${esc(x.part)} · ${esc(equipLabel(x))}${x.note ? ' · 메모' : ''}</span></button>`).join('')}
+    <label class="check"><input type="checkbox" data-change="exMine" ${f.mine ? 'checked' : ''}> 내 장비로 가능한 것만</label>
+    <div id="exList">${exList()}</div>
     <form class="card" data-submit="addExercise"><h3>새 종목</h3>
       <input name="name" placeholder="종목 이름" required>
       <div class="row2"><select name="part">${PARTS.map((x) => `<option>${x}</option>`).join('')}</select>
@@ -48,6 +56,7 @@ export const exerciseActions = {
   openEx({ id }) { go(`#exercise/${id}`); },
   exFilter({ v }) { f.part = v; render(); },
   exMine(_, el) { f.mine = el.checked; render(); },
+  exQ(_, el) { f.q = el.value; document.getElementById('exList').innerHTML = exList(); },
   addExercise(_, fd) {
     store.state.exercises.push({ id: uid(), name: fd.get('name').trim(), part: fd.get('part'), needs: [], kind: fd.get('kind'), pattern: null, harder: null, note: '', custom: true });
     commit();
