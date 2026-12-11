@@ -203,3 +203,13 @@ test('rankPantry: 이름 겹치는 순, 검색어 비면 전부', async () => {
   assert.equal(rankPantry(pantry, '초코맛 프로틴 파우더')[0].x.name, '마이프로틴 초코');
   assert.equal(rankPantry(pantry, '').length, 3);
 });
+
+test('searchPantry: 쳐야 뜸, 단어 모두 포함·초성 OK, 앞에서 맞는 것 먼저', async () => {
+  const { searchPantry } = await import('../js/ingredients.js');
+  const pantry = [{ name: '냉동 블루베리' }, { name: '마이프로틴 초코' }, { name: '프로틴 바' }, { name: '양파' }];
+  assert.deepEqual(searchPantry(pantry, ''), []);
+  assert.deepEqual(searchPantry(pantry, '프로틴').map((x) => x.name), ['프로틴 바', '마이프로틴 초코']);
+  assert.deepEqual(searchPantry(pantry, 'ㅍㄹㅌ').map((x) => x.name), ['프로틴 바', '마이프로틴 초코']);
+  assert.deepEqual(searchPantry(pantry, '프로틴 초코').map((x) => x.name), ['마이프로틴 초코']);
+  assert.deepEqual(searchPantry(pantry, '바나나'), []);
+});

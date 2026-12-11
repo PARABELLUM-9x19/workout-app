@@ -7,7 +7,7 @@ import { sendAiRequest, syncOn, sync, runAiNow, aiRun } from '../sync.js';
 import { resize } from '../photos.js';
 import { SHELVES, RSHELVES, shelvesOf, STORAGES, storageOf, warnable, guessStorage, shelfOf, lookOf, ICON_GROUPS, fillOf, isLow, expLevel } from '../fridge.js';
 import { extractUrls, newUrls, importRequests, hasContent, needsCaption, parseUses } from '../share.js';
-import { previewDeduct, gramsOf, item, totals, recipeItems, mineItems, labelIngr, searchIngr, searchRecipes, matcher, cookable, stillMissing, bookIngrs, isStaple, sameIngr, pantryMatch, rankPantry, swapItem, INGREDIENTS, stepOf as ingStep, findIngr, deductPantry, scaleUses, scaleQty, unitOpts, unitGuess, convertUnit, UNIT_LABEL } from '../ingredients.js';
+import { previewDeduct, gramsOf, item, totals, recipeItems, mineItems, labelIngr, searchIngr, searchRecipes, matcher, cookable, stillMissing, bookIngrs, isStaple, sameIngr, pantryMatch, rankPantry, searchPantry, swapItem, INGREDIENTS, stepOf as ingStep, findIngr, deductPantry, scaleUses, scaleQty, unitOpts, unitGuess, convertUnit, UNIT_LABEL } from '../ingredients.js';
 
 const SLOTS = ['아침', '점심', '저녁', '간식'];
 const ui = { stg: 'fridge', ck: null, serv: {}, day: null, q: '', rq: '', rn: 20, fav: false, all: false, meal: null, talk: false, b: null, edit: null, link: null, bookOrder: null };
@@ -289,22 +289,30 @@ function closeLinkSheet() {
   const box = document.getElementById('sheet'); box.hidden = true; box.innerHTML = '';
   document.body.classList.remove('sheet-on');
 }
-// 재료 조정 화면: 재료 이름 누르면 지금 냉장고(냉장·냉동·실온)에 있는 재료 중에서 골라 바꿔 끼움
-function swapSheet() {
+// 재료 조정 화면: 재료 이름 누르면 검색창이 뜸. 쳐서(초성 OK) 지금 냉장고(냉장·냉동·실온)에 있는 재료를 골라 바꿔 끼움
+function swapList() {
   const sw = ui.swap, x = ui.b?.items[sw?.i];
+  if (!x) return '';
+  const my = store.state.myIngr ?? [], q = sw.q.trim();
+  if (!q) return '<p class="small muted">냉장고 재료 이름을 쳐봐. 초성도 돼 (예: ㅍㄹㅌ).</p>';
+  const rows = searchPantry(store.state.pantry, q).filter((y) => y.name !== x.name).slice(0, 12);
+  if (!rows.length) return `<p class="small muted">냉장고에 ‘${esc(q)}’ 없어.</p>`;
+  const kcal = (y) => { const z = swapItem(x, y.name, my); return z.per ? ` · ${Math.round(z.per.kcal * z.qty)}kcal` : ''; };
+  return rows.map((y) => `<button class="chip" data-act="bSwap" data-id="${y.id}">${esc(y.name)}${kcal(y)}</button>`).join('');
+}
+function swapSheet() {
+  const x = ui.b?.items[ui.swap?.i];
   if (!x) return;
-  const box = document.getElementById('sheet'), my = store.state.myIngr ?? [];
-  const L = { fridge: '냉장', freezer: '냉동', room: '실온' };
-  const rows = rankPantry(store.state.pantry, sw.q).filter(({ x: y }) => y.name !== x.name).slice(0, 30);
-  const nut = (y) => { const z = swapItem(x, y.name, my); return z.per ? `${Math.round(z.per.kcal * z.qty)}kcal · 단 ${n1(z.per.p * z.qty)}g${z.est ? ' (추정)' : ''}` : '영양 모름'; };
+  const box = document.getElementById('sheet');
   box.innerHTML = `<button class="sheet-bg" data-act="noteClose" aria-label="닫기"></button>
     <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetT">
       <div class="row"><h3 id="sheetT">${esc(x.name)} 대신</h3><button class="icon" data-act="noteClose" aria-label="닫기">✕</button></div>
-      <p class="small muted">지금 가진 재료에서 골라. 양(${fmtN(x.qty)}${esc(x.unit)})은 그대로, 영양은 고른 재료 기준으로 바뀌어.${ui.b.src ? ' 다음부터 이 레시피 이름도 고른 재료로 알아봐.' : ''}</p>
-      <input type="search" data-input="bSwapQ" value="${esc(sw.q)}" placeholder="재료 이름 검색 (비우면 전부)" autocomplete="off">
-      <div class="picks">${rows.length ? rows.map(({ x: y }) => pick(`data-act="bSwap" data-id="${y.id}"`, y.name, L[storageOf(y)], nut(y), `재고 ${fmtQ(y)}`)).join('') : '<p class="small muted">겹치는 이름이 없어. 검색어를 지우면 전부 보여.</p>'}</div>
+      <p class="small muted">냉장고에서 넣을 재료를 찾아. 양(${fmtN(x.qty)}${esc(x.unit)})은 그대로, 영양은 고른 재료 기준이야.${ui.b.src ? ' 다음부터 이 레시피 이름도 고른 재료로 알아봐.' : ''}</p>
+      <input type="search" data-input="bSwapQ" value="${esc(ui.swap.q)}" placeholder="냉장고 재료 검색 (초성 OK)" autocomplete="off" autofocus>
+      <div id="swapList" class="chips wrap">${swapList()}</div>
     </div>`;
   box.hidden = false; document.body.classList.add('sheet-on');
+  box.querySelector('[data-input="bSwapQ"]')?.focus?.();
 }
 function closeSwap() {
   ui.swap = null;
@@ -1033,8 +1041,8 @@ export const dietActions = {
   bUnit({ i }, el) { ui.b.items[Number(i)] = convertUnit(ui.b.items[Number(i)], el.value); render(); },
   bDone({ i }) { toggleDone(ui.b, ui.b.items[Number(i)].name); render(); },
   bRm({ i }) { ui.b.items.splice(Number(i), 1); render(); },
-  bSwapOpen({ i }) { ui.swap = { i: Number(i), q: ui.b.items[Number(i)].name }; swapSheet(); },
-  bSwapQ(_, el) { ui.swap.q = el.value; swapSheet(); const q = document.querySelector('[data-input="bSwapQ"]'); q?.focus(); q?.setSelectionRange(q.value.length, q.value.length); },
+  bSwapOpen({ i }) { ui.swap = { i: Number(i), q: '' }; swapSheet(); },
+  bSwapQ(_, el) { ui.swap.q = el.value; document.getElementById('swapList').innerHTML = swapList(); },
   bSwap({ id }) {
     const b = ui.b, i = ui.swap?.i, old = b?.items[i], y = (store.state.pantry ?? []).find((z) => z.id === id);
     if (!old || !y) return closeSwap();
