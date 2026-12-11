@@ -222,3 +222,44 @@ test('applyNote: 재료 목록(uses)이 다 표에 있으면 AI 숫자 대신 �
   applyNote(st2, { meals: [{ name: '비밀 요리', kcal: 100, p: 5, c: 0, f: 1, uses: [{ name: '정체불명 재료', qty: 200, unit: 'g' }] }] }, () => 'm2', {}, '2026-12-10');
   assert.equal(st2.meals[0].kcal, 100);
 });
+
+test('요리 화면 기록(took): ✕로 지우면 뺀 칸에 그대로 돌려놓고, 0이 돼 빠진 칸은 보관·기한 그대로 다시 생김', async () => {
+  const { removeMeal } = await import('../js/nutrition.js');
+  const { deductPantry } = await import('../js/ingredients.js');
+  const st = { pantry: [{ id: 'a', name: '달걀', qty: 2, unit: '개', storage: 'fridge', exp: '2026-12-20' }, { id: 'b', name: '달걀', qty: 10, unit: '개', storage: 'room', exp: '2026-12-30' }, { id: 'c', name: '두부', qty: 1, unit: '모' }], meals: [] };
+  let n = 0; const id = () => `id${n++}`;
+  const took = [];
+  deductPantry(st.pantry, [{ name: '계란', qty: 3, unit: '개' }, { name: '두부', qty: 150, unit: 'g' }, { name: '버터', qty: 10, unit: 'g' }], took);
+  assert.deepEqual(st.pantry.map((x) => `${x.name}${x.qty}`), ['달걀9', '두부0.5']); // 냉장 달걀 칸은 0이 돼서 빠짐
+  st.meals.push({ id: 'm', name: '계란두부', qty: 1, took });
+  assert.equal(removeMeal(st, 'm', id), '달걀 2개, 달걀 1개, 두부 0.5모');
+  assert.equal(st.meals.length, 0);
+  const egg = st.pantry.find((x) => x.name === '달걀' && x.storage === 'fridge');
+  assert.equal(egg.qty, 2);
+  assert.equal(egg.exp, '2026-12-20');
+  assert.equal(st.pantry.find((x) => x.storage === 'room').qty, 10);
+  assert.equal(st.pantry.find((x) => x.name === '두부').qty, 1);
+});
+
+test('요리 화면 기록(took): 양 바꾸면 비율대로 더 빼거나 돌려놓고, 지우면 바뀐 양만큼 돌아옴', async () => {
+  const { scaleMealStock, editMeal, removeMeal } = await import('../js/nutrition.js');
+  const st = { pantry: [{ id: 'a', name: '닭가슴살', qty: 800, unit: 'g' }], meals: [{ id: 'm', name: '닭밥', qty: 1, took: [{ name: '닭가슴살', qty: 200, unit: 'g' }] }] };
+  let n = 0; const id = () => `id${n++}`;
+  assert.equal(scaleMealStock(st, 'm', 1, 1.5, id), '닭가슴살 300g');
+  assert.equal(st.pantry[0].qty, 700);
+  st.meals[0].qty = 1.5; // 화면(dietQty)이 하는 것처럼 끼니 양도 바꿈
+  const m = editMeal(st, 'm', { qty: 0.5 }, new Date(), id);
+  assert.equal(m.stock, '닭가슴살 100g');
+  assert.equal(st.pantry[0].qty, 900);
+  assert.equal(removeMeal(st, 'm', id), '닭가슴살 100g');
+  assert.equal(st.pantry[0].qty, 1000);
+});
+
+test('요리 화면 기록인데 재고 빼기 껐거나 뺄 게 없었으면 재고 안 건드림', async () => {
+  const { removeMeal, scaleMealStock } = await import('../js/nutrition.js');
+  const st = { pantry: [{ id: 'a', name: '쌀', qty: 1000, unit: 'g' }], meals: [{ id: 'm', name: '밥', qty: 1, took: [] }, { id: 'o', name: '옛 기록', qty: 1 }] };
+  assert.equal(scaleMealStock(st, 'm', 1, 2, () => 'x'), '');
+  assert.equal(removeMeal(st, 'm', () => 'x'), '');
+  assert.equal(removeMeal(st, 'o', () => 'x'), null);
+  assert.equal(st.pantry[0].qty, 1000);
+});
