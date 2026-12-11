@@ -3,6 +3,21 @@ import { WEEKLY_SET_TARGET } from './config.js';
 import { recovery, partSets } from './stats.js';
 import { canDo } from './db.js';
 
+// 로컬 날짜 YYYY-MM-DD (plan 요청의 for와 같은 형식)
+const localDay = (d) => { const x = new Date(d); x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0, 10); };
+// 제대로 한 운동: 5분 미니·인터벌, 세트 없는 기록(유산소만 등)은 빼고
+const real = (w) => w.finished && w.routineId !== 'mini' && w.routineId !== 'interval' && w.entries.some((e) => e.sets?.length);
+
+// 아직 안 한 계획 루틴: 마지막으로 제대로 운동 끝낼 때 앱이 정한 다음 루틴(plan 요청의 routineId).
+// 그 뒤로 5분 미니·인터벌만 했거나 쉬었으면 그대로 남아 있어서 다음날로 넘어감
+export function pendingPlan(state) {
+  const last = state.workouts.filter(real).map((w) => localDay(w.date)).sort().at(-1) ?? '';
+  const plans = (state.aiReqs ?? []).filter((r) => r.type === 'plan' && r.routineId && r.for > last)
+    .sort((a, b) => a.for.localeCompare(b.for) || String(a.createdAt).localeCompare(String(b.createdAt)));
+  const p = plans[0];
+  return p && state.routines.some((r) => r.id === p.routineId) ? { routineId: p.routineId, date: p.for } : null;
+}
+
 export function recommendToday(state, now = new Date()) {
   const rec = recovery(state, now);
   const pct = Object.fromEntries(rec.map((r) => [r.part, r.pct]));
@@ -23,6 +38,16 @@ export function recommendToday(state, now = new Date()) {
     if (tired.length) bits.push(`단, ${tired.map((p) => `${p} 회복 ${pct[p]}%`).join(', ')}`);
     return bits.join('. ') || '회복 상태 무난';
   };
+
+  // 계획해둔 루틴을 아직 안 했으면 회복도와 상관없이 그걸로 (못 한 날이 지났으면 이유에 표시)
+  const pend = pendingPlan(state);
+  const planned = pend && state.routines.find((r) => r.id === pend.routineId && !!r.gym === !!state.settings.gymHome);
+  if (planned) {
+    const parts = [...new Set(planned.items.map((i) => partOf[i.exerciseId]).filter(Boolean))];
+    const gap = Math.round((new Date(localDay(now)) - new Date(pend.date)) / 864e5);
+    const missed = gap > 0 ? `${gap === 1 ? '어제' : '지난번에'} 못 한 ${planned.name} 루틴이야. ` : '';
+    return { recovery: rec, week, routine: planned, missed: gap > 0, reason: missed + reasonFor(parts) };
+  }
 
   // 로테이션: 최근에 한 루틴, 지난 운동과 종목이 겹치는 루틴은 뒤로
   const done = state.workouts.filter((w) => w.finished).sort((a, b) => b.date.localeCompare(a.date));
