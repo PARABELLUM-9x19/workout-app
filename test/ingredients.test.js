@@ -203,3 +203,63 @@ test('rankPantry: 이름 겹치는 순, 검색어 비면 전부', async () => {
   assert.equal(rankPantry(pantry, '초코맛 프로틴 파우더')[0].x.name, '마이프로틴 초코');
   assert.equal(rankPantry(pantry, '').length, 3);
 });
+
+test('searchPantry: 쳐야 뜸, 단어 모두 포함·초성 OK, 앞에서 맞는 것 먼저', async () => {
+  const { searchPantry } = await import('../js/ingredients.js');
+  const pantry = [{ name: '냉동 블루베리' }, { name: '마이프로틴 초코' }, { name: '프로틴 바' }, { name: '양파' }];
+  assert.deepEqual(searchPantry(pantry, ''), []);
+  assert.deepEqual(searchPantry(pantry, '프로틴').map((x) => x.name), ['프로틴 바', '마이프로틴 초코']);
+  assert.deepEqual(searchPantry(pantry, 'ㅍㄹㅌ').map((x) => x.name), ['프로틴 바', '마이프로틴 초코']);
+  assert.deepEqual(searchPantry(pantry, '프로틴 초코').map((x) => x.name), ['마이프로틴 초코']);
+  assert.deepEqual(searchPantry(pantry, '바나나'), []);
+});
+
+test('대분류: 이름으로 추측, 그릭요거트 ≠ 요거트, 맛 들어간 건 안 묶음, 직접 고른 값 우선', async () => {
+  const { guessCat, catOf, pantryMatch } = await import('../js/ingredients.js');
+  assert.equal(guessCat('피코크 에이클래스 우유'), '우유');
+  assert.equal(guessCat('매일 바이오 요거트'), '요거트');
+  assert.equal(guessCat('피코크 에이클래스 그릭 요거트'), '그릭요거트');
+  assert.equal(guessCat('아몬드우유'), '아몬드 우유');
+  assert.equal(guessCat('바나나우유'), '');
+  assert.equal(guessCat('블루베리 그릭요거트'), '');
+  assert.equal(guessCat('비요뜨'), '');
+  assert.equal(catOf({ name: '비요뜨', cat: '요거트' }), '요거트');
+  assert.equal(catOf({ name: '매일 바이오 요거트', cat: '' }), '');
+  const milk = { name: '피코크 에이클래스 우유' }, almond = { name: '아몬드우유' }, greek = { name: '피코크 그릭 요거트' }, yog = { name: '매일 바이오 요거트' };
+  assert.ok(pantryMatch(milk, '우유'));
+  assert.ok(!pantryMatch(almond, '우유'));
+  assert.ok(pantryMatch(yog, '요거트') && !pantryMatch(yog, '그릭요거트'));
+  assert.ok(pantryMatch(greek, '그릭 요거트') && !pantryMatch(greek, '요거트'));
+  assert.ok(!pantryMatch({ ...yog, cat: '' }, '요거트'));
+});
+
+test('대분류: 레시피 요거트 → 요거트 묶음에서 기한 빠른 것부터, 그릭은 안 건드림', () => {
+  const pantry = [{ id: 1, name: '매일 바이오 요거트', qty: 400, unit: 'g', exp: '2026-12-20' }, { id: 2, name: '비요뜨', qty: 2, unit: '개', cat: '요거트', exp: '2026-12-15' }, { id: 3, name: '피코크 그릭 요거트', qty: 300, unit: 'g', exp: '2026-12-01' }];
+  const log = [];
+  deductPantry(pantry, [{ name: '요거트', qty: 150, unit: 'g' }], log);
+  assert.deepEqual(log.map((x) => [x.name, x.qty]), [['비요뜨', 2], ['매일 바이오 요거트', 50]]);
+  assert.deepEqual(pantry.map((x) => [x.name, x.qty]), [['매일 바이오 요거트', 350], ['피코크 그릭 요거트', 300]]);
+});
+
+test('대분류 묶음: 2개 이상만 한 칸, 가장 급한 기한', async () => {
+  const { groupByCat } = await import('../js/ingredients.js');
+  const xs = [{ x: { name: '매일 바이오 요거트' }, d: 5 }, { x: { name: '피코크 그릭 요거트' }, d: 1 }, { x: { name: '비요뜨', cat: '요거트' }, d: 2 }, { x: { name: '피코크 에이클래스 우유' }, d: null }];
+  const g = groupByCat(xs);
+  assert.equal(g.length, 3);
+  assert.equal(g[0].cat, '요거트');
+  assert.equal(g[0].items.length, 2);
+  assert.equal(g[0].d, 2);
+  assert.equal(g[1].x.name, '피코크 그릭 요거트');
+  assert.equal(g[2].cat, undefined);
+});
+
+test('stockItems: 영양은 실제로 빠질 제품 기준, 모자란 만큼은 원래 줄', async () => {
+  const { stockItems } = await import('../js/ingredients.js');
+  const pantry = [{ id: 1, name: '매일 바이오 요거트', qty: 400, unit: 'g', exp: '2026-12-20' }, { id: 2, name: '비요뜨', qty: 2, unit: '개', cat: '요거트', exp: '2026-12-15' }];
+  const mine = [{ name: '비요뜨', unit: '개', per1: { kcal: 140, p: 4, c: 20, f: 5, w: 60 } }];
+  const [y] = stockItems([item('요거트', 150, 'g')], pantry, mine);
+  assert.equal(Math.round(y.per.kcal * y.qty), 280 + 33); // 비요뜨 2개 + 요거트 50g(65kcal/100g)
+  assert.equal(pantry[1].qty, 2); // 원본 재고는 안 건드림
+  const [z] = stockItems([item('요거트', 150, 'g')], [], mine);
+  assert.equal(Math.round(z.per.kcal * z.qty), 98); // 냉장고에 없으면 그대로
+});
