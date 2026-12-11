@@ -1081,14 +1081,15 @@ export const dietActions = {
     const name = (r?.title ?? b.name?.trim()) || used.slice(0, 3).map((x) => x.name).join('·') || '한 끼';
     const sv = b.serv ?? 1;
     const serving = (sv !== 1 ? `${sv}인분 · ` : '') + used.map((x) => `${x.name} ${fmtN(x.qty)}${x.unit}`).join(', ');
-    if (b.stock) deductPantry((s.pantry ??= []), uses); // 냉장고에 있는 것만 뺌
+    const took = [];
+    if (b.stock) deductPantry((s.pantry ??= []), uses, took); // 냉장고에 있는 것만 뺌. 뺀 칸·양은 기록에 남겨 ✕·양 변경 때 맞춤
     if (b.save && b.src === 'book') r.mine = sv === 1 ? uses : uses.map((u) => ({ ...u, qty: Math.round((u.qty / sv) * 100) / 100 })); // 내 버전은 1인분 기준으로
     if (b.save && !b.src) {
       s.foods = (s.foods ?? []).filter((x) => x.id !== b.menuId && x.name !== name);
       s.foods.push({ id: uid(), name, serving, kcal: t.kcal, p: t.p, c: t.c, f: t.f, water: t.w, uses });
     }
     ui.slot = b.slot; ui.b = null; saveCook();
-    addMeal({ name, serving, kcal: t.kcal, p: t.p, c: t.c, f: t.f, water: t.w, uses, ...(r?.id ? { recipeId: r.id } : {}) });
+    addMeal({ name, serving, kcal: t.kcal, p: t.p, c: t.c, f: t.f, water: t.w, uses, ...(r?.id ? { recipeId: r.id } : {}), ...(b.stock ? { took } : {}) });
   },
 
 };

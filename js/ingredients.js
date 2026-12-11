@@ -317,7 +317,8 @@ export function searchRecipes(book, q, pantry = []) {
 
 // 먹은 재료만큼 냉장고에서 뺌. 이름이 같거나 영양표에서 같은 재료면(계란=달걀) 같은 걸로 봄.
 // 단위가 달라도(두부 1모 ↔ 200g) 무게로 바꿔서 뺌. 0 이하면 목록에서 지움. 뺀 재료 이름 반환
-export function deductPantry(pantry, uses) {
+// log를 주면 실제로 뺀 칸별 양(그 칸의 이름·단위·보관·기한)을 넣어 줌 → 기록 지울 때 돌려놓기용
+export function deductPantry(pantry, uses, log) {
   const out = [];
   for (const u of uses) {
     let rem = Number(u.qty);
@@ -336,6 +337,7 @@ export function deductPantry(pantry, uses) {
       if (!same && !inUse) continue;
       const take = x === xs[xs.length - 1] ? rem : Math.min(rem, inUse);
       const d = same ? take : (take * gu) / gx;
+      if (log && x.qty > 0) log.push({ name: x.name, qty: Math.round(Math.min(d, x.qty) * 1000) / 1000, unit: x.unit, ...(x.storage ? { storage: x.storage } : {}), ...(x.exp ? { exp: x.exp } : {}) });
       x.qty = Math.round((x.qty - d) * 1000) / 1000;
       rem -= take;
       if (x.qty <= 0.0005) pantry.splice(pantry.indexOf(x), 1);
