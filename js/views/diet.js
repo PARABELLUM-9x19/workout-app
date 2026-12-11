@@ -2,7 +2,7 @@
 import { store, commit, render, esc, toast, go, today, fmtDate, aiFold, foldOpen } from '../store.js';
 import { uid } from '../db.js';
 import { FOODS, foodFromRow } from '../foods.js';
-import { renameStock, nutritionTargets, mealMenus, mealAt, mealProtein, mealsOn, dayTotals, waterTarget, waterOn, vitaminOn, vitaminStreak, foodWaterOn, estWater, mealWater, mealEff, isSoup, brothFields, workedOn, frequentFoods, aiShownOn, changeStock, undoNote, swapText, expDays, expiringSoon, editMeal, removeMeal, scaleMealStock } from '../nutrition.js';
+import { renameStock, nutritionTargets, mealMenus, mealAt, mealProtein, mealsOn, dayTotals, waterTarget, waterOn, vitaminOn, vitaminStreak, foodWaterOn, estWater, mealWater, mealEff, isSoup, brothFields, workedOn, frequentFoods, aiShownOn, changeStock, undoNote, swapText, expDays, expiringSoon, editMeal, removeMeal, scaleMealStock, mealUses, remakeMeal } from '../nutrition.js';
 import { sendAiRequest, syncOn, sync, runAiNow, aiRun } from '../sync.js';
 import { resize } from '../photos.js';
 import { SHELVES, RSHELVES, shelvesOf, STORAGES, storageOf, warnable, guessStorage, shelfOf, lookOf, ICON_GROUPS, fillOf, isLow, expLevel } from '../fridge.js';
@@ -76,6 +76,7 @@ function mealEditor(m) {
     ${isSoup(m) ? `<p class="small muted label">국물 얼마나 먹었어? (국물 몫만 줄어)</p>
     <div class="chips">${BROTH.map(([l, x]) => `<label class="chipbox"><input type="radio" name="brothEaten" value="${x}" ${Math.abs((m.brothEaten ?? 1) - x) < 0.05 ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>` : ''}
     <div class="row2"><button type="button" class="ghost" data-act="dietEdit" data-id="${m.id}">닫기</button><button class="primary">저장</button></div>
+    <button type="button" class="tint big" data-act="dietRemake" data-id="${m.id}">재료로 고치기 · 냉장고에서 골라 바꾸기 ›</button>
   </form>`;
 }
 
@@ -666,6 +667,7 @@ export function buildView() {
   const done = doneSet(b), nDone = b.items.filter((x) => done.has(x.name)).length;
   return `<div class="row"><h2>${esc(b.title || '재료로 만들기')}${b.serv && b.serv !== 1 ? ` <small class="muted">${b.serv}인분</small>` : ''}</h2><button class="icon" data-act="bClose" aria-label="닫기">✕</button></div>
     <div class="chips">${SLOTS.map((m) => `<button class="chip ${b.slot === m ? 'on' : ''}" data-act="bSlot" data-v="${m}">${m}</button>`).join('')}</div>
+    ${b.mealId ? `<p class="small muted">이미 기록한 끼니를 고치는 중이야. 재료 이름을 누르면 냉장고 재료로 바꿀 수 있어. 저장하면 영양은 새 재료 기준으로, 재고는 전에 뺀 거 돌려놓고 차이만큼만 맞춰.</p>` : ''}
     <section class="card build-sum" id="bSum">${sumHtml(t, unknown)}</section>
     ${r?.mine ? `<div class="chips"><button class="chip ${b.ver === 'mine' ? 'on' : ''}" data-act="bVer" data-v="mine">내 버전</button><button class="chip ${b.ver === 'orig' ? 'on' : ''}" data-act="bVer" data-v="orig">원본</button></div>` : ''}
     ${r?.steps?.length ? `<details class="card ai-fold build-steps" data-fold="bsteps" ${foldOpen.has('bsteps') ? 'open' : ''}><summary><b>만드는 법</b><span class="small muted">${r.steps.length}단계</span></summary>
@@ -694,12 +696,12 @@ export function buildView() {
         : b.src ? '' : `<label class="check"><input type="checkbox" data-change="bOpt" data-k="save" ${b.save ? 'checked' : ''}> 내 메뉴로 저장 (다음부터 검색됨)</label>`}
       <button class="primary big" id="bLogBtn" data-act="bLog" ${b.items.some((x) => x.qty) ? '' : 'disabled'}>${logLabel(b, t)}</button>`}</section>`;
 }
-const dedLine = (b) => { if (!b.stock) return ''; const xs = previewDeduct(store.state.pantry ?? [], b.items.filter((x) => x.qty > 0).map(({ name, qty, unit }) => ({ name, qty, unit }))); return xs.length ? `빠지는 재고: ${xs.join(', ')}` : ''; };
+const dedLine = (b) => { if (!b.stock) return ''; const xs = previewDeduct(store.state.pantry ?? [], b.items.filter((x) => x.qty > 0).map(({ name, qty, unit }) => ({ name, qty, unit }))); return xs.length ? `${b.mealId ? '이 끼니로 쓴 재고(전에 뺀 건 돌려놓고 다시 계산)' : '빠지는 재고'}: ${xs.join(', ')}` : ''; };
 const sumHtml = (t, unknown) => `<p class="hero">${t.kcal.toLocaleString()}<small> kcal</small></p>
   <div class="sum-row"><span><b>${t.p}</b>g 단백질</span><span><b>${t.c}</b>g 탄수</span><span><b>${t.f}</b>g 지방</span><span><b>${t.w}</b>ml 수분</span></div>
   ${unknown ? `<p class="small warn">영양 모르는 재료 ${unknown}개는 0으로 계산돼. 라벨 값으로 넣으면 정확해.</p>` : ''}`;
 const lineOf = (x) => (x.per ? `${Math.round(x.per.kcal * x.qty)}kcal · 단 ${Math.round(x.per.p * x.qty * 10) / 10}g` : '');
-const logLabel = (b, t) => `${b.slot}에 기록 · ${t.kcal.toLocaleString()}kcal`;
+const logLabel = (b, t) => `${b.mealId ? `${b.slot} 기록 고치기` : `${b.slot}에 기록`} · ${t.kcal.toLocaleString()}kcal`;
 // 양만 바뀌었을 때: 그 줄·합계·기록 버튼만 고침 (길게 누르는 중에 화면을 통째로 다시 그리면 손가락 이벤트가 끊김)
 function refreshBuild(i) {
   const b = ui.b, x = b.items[i], t = totals(b.items);
@@ -767,6 +769,14 @@ export const dietActions = {
     commit();
   },
   dietEdit({ id }) { ui.edit = ui.edit === id ? null : id; render(); },
+  // 기록한 끼니를 재료 조정 화면으로: 재료를 냉장고 재료로 바꾸거나 양을 고치면 영양·재고가 같이 맞춰짐
+  dietRemake({ id }) {
+    const s = store.state, m = (s.meals ?? []).find((x) => x.id === id);
+    if (!m) return;
+    const my = s.myIngr ?? [];
+    ui.edit = null;
+    startBuild({ title: m.name, name: m.name, mealId: id, src: null, slot: m.slot, back: '#diet', items: mealUses(s, m).map((u) => item(u.name, u.qty, u.unit, my)), ...(m.took?.length ? { stock: true } : {}) });
+  },
   dietSave({ id }, f) {
     const m = editMeal(store.state, id, Object.fromEntries(f), new Date(), uid);
     if (!m) return;
@@ -1081,6 +1091,13 @@ export const dietActions = {
     const name = (r?.title ?? b.name?.trim()) || used.slice(0, 3).map((x) => x.name).join('·') || '한 끼';
     const sv = b.serv ?? 1;
     const serving = (sv !== 1 ? `${sv}인분 · ` : '') + used.map((x) => `${x.name} ${fmtN(x.qty)}${x.unit}`).join(', ');
+    if (b.mealId && (s.meals ?? []).some((m) => m.id === b.mealId)) { // 기록 고치기: 같은 기록을 새 재료로 바꿈
+      const res = remakeMeal(s, b.mealId, { name, serving, kcal: t.kcal, p: t.p, c: t.c, f: t.f, water: t.w, uses, stock: b.stock, slot: b.slot }, uid);
+      if (b.save) { s.foods = (s.foods ?? []).filter((x) => x.name !== name); s.foods.push({ id: uid(), name, serving, kcal: t.kcal, p: t.p, c: t.c, f: t.f, water: t.w, uses }); }
+      ui.b = null; saveCook();
+      toast(`${name} 고쳤어${res.diff ? ` · 재고: ${res.diff}` : ''}`);
+      go('#diet'); commit(); return;
+    }
     const took = [];
     if (b.stock) deductPantry((s.pantry ??= []), uses, took); // 냉장고에 있는 것만 뺌. 뺀 칸·양은 기록에 남겨 ✕·양 변경 때 맞춤
     if (b.save && b.src === 'book') r.mine = sv === 1 ? uses : uses.map((u) => ({ ...u, qty: Math.round((u.qty / sv) * 100) / 100 })); // 내 버전은 1인분 기준으로
