@@ -405,6 +405,14 @@ export function rankPantry(pantry, q) {
   return (pantry ?? []).map((x) => ({ x, score: score(x) })).filter(({ score: sc }) => (query ? sc > 0 : true))
     .sort((a, b) => b.score - a.score || a.x.name.localeCompare(b.x.name));
 }
+// 냉장고 재료 검색 (재료 바꿔 끼우기): 띄어쓴 단어가 모두 이름에 들어간 것만 (초성 OK). 검색어 비면 없음. 앞에서 맞는 것 → 짧은 이름 순
+export function searchPantry(pantry, q) {
+  const words = String(q ?? '').trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const hits = words.map(matcher), first = norm(words[0]);
+  return (pantry ?? []).filter((x) => hits.every((h) => h(x.name)))
+    .sort((a, b) => !norm(a.name).startsWith(first) - !norm(b.name).startsWith(first) || a.name.length - b.name.length || a.name.localeCompare(b.name));
+}
 // 재료 줄을 냉장고 재료(name)로 바꿔 끼움: 양·단위는 그대로, 영양은 새 이름 기준(내 재료 라벨 → 영양표).
 // 내 재료 라벨이 다른 단위로만 있으면 그 단위로 환산. 새 이름 영양을 모르면 원래 줄 영양을 '추정'으로 유지 (0으로 떨어지지 않게)
 export function swapItem(x, name, mine = []) {
