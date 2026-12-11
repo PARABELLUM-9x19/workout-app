@@ -29,6 +29,7 @@ import { beep } from '../beep.js';
 import { benchLine } from '../bench.js';
 import { isNative, scheduleRest, cancelRest } from '../native.js';
 import { nutritionTargets, mealsOn, dayTotals } from '../nutrition.js';
+import { geminiKeys, geminiPlan } from '../aiplan.js';
 
 const draft = {}; // 종목별 입력 중인 값
 const workW = {}; // 본세트 전에 직접 바꾼 작업 무게 (워밍업 기록 뒤에도 계획 무게로 안 돌아가게)
@@ -53,6 +54,7 @@ const deloadOn = () => !!deloadAdvice(store.state)?.active; // 디로드 주간�
 const tomorrowKey = () => { const d = new Date(); d.setDate(d.getDate() + 1); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
 const aiPlan = (day = todayKey()) => { const p = store.state.settings.aiPlan; return p?.date === day ? p : null; };
 const aiFor = (id, day) => aiPlan(day)?.items?.[id] ?? null;
+const aiWho = (p) => (String(p?.by).startsWith('gemini') ? '<b>제미나이</b> ' : ''); // 누가 짰는지
 
 // 이번 종목 계획 무게·횟수: 지난 기록 기반 추천(점진적 과부하), 기록이 없으면 시작값
 function plannedSet(woId, entry, day) {
@@ -80,12 +82,22 @@ function planText(it, day) {
   return `${up ? '<b class="up">↑</b> ' : down ? '<b class="down">↓</b> ' : ''}${it.ai ? '<b class="ai">AI</b> ' : ''}${main} · ${light}세트${it.adj ? ` <b class="${it.adj > 0 ? 'up' : 'down'}">${it.adj > 0 ? '+1' : '−1'}</b>` : ''}`;
 }
 
-// 운동 끝내면 다음날 운동을 Claude에 맡김: 앱 규칙으로 짠 계획을 보내면 기록·메모 읽고 손봐서 돌려줌 (docs/ai-requests.md plan)
+// 운동 끝내면 다음날 운동을 AI에 맡김: 앱 규칙으로 짠 계획 + 기록·메모를 보내면 손봐서 돌려줌 (docs/ai-requests.md plan)
+// 제미나이 키가 있으면 바로 제미나이로(js/aiplan.js), 없거나 실패하면 예전처럼 밤 예약 처리로
+export const planAi = { busy: false };
 function planRequest(s) {
-  const r = recommendToday(s).routine;
+  const rec = recommendToday(s), r = rec.routine;
   if (!r || r.id === 'mini') return;
   const plan = adjustSets(s, r.items).map((it) => { const p = plannedSet(null, { exerciseId: it.exerciseId, target: { sets: it.sets, reps: it.reps } }); return { exerciseId: it.exerciseId, name: exName(it.exerciseId), w: p.w, r: p.r, sets: it.sets }; });
-  (s.aiReqs ??= []).push({ id: uid(), type: 'plan', for: tomorrowKey(), routineId: r.id, gym: !!s.settings.gymHome, plan, createdAt: new Date().toISOString(), status: 'queued' });
+  const req = { id: uid(), type: 'plan', for: tomorrowKey(), routineId: r.id, gym: !!s.settings.gymHome, plan, createdAt: new Date().toISOString(), status: geminiKeys().length ? 'gemini' : 'queued' };
+  (s.aiReqs ??= []).push(req);
+  if (req.status !== 'gemini') return;
+  planAi.busy = true;
+  geminiPlan(s, req, { recovery: rec.recovery, dbOpts: dbOpts() }).then((res) => {
+    planAi.busy = false;
+    toast(res ? '제미나이가 내일 운동 짰어' : '제미나이 응답이 없어서 앱 규칙대로 짰어');
+    commit();
+  });
 }
 
 // 덤벨 원판 갈아끼우기 최소화: 큰 근육 종목 → 작은 근육 종목 순서는 지키고, 각 묶음 안에서 무게 내림차순(원판을 빼기만 하게)
@@ -172,7 +184,7 @@ function home() {
   const recCard = rec.routine
     ? (() => { const its = todayItems(rec.routine); const ld = routineLoad(s, { items: its }, s.settings.rest); return `<div class="meta"><span>${its.length}종목</span><span>${ld.sets}세트</span><span>약 ${ld.minutes}분</span></div>
        <ol class="preview">${its.slice(0, 4).map((it, i) => `<li><i>${i + 1}</i><span>${esc(exName(it.exerciseId))}</span><small>${planText(it)}</small></li>`).join('')}${rec.routine.items.length > 4 ? `<li class="more">+${rec.routine.items.length - 4}종목 더</li>` : ''}</ol>
-       <p class="reason">${esc(rec.reason)}</p>${aiPlan()?.note ? `<p class="note">🤖 ${esc(aiPlan().note)}</p>` : ''}
+       <p class="reason">${esc(rec.reason)}</p>${aiPlan()?.note ? `<p class="note">🤖 ${aiWho(aiPlan())}${esc(aiPlan().note)}</p>` : ''}
        <button class="big primary" data-act="startRoutine" data-id="${rec.routine.id}">오늘 운동 보기</button>`; })()
     : rec.exerciseIds.length
       ? `<p class="big-title">${rec.parts.join(' + ')}</p><p class="reason">${rec.exerciseIds.map(exName).map(esc).join(', ')}<br>${esc(rec.reason)}</p>
@@ -200,12 +212,12 @@ function home() {
     ${(() => {
       const u = unfinishedToday(s); // 오늘 하다 만 운동이 있으면 다음 루틴 말고 그걸 먼저
       if (!u && today) { // 오늘 이미 끝냄: 다음 루틴은 내일 거라 작게 미리보기만
-        const tp = aiPlan(tomorrowKey()); // 내일 운동은 밤 Claude 처리 결과가 오면 그때 확정해서 보여줌
-        if (rec.routine && !tp) return `<section class="card done-today"><p class="eyebrow">오늘 운동 끝 ✓</p><p class="muted small">내일 운동은 밤 10시에 확정돼. 그때 여기서 볼 수 있어</p></section>`;
+        const tp = aiPlan(tomorrowKey()); // 내일 운동은 AI 결과(제미나이는 바로, 예약 처리는 밤)가 오면 그때 확정해서 보여줌
+        if (rec.routine && !tp) return `<section class="card done-today"><p class="eyebrow">오늘 운동 끝 ✓</p><p class="muted small">${planAi.busy ? '제미나이가 기록·메모 보고 내일 운동 짜는 중…' : '내일 운동은 밤 10시에 확정돼. 그때 여기서 볼 수 있어'}</p></section>`;
         const tk = tomorrowKey();
         const its = rec.routine && adjustSets(s, rec.routine.items).map((it) => { const a = aiFor(it.exerciseId, tk); return a ? { ...it, sets: a.sets ?? it.sets, ai: true, adj: a.sets ? 0 : it.adj } : it; }); const ld = its && routineLoad(s, { items: its }, s.settings.rest);
         const next = rec.routine ? `<b>${its.length}종목</b> · ${ld.sets}세트 · 약 ${ld.minutes}분` : rec.exerciseIds.length ? `<b>${rec.parts.join(' + ')}</b>` : '';
-        const list = rec.routine ? `<ol class="preview">${its.map((it, i) => `<li><i>${i + 1}</i><span>${esc(exName(it.exerciseId))}</span><small>${planText(it, tk)}</small></li>`).join('')}</ol>${tp.note ? `<p class="note">🤖 ${esc(tp.note)}</p>` : ''}` : '';
+        const list = rec.routine ? `<ol class="preview">${its.map((it, i) => `<li><i>${i + 1}</i><span>${esc(exName(it.exerciseId))}</span><small>${planText(it, tk)}</small></li>`).join('')}</ol>${tp.note ? `<p class="note">🤖 ${aiWho(tp)}${esc(tp.note)}</p>` : ''}` : '';
         return `<section class="card done-today"><p class="eyebrow">오늘 운동 끝 ✓</p>${next ? `<p class="muted small">내일 운동: ${next}</p>${list}` : ''}</section>`;
       }
       if (!u) return `<section class="card hero-card"><p class="eyebrow">오늘 할 운동</p>${recCard}</section>`;
@@ -349,7 +361,7 @@ function entryCard(wo, e, i) {
     <p class="muted small">${e.target ? `목표 ${big && (wPend || e.sets.some((x) => x.type === 'w')) ? '웜업 1 + ' : ''}${fmtTarget(ex, e.target)}${countNote(ex) ? ` · <b class="cnt">${countNote(ex)}</b>` : ''}` : ''}${prev ? `${e.target ? ' · ' : ''}지난번 ${prev.map((x) => `${x.type === 'w' ? 'W' : ''}${fmtSet(ex, x, true)}`).join(', ')}` : ''}</p>
     ${e.target ? setProgress(e.target.sets, done, wPend ? 'next' : big && e.sets.some((x) => x.type === 'w') ? 'on' : '') : ''}
     ${!isDone ? exStage(ex) : ''}
-    ${aiFor(e.exerciseId)?.why ? `<p class="note">🤖 ${esc(aiFor(e.exerciseId).why)}</p>` : ''}
+    ${aiFor(e.exerciseId)?.why ? `<p class="note">🤖 ${aiWho(aiPlan())}${esc(aiFor(e.exerciseId).why)}${aiFor(e.exerciseId).fixed ? ' <small class="muted">(너무 튀는 값은 앱 규칙으로 바꿈)</small>' : ''}</p>` : ''}
     ${ex.note ? `<p class="note">${esc(ex.note)}</p>` : ''}
     ${notes.length ? `<button class="notechip" data-act="noteOpen" ${k}><span class="row"><b>📝 메모 ${notes.length}개</b><span class="muted small">최근 ${fmtDate(notes[0].date)} ›</span></span>${prevNote ? `<span class="np">${esc(prevNote.note)}</span>${prevNote.reply ? `<span class="np ans"><b>답변</b> ${esc(prevNote.reply)}</span>` : ''}` : ''}</button>` : ''}
     ${!e.sets.length && stuck.has(e.exerciseId) ? `<div class="tip">최근 3번 기록이 제자리야. 오늘은 자세·가동범위에 집중하거나 <button class="link" data-act="swapOpen" data-i="${i}">비슷한 종목으로 바꿔봐</button></div>` : ''}

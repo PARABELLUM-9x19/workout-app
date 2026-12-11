@@ -22,6 +22,7 @@ import { DB_PRESETS } from '../config.js';
 import { dumbbellOptions } from '../dumbbell.js';
 import { uid } from '../db.js';
 import { toJSON, parseBackup, toCSV } from '../backup.js';
+import { geminiKeys, setGeminiKeys } from '../aiplan.js';
 
 // 체중·키로 BMI·목표 체중(남자 BMI 23~27 구간)·FFMI(체지방 있을 때)·단백질·체중 변화 속도 안내
 function bodyGuide(st, b) {
@@ -62,7 +63,7 @@ const ICON = {
 };
 const row = (href, ic, title, sub, cls = '') => `<a class="lrow" href="${href}"><span class="ic gray"><svg viewBox="0 0 24 24">${ICON[ic]}</svg></span><span class="tx">${title}<small class="${cls}">${sub}</small></span><span class="end">›</span></a>`;
 
-const PAGES = { body: ['신체 기록', bodyPage], photo: ['눈바디', photoPage], db: ['내 덤벨', dbPage], settings: ['운동 설정', settingsPage], fridge: ['냉장고 설정', fridgePage], alarm: ['알림·소리', alarmPage], sync: ['자동 동기화', syncCard], backup: ['백업', backupPage], past: ['과거 기록', pastPage] };
+const PAGES = { body: ['신체 기록', bodyPage], photo: ['눈바디', photoPage], db: ['내 덤벨', dbPage], settings: ['운동 설정', settingsPage], fridge: ['냉장고 설정', fridgePage], alarm: ['알림·소리', alarmPage], sync: ['자동 동기화', () => syncCard() + geminiCard()], backup: ['백업', backupPage], past: ['과거 기록', pastPage] };
 
 // 하위 화면 뒤로: 나 탭에서 들어왔으면 history.back (폰 뒤로가기와 같은 흐름), 바로 열었으면 나 탭으로 바꿔치기
 let fromMe = false;
@@ -211,6 +212,17 @@ function syncCard() {
     <div class="row2"><button data-act="syncNow">${syncStatus.busy ? '동기화 중…' : '지금 동기화'}</button><button class="ghost" data-act="syncOff">연결 해제</button></div></section>`;
 }
 
+// 제미나이 키: 운동 끝낼 때 다음날 운동을 바로 짜는 데 씀. 이 폰 localStorage에만 (동기화·백업 안 됨)
+function geminiCard() {
+  const n = geminiKeys().length;
+  return `<form class="card" data-submit="geminiSave">
+    <p class="small"><b>제미나이로 내일 운동 짜기</b> ${n ? `<span class="muted">키 ${n}개 저장됨</span>` : ''}</p>
+    <p class="muted small">운동 끝내면 최근 4주 기록·메모를 보고 종목별 무게·횟수·세트와 이유를 정해줘. 1번 키가 막히면 2번, 3번 순서. 다 실패하면 앱 규칙대로.</p>
+    ${[1, 2, 3].map((i) => `<input name="k${i}" type="password" placeholder="${n >= i ? `키 ${i} (저장됨, 바꿀 때만 입력)` : `Gemini API 키 ${i}`}" autocomplete="off" aria-label="제미나이 키 ${i}">`).join('')}
+    <p class="muted small">키는 이 폰에만 저장되고 백업·동기화엔 안 들어가. 무료 등급이면 보낸 기록이 구글 학습·검토에 쓰일 수 있어.</p>
+    <div class="row2"><button class="primary">저장</button>${n ? '<button type="button" class="ghost" data-act="geminiClear">키 지우기</button>' : ''}</div></form>`;
+}
+
 function photoPage() {
   if (!ph.list) { loadPhotos(); return '<section class="card"><p class="muted small">불러오는 중…</p></section>'; }
   const cmp = ph.sel.map((id) => ph.list.find((p) => p.id === id)).filter(Boolean).sort((a, b) => a.date.localeCompare(b.date));
@@ -231,6 +243,14 @@ export const meActions = {
     render();
   },
   syncNow() { sync(true); },
+  geminiSave(_, f) {
+    const old = geminiKeys();
+    const ks = [1, 2, 3].map((i, j) => String(f.get(`k${i}`) ?? '').trim() || old[j] || '');
+    setGeminiKeys(ks);
+    toast(`제미나이 키 ${geminiKeys().length}개 저장`);
+    render();
+  },
+  geminiClear() { if (confirm('제미나이 키를 이 폰에서 지울까?')) { setGeminiKeys([]); render(); } },
   syncOff() { if (confirm('동기화 연결을 끊을까? 이 폰 기록은 그대로 남아.')) { disconnect(); render(); } },
   async addPhoto(_, el) {
     const file = el.files[0];

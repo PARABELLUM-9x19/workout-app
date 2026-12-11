@@ -139,7 +139,9 @@ export async function sendAiRequest(req, photo) {
 // 연결 전·오프라인에 쌓인 요청(공유한 링크 등) 올리기. 다른 기기가 이미 올렸으면(422) 보낸 걸로
 async function sendQueued() {
   let n = 0;
-  for (const r of (store.state.aiReqs ?? []).filter((x) => x.status === 'queued').slice(0, 20)) {
+  // 제미나이 처리 중(gemini)인데 5분 넘게 안 끝난 건(앱을 닫았거나 끊김) 예전처럼 예약 처리로 보냄
+  const stuck = (x) => x.status === 'gemini' && Date.now() - new Date(x.createdAt) > 5 * 6e4;
+  for (const r of (store.state.aiReqs ?? []).filter((x) => x.status === 'queued' || stuck(x)).slice(0, 20)) {
     try { await sendAiRequest(r); } catch (e) { if (!/422/.test(e.message)) throw e; }
     r.status = 'sent'; n++;
   }
@@ -166,7 +168,8 @@ async function syncAi() {
     // 새 항목 id는 요청 id에서 만듦: 두 기기(창)가 같은 결과를 각자 반영해도 합칠 때 하나로 겹침
     let n = 0; const rid = () => `${r.id}-${n++}`;
     if (r.type === 'note') r.done = applyNote(store.state, r.result, rid, r.slot ? { slot: r.slot, date: r.date } : {}, r.date); // 말로 적은 건 바로 반영 (화면에서 되돌리기 가능)
-    if (r.type === 'plan') store.state.settings.aiPlan = { ...r.result, date: r.for }; // 다음날 운동 손질: 그날만 씀
+    const gem = store.state.settings.aiPlan; // 같은 날 제미나이가 짠 게 있으면 그걸 우선
+    if (r.type === 'plan' && !(gem?.date === r.for && String(gem.by).startsWith('gemini'))) store.state.settings.aiPlan = { ...r.result, date: r.for }; // 다음날 운동 손질: 그날만 씀
     if (r.type === 'ex_note') applyNoteReply(store.state, r); // 메모 아래 답변
     if (r.type === 'import') r.added = addImported(store.state, r.result, rid); // 가져온 레시피는 바로 레시피북에
     if (r.type === 'cardio_capture') {
@@ -181,7 +184,7 @@ async function syncAi() {
 // "바로 처리": run/now.json을 올려서 workout-data의 Gemini 워크플로를 깨우고, 결과 올 때까지 잠깐씩 확인
 // (workflow_dispatch는 토큰에 Actions 권한이 따로 필요해서, 이미 있는 Contents 쓰기 권한으로 push 트리거)
 export const aiRun = { busy: false };
-const FAST = ['photo', 'note', 'recipe', 'cardio_capture', 'ex_note', 'import']; // Gemini가 처리하는 종류 (plan은 예약 처리만, import는 캡션·댓글 글이나 스크린샷이 있을 때만)
+const FAST = ['photo', 'note', 'recipe', 'cardio_capture', 'ex_note', 'import']; // Gemini가 처리하는 종류 (plan은 운동 끝낼 때 앱이 제미나이를 직접 부름(js/aiplan.js), 실패하면 예약 처리. import는 캡션·댓글 글이나 스크린샷이 있을 때만)
 export async function runAiNow() {
   if (!syncOn() || aiRun.busy) return;
   aiRun.busy = true; render();
