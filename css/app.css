@@ -560,6 +560,7 @@ details.more summary { padding: 4px 0 8px; }
 .ing.off { opacity: .45; }
 .ing-top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
 .ing-top > .ing-nm { flex: 1; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ing-nm .ingredient-link { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; font-weight: inherit; } /* 재료 이름 누르면 냉장고 재료로 바꾸기 */
 .ing-top { align-items: center; }
 .ck { flex-shrink: 0; width: 40px; height: 40px; margin: -6px 0; border-radius: 10px; border: 2px solid var(--line); background: none; color: var(--bg, #000); font-size: 1.3rem; font-weight: 700; padding: 0; display: grid; place-items: center; }
 .ck[aria-pressed="true"] { background: var(--acc); border-color: var(--acc); }

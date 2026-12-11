@@ -393,6 +393,31 @@ export function sameIngr(a, b) {
 }
 // 사용자가 냉장고에서 직접 연결한 이름만 같은 재료로 취급
 export const pantryMatch = (stock, name) => sameIngr(stock?.name, name) || (stock?.recipeAliases ?? []).some((x) => sameIngr(x, name));
+// 냉장고 재료 후보: 검색어와 이름이 겹치는 순 (공백·괄호 무시). 검색어가 비면 전부
+export function rankPantry(pantry, q) {
+  const nn = (x) => String(x ?? '').replace(/[\s()·]/g, '').toLowerCase();
+  const query = nn(q);
+  const score = (stock) => {
+    const n = nn(stock.name);
+    const shared = new Set([...query].filter((c) => n.includes(c))).size;
+    return (query && (n.includes(query) || query.includes(n)) ? 100 : 0) + shared * 5 - Math.abs(n.length - query.length);
+  };
+  return (pantry ?? []).map((x) => ({ x, score: score(x) })).filter(({ score: sc }) => (query ? sc > 0 : true))
+    .sort((a, b) => b.score - a.score || a.x.name.localeCompare(b.x.name));
+}
+// 재료 줄을 냉장고 재료(name)로 바꿔 끼움: 양·단위는 그대로, 영양은 새 이름 기준(내 재료 라벨 → 영양표).
+// 내 재료 라벨이 다른 단위로만 있으면 그 단위로 환산. 새 이름 영양을 모르면 원래 줄 영양을 '추정'으로 유지 (0으로 떨어지지 않게)
+export function swapItem(x, name, mine = []) {
+  let { qty, unit } = x;
+  const my = myIngrOf(mine, name);
+  if (my && !myIngrOf(mine, name, unit)) {
+    const ing = findIngr(name) ?? findIngr(x.name);
+    qty = Math.round((gramsOf(qty, unit, ing) / (gramsOf(1, my.unit, ing) || 1)) * 100) / 100;
+    unit = my.unit;
+  }
+  const y = { ...item(name, qty, unit, mine), from: x.name, ...(x.blank ? { blank: true } : {}) };
+  return y.per || !x.per ? y : { ...y, per: { ...x.per }, est: true };
+}
 // have: 고른 재료 이름들, soon: 그중 기한 급한 것. 반환 [{ r, i, got, miss, total, soonHit }]
 // 순서: 부족한 재료 적은 것(바로 만들 수 있는 것) → 고른 재료 많이 쓰는 것 → 급한 재료 쓰는 것 → 단백질. 고른 재료를 하나도 안 쓰면 뺌
 export function cookable(book, have, soon = []) {
