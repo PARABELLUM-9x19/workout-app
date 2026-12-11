@@ -1,6 +1,6 @@
 // 식단 계산 (순수 함수): 하루 목표, 하루 합계
 import { weightTrend } from './stats.js';
-import { item, totals } from './ingredients.js';
+import { item, totals, deductPantry } from './ingredients.js';
 import { STORAGES, storageOf, warnable, guessStorage } from './fridge.js';
 
 const KG_KCAL = 32; // 매일 운동하는 사람 유지 칼로리 대략 체중×32 (나이·키·활동량에 따라 ±10%)
@@ -194,9 +194,28 @@ export function mealStock(state, id) {
   return { r, used: r.done.pantry.filter((x) => x.qty < 0) };
 }
 const fmtStock = (xs) => xs.map((x) => `${x.name} ${Math.round(-x.qty * 100) / 100}${x.unit ?? ''}`).join(', ');
+// 요리 화면(재료 조정)에서 기록한 끼니는 m.took에 칸별로 실제 뺀 재고 { name, qty(+), unit, storage, exp }를 남김.
+// 돌려놓을 땐 그 칸(같은 보관)에 더하고, 0이 돼서 목록에서 빠졌으면 같은 보관·기한으로 다시 만듦
+const r3 = (x) => Math.round(x * 1000) / 1000;
+const fmtTook = (xs) => fmtStock(xs.map((x) => ({ ...x, qty: -x.qty })));
+const putBack = (state, x, q, newId) => { if (q > 0) changeStock((state.pantry ??= []), x.name, q, x.unit, newId, x.exp, x.storage ?? 'fridge'); };
+export function mergeTook(xs) {
+  const out = [];
+  for (const x of xs) {
+    const y = out.find((z) => z.name === x.name && z.unit === x.unit && z.storage === x.storage && z.exp === x.exp);
+    if (y) y.qty = r3(y.qty + x.qty); else out.push({ ...x });
+  }
+  return out.filter((x) => x.qty > 0);
+}
 // ✕로 지울 때: 깎았던 재고를 돌려놓고 요청 기록(done.pantry)에서도 빼서 되돌리기가 두 번 돌려놓지 않게.
 // 돌려놓은 건 done.back에 남겨 반영 내역에 표시. 반환: 돌려놓은 재고 글 | '' (깎은 거 없음) | null (연결 모름)
 export function removeMeal(state, id, newId) {
+  const m = (state.meals ?? []).find((x) => x.id === id);
+  if (Array.isArray(m?.took)) { // 요리 화면에서 기록한 끼니: 뺀 칸에 그대로 돌려놓음
+    state.meals = state.meals.filter((x) => x !== m);
+    for (const x of m.took) putBack(state, x, x.qty, newId);
+    return fmtTook(m.took);
+  }
   const link = mealStock(state, id);
   state.meals = (state.meals ?? []).filter((m) => m.id !== id);
   if (!link) return null;
@@ -208,6 +227,20 @@ export function removeMeal(state, id, newId) {
 }
 // 양을 바꿀 때: 깎은 재고도 같은 비율로 더 빼거나 돌려놓음 (요청 기록도 같이 고쳐서 되돌리기가 맞게)
 export function scaleMealStock(state, id, from, to, newId) {
+  const m = (state.meals ?? []).find((x) => x.id === id);
+  if (Array.isArray(m?.took)) {
+    if (!m.took.length || !(from > 0) || from === to) return '';
+    const k = to / from;
+    if (k < 1) {
+      for (const x of m.took) { const back = r3(x.qty * (1 - k)); putBack(state, x, back, newId); x.qty = r3(x.qty - back); }
+      m.took = m.took.filter((x) => x.qty > 0);
+    } else {
+      const log = [];
+      deductPantry((state.pantry ??= []), m.took.map((x) => ({ name: x.name, qty: r3(x.qty * (k - 1)), unit: x.unit })), log);
+      m.took = mergeTook([...m.took, ...log]);
+    }
+    return fmtTook(m.took);
+  }
   const link = mealStock(state, id);
   if (!link || !link.used.length || !(from > 0) || from === to) return '';
   for (const x of link.used) {

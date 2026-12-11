@@ -7,7 +7,7 @@ import { sendAiRequest, syncOn, sync, runAiNow, aiRun } from '../sync.js';
 import { resize } from '../photos.js';
 import { SHELVES, RSHELVES, shelvesOf, STORAGES, storageOf, warnable, guessStorage, shelfOf, lookOf, ICON_GROUPS, fillOf, isLow, expLevel } from '../fridge.js';
 import { extractUrls, newUrls, importRequests, hasContent, needsCaption, parseUses } from '../share.js';
-import { previewDeduct, gramsOf, item, totals, recipeItems, mineItems, labelIngr, searchIngr, searchRecipes, matcher, cookable, stillMissing, bookIngrs, isStaple, sameIngr, pantryMatch, rankPantry, swapItem, INGREDIENTS, stepOf as ingStep, findIngr, deductPantry, scaleUses, scaleQty, unitOpts, unitGuess, convertUnit, UNIT_LABEL } from '../ingredients.js';
+import { previewDeduct, gramsOf, item, totals, recipeItems, mineItems, labelIngr, searchIngr, searchRecipes, matcher, cookable, stillMissing, bookIngrs, isStaple, sameIngr, pantryMatch, rankPantry, searchPantry, swapItem, INGREDIENTS, stepOf as ingStep, findIngr, deductPantry, scaleUses, scaleQty, unitOpts, unitGuess, convertUnit, UNIT_LABEL, catOf, groupByCat, stockItems } from '../ingredients.js';
 
 const SLOTS = ['아침', '점심', '저녁', '간식'];
 const ui = { stg: 'fridge', ck: null, serv: {}, day: null, q: '', rq: '', rn: 20, fav: false, all: false, meal: null, talk: false, b: null, edit: null, link: null, bookOrder: null };
@@ -289,22 +289,30 @@ function closeLinkSheet() {
   const box = document.getElementById('sheet'); box.hidden = true; box.innerHTML = '';
   document.body.classList.remove('sheet-on');
 }
-// 재료 조정 화면: 재료 이름 누르면 지금 냉장고(냉장·냉동·실온)에 있는 재료 중에서 골라 바꿔 끼움
-function swapSheet() {
+// 재료 조정 화면: 재료 이름 누르면 검색창이 뜸. 쳐서(초성 OK) 지금 냉장고(냉장·냉동·실온)에 있는 재료를 골라 바꿔 끼움
+function swapList() {
   const sw = ui.swap, x = ui.b?.items[sw?.i];
+  if (!x) return '';
+  const my = store.state.myIngr ?? [], q = sw.q.trim();
+  if (!q) return '<p class="small muted">냉장고 재료 이름을 쳐봐. 초성도 돼 (예: ㅍㄹㅌ).</p>';
+  const rows = searchPantry(store.state.pantry, q).filter((y) => y.name !== x.name).slice(0, 12);
+  if (!rows.length) return `<p class="small muted">냉장고에 ‘${esc(q)}’ 없어.</p>`;
+  const kcal = (y) => { const z = swapItem(x, y.name, my); return z.per ? ` · ${Math.round(z.per.kcal * z.qty)}kcal` : ''; };
+  return rows.map((y) => `<button class="chip" data-act="bSwap" data-id="${y.id}">${esc(y.name)}${kcal(y)}</button>`).join('');
+}
+function swapSheet() {
+  const x = ui.b?.items[ui.swap?.i];
   if (!x) return;
-  const box = document.getElementById('sheet'), my = store.state.myIngr ?? [];
-  const L = { fridge: '냉장', freezer: '냉동', room: '실온' };
-  const rows = rankPantry(store.state.pantry, sw.q).filter(({ x: y }) => y.name !== x.name).slice(0, 30);
-  const nut = (y) => { const z = swapItem(x, y.name, my); return z.per ? `${Math.round(z.per.kcal * z.qty)}kcal · 단 ${n1(z.per.p * z.qty)}g${z.est ? ' (추정)' : ''}` : '영양 모름'; };
+  const box = document.getElementById('sheet');
   box.innerHTML = `<button class="sheet-bg" data-act="noteClose" aria-label="닫기"></button>
     <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetT">
       <div class="row"><h3 id="sheetT">${esc(x.name)} 대신</h3><button class="icon" data-act="noteClose" aria-label="닫기">✕</button></div>
-      <p class="small muted">지금 가진 재료에서 골라. 양(${fmtN(x.qty)}${esc(x.unit)})은 그대로, 영양은 고른 재료 기준으로 바뀌어.${ui.b.src ? ' 다음부터 이 레시피 이름도 고른 재료로 알아봐.' : ''}</p>
-      <input type="search" data-input="bSwapQ" value="${esc(sw.q)}" placeholder="재료 이름 검색 (비우면 전부)" autocomplete="off">
-      <div class="picks">${rows.length ? rows.map(({ x: y }) => pick(`data-act="bSwap" data-id="${y.id}"`, y.name, L[storageOf(y)], nut(y), `재고 ${fmtQ(y)}`)).join('') : '<p class="small muted">겹치는 이름이 없어. 검색어를 지우면 전부 보여.</p>'}</div>
+      <p class="small muted">냉장고에서 넣을 재료를 찾아. 양(${fmtN(x.qty)}${esc(x.unit)})은 그대로, 영양은 고른 재료 기준이야.${ui.b.src ? ' 다음부터 이 레시피 이름도 고른 재료로 알아봐.' : ''}</p>
+      <input type="search" data-input="bSwapQ" value="${esc(ui.swap.q)}" placeholder="냉장고 재료 검색 (초성 OK)" autocomplete="off" autofocus>
+      <div id="swapList" class="chips wrap">${swapList()}</div>
     </div>`;
   box.hidden = false; document.body.classList.add('sheet-on');
+  box.querySelector('[data-input="bSwapQ"]')?.focus?.();
 }
 function closeSwap() {
   ui.swap = null;
@@ -418,24 +426,52 @@ function fridgeTile({ x, d }, i) {
     ${d != null ? `<span class="ft-exp">${expShort(d)}</span>` : ''}<span class="ft-ic" aria-hidden="true">${icoHtml(x)}</span>
     <span class="ft-name">${esc(x.name)}</span><span class="ft-q">${fmtQ(x)}</span><i class="ft-bar"><i style="width:${Math.round(fillOf(x) * 100)}%"></i></i></button>`;
 }
+// 같은 대분류 묶음 한 칸: 누르면 제품 목록 팝업
+function groupTile(g, i) {
+  const lv = g.items.some(({ x }) => warnable(x)) ? expLevel(g.d, soonN()) : 'none', units = new Set(g.items.map(({ x }) => x.unit));
+  const q = units.size === 1 ? fmtQ({ qty: g.items.reduce((t, { x }) => t + (Number(x.qty) || 0), 0), unit: g.x.unit }) : '';
+  return `<button class="ft grp ${lv}" style="--i:${i}" data-act="fridgeGroup" data-c="${esc(g.cat)}" aria-label="${esc(g.cat)} ${g.items.length}종 ${expShort(g.d)}">
+    ${g.d != null ? `<span class="ft-exp">${expShort(g.d)}</span>` : ''}<span class="ft-ic" aria-hidden="true">${icoHtml(g.x)}</span>
+    <span class="ft-name">${esc(g.cat)}</span><span class="ft-q">${g.items.length}종${q ? ` · ${q}` : ''}</span></button>`;
+}
 const icoHtml = (x) => (x.img ? `<img class="ico-img" src="${x.img}" alt="">` : lookOf(x)[1]);
 // 사진 → 64px 정사각 JPEG(약 2~4KB)로 줄여 저장
 const shrink = (file) => new Promise((ok, no) => { const im = new Image(), u = URL.createObjectURL(file); im.onload = () => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), m = Math.min(im.width, im.height); g.drawImage(im, (im.width - m) / 2, (im.height - m) / 2, m, m, 0, 0, 64, 64); URL.revokeObjectURL(u); ok(c.toDataURL('image/jpeg', 0.7)); }; im.onerror = no; im.src = u; });
 // 냉장고 칸 팝업(#sheet): 수량 −/+·직접 입력, 기한, 다 먹음. #main 밖이라 재고가 바뀌어 화면이 다시 그려져도 안 닫힘
 const readFold = () => { try { return JSON.parse(localStorage.getItem('fitlog.fold') || '{}'); } catch { return {}; } };
-let stockSheet = null, stockEditing = false;
+let stockSheet = null, stockEditing = false, groupSheet = null;
+// 대분류 묶음 팝업: 제품별 양·기한, 누르면 그 제품 팝업
+const groupItems = (cat) => (store.state.pantry ?? []).filter((x) => storageOf(x) === (ui.stg ?? 'fridge') && sameIngr(catOf(x), cat))
+  .map((x) => ({ x, d: expDays(x.exp, today()) })).sort((a, b) => (a.d ?? 1e9) - (b.d ?? 1e9) || a.x.name.localeCompare(b.x.name));
+function openGroup(cat) {
+  const xs = groupItems(cat), box = document.getElementById('sheet');
+  if (xs.length < 2) { if (xs.length) { groupSheet = null; openStock(xs[0].x.id); } else closeStock(); return; }
+  groupSheet = cat; stockSheet = null; stockEditing = false;
+  box.innerHTML = `<button class="sheet-bg" data-act="noteClose" aria-label="닫기"></button>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetT">
+      <div class="row"><h3 id="sheetT">${lookOf({ name: cat })[1]} ${esc(cat)} <span class="small muted">${xs.length}종</span></h3><button class="icon" data-act="noteClose" aria-label="닫기">✕</button></div>
+      <p class="small muted">레시피에 ${esc(cat)} 나오면 기한 빠른 것부터 빠져.</p>
+      ${xs.map(({ x, d }) => `<button class="pick food" data-act="fridgePick" data-id="${x.id}"><span class="pk-name">${icoHtml(x)} ${esc(x.name)} ${warnable(x) ? expTag(d) : ''}</span><span class="pk-nut">${fmtQ(x)}</span></button>`).join('')}
+    </div>`;
+  box.hidden = false;
+  document.body.classList.add('sheet-on');
+}
 function openStock(id) {
   const x = store.state.pantry.find((y) => y.id === id), box = document.getElementById('sheet');
   if (!x) { closeStock(); return; }
   stockSheet = id;
-  const d = expDays(x.exp, today()), st = stepOf(x.unit);
+  const d = expDays(x.exp, today()), st = stepOf(x.unit), cat = catOf(x), auto = typeof x.cat !== 'string';
+  const back = groupSheet && groupItems(groupSheet).length > 1 ? `<button class="chip" data-act="fridgeGroup" data-c="${esc(groupSheet)}">‹ ${esc(groupSheet)} 목록</button>` : '';
   box.innerHTML = `<button class="sheet-bg" data-act="noteClose" aria-label="닫기"></button>
-    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetT">
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetT">${back}
       <div class="row">${stockEditing ? `<input id="stockN" class="stock-name" value="${esc(x.name)}" aria-label="재료 이름" data-change="stockName" data-id="${x.id}" maxlength="30">` : `<h3 id="sheetT">${icoHtml(x)} ${esc(x.name)} ${warnable(x) ? expTag(d) : ''} <button class="icon" data-act="stockEditName" aria-label="이름 수정">✏️</button></h3>`}<button class="icon" data-act="noteClose" aria-label="닫기">✕</button></div>
       <label class="small muted" for="stockQ">수량 (${esc(x.unit)})</label>
       <div class="qty"><button class="icon" data-act="stock" data-id="${x.id}" data-d="-${st}" aria-label="줄이기">−</button>
         <input id="stockQ" type="number" inputmode="decimal" step="any" min="0" value="${x.qty}" data-change="stockQty" data-id="${x.id}" aria-label="${esc(x.name)} 수량">
         <button class="icon" data-act="stock" data-id="${x.id}" data-d="${st}" aria-label="늘리기">+</button></div>
+      <label class="small muted">대분류 ${auto ? (cat ? '(자동)' : '') : '<button type="button" class="chip" data-act="stockCatAuto" data-id="' + x.id + '">자동으로</button>'}<input list="catList" value="${esc(cat)}" placeholder="없음 (예: 요거트)" data-change="stockCat" data-id="${x.id}" aria-label="${esc(x.name)} 대분류" maxlength="20"></label>
+      <datalist id="catList">${[...new Set([...(store.state.pantry ?? []).map(catOf).filter(Boolean), ...INGREDIENTS.map((y) => y.name)])].map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
+      <p class="small muted">레시피에 대분류 이름이 나오면 이 재료에서 빠져. 비우면 묶지 않아.</p>
       <label class="small muted">칸 <select data-change="stockShelf" data-id="${x.id}" aria-label="${esc(x.name)} 칸">${shelvesOf(storageOf(x)).map(([k, l, ic]) => `<option value="${k}" ${k === lookOf(x)[0] ? 'selected' : ''}>${ic} ${l}</option>`).join('')}</select></label>
       <div class="small muted">아이콘</div><div class="ico-cur"><span class="chip on">${icoHtml(x)}</span><label class="chip">📷 사진<input type="file" accept="image/*" hidden data-change="stockImg" data-id="${x.id}"></label>${x.icon || x.img ? `<button class="chip" data-act="stockIcon" data-id="${x.id}" data-v="">자동</button>` : ''}</div>
       <details class="ico-fold" data-fold="ico" ${foldOpen.has('ico') ? 'open' : ''}><summary class="small">아이콘 바꾸기</summary><div class="ico-groups">${ICON_GROUPS.map(([g, es]) => `<div class="small muted">${g}</div><div class="ico-pick">${es.map((e) => `<button class="chip ${!x.img && lookOf(x)[1] === e ? 'on' : ''}" data-act="stockIcon" data-id="${x.id}" data-v="${e}">${e}</button>`).join('')}</div>`).join('')}</div></details>
@@ -448,7 +484,7 @@ function openStock(id) {
   document.body.classList.add('sheet-on');
 }
 function closeStock() {
-  stockSheet = null; stockEditing = false;
+  stockSheet = null; stockEditing = false; groupSheet = null;
   const box = document.getElementById('sheet');
   box.hidden = true; box.innerHTML = '';
   document.body.classList.remove('sheet-on');
@@ -470,15 +506,17 @@ export function pantryView() {
   const warn = pantry.filter(({ x }) => warnable(x));
   const bad = warn.filter(({ d }) => expLevel(d, soonN()) === 'bad').length, soon = warn.filter(({ d }) => expLevel(d, soonN()) === 'soon').length, low = pantry.filter(({ x }) => isLow(x)).length;
   const stg = STORAGES.some((o) => o[0] === ui.stg) ? ui.stg : 'fridge';
-  const fq = (ui.fq ?? '').trim().toLowerCase(), hit = ({ x }) => !fq || x.name.toLowerCase().includes(fq);
-  const here = pantry.filter(({ x }) => storageOf(x) === stg).filter(hit);
+  const fq = (ui.fq ?? '').trim().toLowerCase(), hit = ({ x }) => !fq || x.name.toLowerCase().includes(fq) || catOf(x).toLowerCase().includes(fq);
+  // 같은 대분류 2개 이상은 한 칸. 칸·아이콘은 대분류 이름에 맞는 제품(요거트 → 유제품 칸) 기준
+  const here = groupByCat(pantry.filter(({ x }) => storageOf(x) === stg).filter(hit))
+    .map((g) => { if (!g.cat) return g; const k = lookOf({ name: g.cat, storage: stg })[0]; return { ...g, x: (g.items.find((p) => lookOf(p.x)[0] === k) ?? g.items[0]).x }; });
   const cnt = (k) => pantry.filter(({ x }) => storageOf(x) === k).filter(hit).length;
   const fold = readFold(), shelfBox = (k, head, on, cls = '') => { const f = !fq && fold[`${stg}:${k}`]; return `<div class="shelf ${cls} ${f ? 'folded' : ''}"><button class="shelf-h" data-act="shelfFold" data-k="${stg}:${k}" aria-expanded="${!f}"><span>${f ? '▸' : '▾'} ${head}</span><b>${on.length || ''}</b></button>${f ? '' : `<div class="shelf-row">${tiles(on)}</div>`}</div>`; };
   let n = 0;
   const tab = `<div class="stg-tabs" role="tablist">${STORAGES.map(([k, l, ic]) => `<button role="tab" aria-selected="${k === stg}" class="${k === stg ? 'on' : ''}" data-act="stgTab" data-k="${k}">${ic} ${l}${cnt(k) ? ` <b>${cnt(k)}</b>` : ''}</button>`).join('')}</div>`;
   // 같은 아이콘끼리 묶기: 묶음 순서는 가장 급한 항목 기준(이미 기한순), 사진 아이콘은 맨 뒤
   const grp = (xs) => { const m = new Map(); xs.forEach((p) => { const k = p.x.img ? '\u0000img' : lookOf(p.x)[1]; (m.get(k) ?? m.set(k, []).get(k)).push(p); }); const img = m.get('\u0000img'); m.delete('\u0000img'); return [...m.values(), ...(img ? [img] : [])].flat(); };
-  const tiles = (xs) => grp(xs).map((p) => fridgeTile(p, n++)).join('') || '<span class="shelf-empty">비었어</span>';
+  const tiles = (xs) => grp(xs).map((p) => (p.cat ? groupTile(p, n++) : fridgeTile(p, n++))).join('') || '<span class="shelf-empty">비었어</span>';
   const body = stg === 'fridge'
     ? `<div class="fridge ${anim ? 'opening' : ''}"><div class="fridge-in">${SHELVES.map(([k, label, ic]) => { const on = here.filter(({ x }) => lookOf(x)[0] === k); return fq && !on.length ? '' : shelfBox(k, `${ic} ${label}`, on, `s-${k}`); }).join('')}</div><i class="fridge-handle" aria-hidden="true"></i><i class="fridge-door" aria-hidden="true"></i></div>`
     : stg === 'freezer'
@@ -654,7 +692,7 @@ export function buildView() {
   if (!b) { setTimeout(() => go('#diet')); return ''; }
   saveCook();
   const s = store.state;
-  const t = totals(b.items);
+  const t = totals(bItems(b));
   const r = b.src ? recipeOf(b.src, b.i) : null;
   const unknown = b.items.filter((x) => !x.per && x.qty > 0).length;
   const inPantry = (x) => stockMatches(x.name).length > 0;
@@ -694,6 +732,8 @@ export function buildView() {
         : b.src ? '' : `<label class="check"><input type="checkbox" data-change="bOpt" data-k="save" ${b.save ? 'checked' : ''}> 내 메뉴로 저장 (다음부터 검색됨)</label>`}
       <button class="primary big" id="bLogBtn" data-act="bLog" ${b.items.some((x) => x.qty) ? '' : 'disabled'}>${logLabel(b, t)}</button>`}</section>`;
 }
+// 냉장고에서 빼기로 했으면 영양은 실제로 빠질 제품 기준 (요거트 → 비요뜨 라벨 값)
+const bItems = (b) => (b.stock ? stockItems(b.items, store.state.pantry ?? [], store.state.myIngr ?? []) : b.items);
 const dedLine = (b) => { if (!b.stock) return ''; const xs = previewDeduct(store.state.pantry ?? [], b.items.filter((x) => x.qty > 0).map(({ name, qty, unit }) => ({ name, qty, unit }))); return xs.length ? `빠지는 재고: ${xs.join(', ')}` : ''; };
 const sumHtml = (t, unknown) => `<p class="hero">${t.kcal.toLocaleString()}<small> kcal</small></p>
   <div class="sum-row"><span><b>${t.p}</b>g 단백질</span><span><b>${t.c}</b>g 탄수</span><span><b>${t.f}</b>g 지방</span><span><b>${t.w}</b>ml 수분</span></div>
@@ -702,7 +742,7 @@ const lineOf = (x) => (x.per ? `${Math.round(x.per.kcal * x.qty)}kcal · 단 ${M
 const logLabel = (b, t) => `${b.slot}에 기록 · ${t.kcal.toLocaleString()}kcal`;
 // 양만 바뀌었을 때: 그 줄·합계·기록 버튼만 고침 (길게 누르는 중에 화면을 통째로 다시 그리면 손가락 이벤트가 끊김)
 function refreshBuild(i) {
-  const b = ui.b, x = b.items[i], t = totals(b.items);
+  const b = ui.b, x = b.items[i], t = totals(bItems(b));
   const $ = (id) => document.getElementById(id);
   saveCook();
   if (!$('bSum')) return render();
@@ -751,7 +791,7 @@ function addMeal(food) {
 }
 
 export const dietActions = {
-  noteClose() { if (ui.swap) closeSwap(); else if (ui.link) closeLinkSheet(); else if (stockSheet) closeStock(); else { const box = document.getElementById('sheet'); box.hidden = true; box.innerHTML = ''; document.body.classList.remove('sheet-on'); } },
+  noteClose() { if (ui.swap) closeSwap(); else if (ui.link) closeLinkSheet(); else if (stockSheet || groupSheet) closeStock(); else { const box = document.getElementById('sheet'); box.hidden = true; box.innerHTML = ''; document.body.classList.remove('sheet-on'); } },
   dietDay({ d }) { const n = shift(day(), Number(d)); ui.day = n >= today() ? null : n; render(); },
   dietOpenAdd({ slot }) { ui.q = ''; go(`#dietadd/${encodeURIComponent(slot)}`); },
   dietBack() { ui.q = ''; ui.talk = false; go('#diet'); },
@@ -875,6 +915,9 @@ export const dietActions = {
   stockUnit({ id }, el) { const x = store.state.pantry.find((y) => y.id === id); if (x) { x.unit = el.value; commit(); } refreshStock(); },
   stockExp({ id }, el) { const x = store.state.pantry.find((y) => y.id === id); if (el.value) x.exp = el.value; else delete x.exp; commit(); refreshStock(); },
   fridgePick({ id }) { foldOpen.delete('ico'); openStock(id); },
+  fridgeGroup({ c }) { openGroup(c); },
+  stockCat({ id }, el) { const x = store.state.pantry.find((y) => y.id === id); if (x) { x.cat = el.value.trim(); commit(); toast(x.cat ? `${x.name} → ${x.cat}` : `${x.name} 대분류 없음`); } refreshStock(); },
+  stockCatAuto({ id }) { const x = store.state.pantry.find((y) => y.id === id); if (x) { delete x.cat; commit(); } refreshStock(); },
   stgTab({ k }) { ui.stg = k; render(); },
   fridgeQ(_, el) { ui.fq = el.value; const p = el.selectionStart; el.blur(); render(); const n = document.querySelector('.fridge-q'); if (n) { n.focus(); n.setSelectionRange(p, p); } },
   shelfFold({ k }) { const f = readFold(); f[k] ? delete f[k] : (f[k] = 1); try { localStorage.setItem('fitlog.fold', JSON.stringify(f)); } catch {} render(); },
@@ -1033,8 +1076,8 @@ export const dietActions = {
   bUnit({ i }, el) { ui.b.items[Number(i)] = convertUnit(ui.b.items[Number(i)], el.value); render(); },
   bDone({ i }) { toggleDone(ui.b, ui.b.items[Number(i)].name); render(); },
   bRm({ i }) { ui.b.items.splice(Number(i), 1); render(); },
-  bSwapOpen({ i }) { ui.swap = { i: Number(i), q: ui.b.items[Number(i)].name }; swapSheet(); },
-  bSwapQ(_, el) { ui.swap.q = el.value; swapSheet(); const q = document.querySelector('[data-input="bSwapQ"]'); q?.focus(); q?.setSelectionRange(q.value.length, q.value.length); },
+  bSwapOpen({ i }) { ui.swap = { i: Number(i), q: '' }; swapSheet(); },
+  bSwapQ(_, el) { ui.swap.q = el.value; document.getElementById('swapList').innerHTML = swapList(); },
   bSwap({ id }) {
     const b = ui.b, i = ui.swap?.i, old = b?.items[i], y = (store.state.pantry ?? []).find((z) => z.id === id);
     if (!old || !y) return closeSwap();
@@ -1066,7 +1109,7 @@ export const dietActions = {
     commit();
   },
   bName(_, el) { ui.b.name = el.value; },
-  bOpt({ k }, el) { ui.b[k] = el.checked; if (k === 'stock' && document.getElementById('bDed')) document.getElementById('bDed').textContent = dedLine(ui.b); },
+  bOpt({ k }, el) { ui.b[k] = el.checked; if (k === 'stock') { if (document.getElementById('bDed')) document.getElementById('bDed').textContent = dedLine(ui.b); refreshBuild(0); } },
   bFix() {
     const r = recipeOf(ui.b.src, ui.b.i);
     r.mine = ui.b.items.map(({ name, qty, unit }) => ({ name, qty, unit }));
@@ -1075,20 +1118,21 @@ export const dietActions = {
   bLog() {
     const b = ui.b, s = store.state;
     const used = b.items.filter((x) => x.qty > 0);
-    const t = totals(used);
+    const t = totals(bItems({ ...b, items: used }));
     const uses = used.map(({ name, qty, unit }) => ({ name, qty, unit }));
     const r = b.src ? recipeOf(b.src, b.i) : null;
     const name = (r?.title ?? b.name?.trim()) || used.slice(0, 3).map((x) => x.name).join('·') || '한 끼';
     const sv = b.serv ?? 1;
     const serving = (sv !== 1 ? `${sv}인분 · ` : '') + used.map((x) => `${x.name} ${fmtN(x.qty)}${x.unit}`).join(', ');
-    if (b.stock) deductPantry((s.pantry ??= []), uses); // 냉장고에 있는 것만 뺌
+    const took = [];
+    if (b.stock) deductPantry((s.pantry ??= []), uses, took); // 냉장고에 있는 것만 뺌. 뺀 칸·양은 기록에 남겨 ✕·양 변경 때 맞춤
     if (b.save && b.src === 'book') r.mine = sv === 1 ? uses : uses.map((u) => ({ ...u, qty: Math.round((u.qty / sv) * 100) / 100 })); // 내 버전은 1인분 기준으로
     if (b.save && !b.src) {
       s.foods = (s.foods ?? []).filter((x) => x.id !== b.menuId && x.name !== name);
       s.foods.push({ id: uid(), name, serving, kcal: t.kcal, p: t.p, c: t.c, f: t.f, water: t.w, uses });
     }
     ui.slot = b.slot; ui.b = null; saveCook();
-    addMeal({ name, serving, kcal: t.kcal, p: t.p, c: t.c, f: t.f, water: t.w, uses, ...(r?.id ? { recipeId: r.id } : {}) });
+    addMeal({ name, serving, kcal: t.kcal, p: t.p, c: t.c, f: t.f, water: t.w, uses, ...(r?.id ? { recipeId: r.id } : {}), ...(b.stock ? { took } : {}) });
   },
 
 };

@@ -317,7 +317,8 @@ export function searchRecipes(book, q, pantry = []) {
 
 // 먹은 재료만큼 냉장고에서 뺌. 이름이 같거나 영양표에서 같은 재료면(계란=달걀) 같은 걸로 봄.
 // 단위가 달라도(두부 1모 ↔ 200g) 무게로 바꿔서 뺌. 0 이하면 목록에서 지움. 뺀 재료 이름 반환
-export function deductPantry(pantry, uses) {
+// log를 주면 실제로 뺀 칸별 양(그 칸의 이름·단위·보관·기한)을 넣어 줌 → 기록 지울 때 돌려놓기용
+export function deductPantry(pantry, uses, log) {
   const out = [];
   for (const u of uses) {
     let rem = Number(u.qty);
@@ -336,6 +337,7 @@ export function deductPantry(pantry, uses) {
       if (!same && !inUse) continue;
       const take = x === xs[xs.length - 1] ? rem : Math.min(rem, inUse);
       const d = same ? take : (take * gu) / gx;
+      if (log && x.qty > 0) log.push({ name: x.name, qty: Math.round(Math.min(d, x.qty) * 1000) / 1000, unit: x.unit, ...(x.storage ? { storage: x.storage } : {}), ...(x.exp ? { exp: x.exp } : {}) });
       x.qty = Math.round((x.qty - d) * 1000) / 1000;
       rem -= take;
       if (x.qty <= 0.0005) pantry.splice(pantry.indexOf(x), 1);
@@ -391,8 +393,60 @@ export function sameIngr(a, b) {
   const cx = core(a), cy = core(b);
   return cx === cy || (cx === '식초' && cy.endsWith('식초')) || (cy === '식초' && cx.endsWith('식초')); // 그냥 '식초'는 사과·화이트식초 아무거나
 }
-// 사용자가 냉장고에서 직접 연결한 이름만 같은 재료로 취급
-export const pantryMatch = (stock, name) => sameIngr(stock?.name, name) || (stock?.recipeAliases ?? []).some((x) => sameIngr(x, name));
+// ---------- 대분류: 매번 사는 제품이 달라도(피코크 에이클래스 우유, 매일 바이오 요거트) 레시피의 '우유'·'요거트'로 묶음 ----------
+// 추측: 이름이 영양표 재료 이름(두 글자 이상)으로 끝나면 그 재료. 구체적인 이름이 표에서 위에 있어서 먼저 잡힘(그릭요거트 → 그릭요거트, 요거트 아님).
+// 앞부분이 다른 재료 이름으로 끝나면(바나나우유, 블루베리 그릭요거트) 맛 들어간 다른 제품이라 묶지 않음
+const CAT_ROWS = INGREDIENTS.map((x) => [x.name, norm(x.name)]).filter(([, n]) => n.length >= 2);
+export function guessCat(name) {
+  const n = norm(name);
+  const hit = CAT_ROWS.find(([, r]) => n.endsWith(r));
+  if (!hit) return '';
+  const pre = n.slice(0, n.length - hit[1].length);
+  return pre && CAT_ROWS.some(([, r]) => pre.endsWith(r)) ? '' : hit[0];
+}
+// 재료의 대분류: 직접 고른 값(x.cat, 빈 글자 = 대분류 없음)이 있으면 그것, 없으면 이름으로 추측
+export const catOf = (x) => (typeof x?.cat === 'string' ? x.cat.trim() : guessCat(x?.name));
+// 같은 재료: 이름이 같은 종류 · 사용자가 연결한 레시피 이름 · 대분류 이름
+export const pantryMatch = (stock, name) => sameIngr(stock?.name, name) || (stock?.recipeAliases ?? []).some((x) => sameIngr(x, name)) || (!!catOf(stock) && sameIngr(catOf(stock), name));
+// 냉장고 화면용: 같은 대분류 제품이 2개 이상이면 한 칸으로 묶음. 순서는 그대로, 묶음은 첫 제품 자리에
+// xs: [{ x, d }] → [{ x, d } | { cat, items: [{ x, d }...], x: 첫 제품, d: 가장 급한 기한 }]
+export function groupByCat(xs) {
+  const by = new Map();
+  for (const p of xs) { const c = norm(catOf(p.x)); if (c) (by.get(c) ?? by.set(c, []).get(c)).push(p); }
+  const out = [], seen = new Set();
+  for (const p of xs) {
+    const c = norm(catOf(p.x)), g = c && by.get(c);
+    if (!g || g.length < 2) { out.push(p); continue; }
+    if (seen.has(c)) continue;
+    seen.add(c);
+    const ds = g.map((q) => q.d).filter((d) => d != null);
+    out.push({ cat: catOf(g[0].x), items: g, x: g[0].x, d: ds.length ? Math.min(...ds) : null });
+  }
+  return out;
+}
+// 냉장고에서 빼고 기록할 때 영양: 실제로 빠질 제품 기준(내 재료 라벨 → 영양표). 냉장고에 모자란 만큼·영양 모르는 제품은 원래 줄 영양 그대로
+export function stockItems(items, pantry, mine = []) {
+  const copy = structuredClone(pantry ?? []);
+  return items.map((x) => {
+    if (!(x.qty > 0)) return x;
+    const log = [];
+    deductPantry(copy, [{ name: x.name, qty: x.qty, unit: x.unit }], log);
+    if (!log.some((e) => norm(e.name) !== norm(x.name))) return x;
+    const gx = gramsOf(x.qty, x.unit, findIngr(x.name));
+    if (!(gx > 0)) return x;
+    const perG = x.per ? Object.fromEntries(KEYS.map((k) => [k, (x.per[k] * x.qty) / gx])) : null;
+    const t = { kcal: 0, p: 0, c: 0, f: 0, w: 0 };
+    let left = gx, known = false;
+    for (const e of log) {
+      const y = item(e.name, e.qty, e.unit, mine), g = Math.min(left, gramsOf(e.qty, e.unit, findIngr(e.name)));
+      left -= g;
+      if (y.per) { known = true; for (const k of KEYS) t[k] += y.per[k] * y.qty; } else if (perG) for (const k of KEYS) t[k] += perG[k] * g;
+    }
+    if (!known) return x;
+    if (perG && left > 0) for (const k of KEYS) t[k] += perG[k] * left;
+    return { ...x, per: Object.fromEntries(KEYS.map((k) => [k, t[k] / x.qty])) };
+  });
+}
 // 냉장고 재료 후보: 검색어와 이름이 겹치는 순 (공백·괄호 무시). 검색어가 비면 전부
 export function rankPantry(pantry, q) {
   const nn = (x) => String(x ?? '').replace(/[\s()·]/g, '').toLowerCase();
@@ -404,6 +458,14 @@ export function rankPantry(pantry, q) {
   };
   return (pantry ?? []).map((x) => ({ x, score: score(x) })).filter(({ score: sc }) => (query ? sc > 0 : true))
     .sort((a, b) => b.score - a.score || a.x.name.localeCompare(b.x.name));
+}
+// 냉장고 재료 검색 (재료 바꿔 끼우기): 띄어쓴 단어가 모두 이름에 들어간 것만 (초성 OK). 검색어 비면 없음. 앞에서 맞는 것 → 짧은 이름 순
+export function searchPantry(pantry, q) {
+  const words = String(q ?? '').trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const hits = words.map(matcher), first = norm(words[0]);
+  return (pantry ?? []).filter((x) => hits.every((h) => h(x.name)))
+    .sort((a, b) => !norm(a.name).startsWith(first) - !norm(b.name).startsWith(first) || a.name.length - b.name.length || a.name.localeCompare(b.name));
 }
 // 재료 줄을 냉장고 재료(name)로 바꿔 끼움: 양·단위는 그대로, 영양은 새 이름 기준(내 재료 라벨 → 영양표).
 // 내 재료 라벨이 다른 단위로만 있으면 그 단위로 환산. 새 이름 영양을 모르면 원래 줄 영양을 '추정'으로 유지 (0으로 떨어지지 않게)
