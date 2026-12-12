@@ -282,6 +282,8 @@ export function remakeMeal(state, id, v, newId, now = new Date()) {
   if (v.stock) deductPantry((state.pantry ??= []), uses, took);
   const nut = { name: v.name || m.name, kcal: +v.kcal || 0, p: +v.p || 0, c: +v.c || 0, f: +v.f || 0, ...(v.water != null ? { water: v.water } : {}) };
   Object.assign(m, nut, { serving: v.serving ?? m.serving, uses, qty: 1, took: mergeTook(took), water: estWater(nut), editedAt: now.toISOString() }, MEAL_SLOTS.includes(v.slot) ? { slot: v.slot } : {});
+  if (Array.isArray(v.unk)) m.unk = v.unk; else delete m.unk; // 영양 모르던 재료(나중에 추정 생기면 더함)
+  delete m.est;
   return { m, diff: netText(back, m.took) };
 }
 // 돌려놓은 것과 새로 뺀 것의 차이를 이름·단위별로: "닭가슴살 50g 더 씀, 밥 30g 돌려놓음"
