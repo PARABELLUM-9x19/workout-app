@@ -196,11 +196,11 @@ export function perUnit(ing, unit) {
   const g = gramsOf(1, unit, ing) / 100;
   return { kcal: ing.kcal * g, p: ing.p * g, c: ing.c * g, f: ing.f * g, w: ing.w * g };
 }
-// mine: 라벨 값으로 넣은 내 재료 [{ name, unit, per1: { kcal, p, c, f, w } }] (그 단위 1당 영양). 같은 이름·단위면 표보다 먼저
+// mine: 라벨 값으로 넣은 내 재료 [{ name, unit, per1: { kcal, p, c, f, w }, est? }] (그 단위 1당 영양, est = 제미나이 추정). 같은 이름·단위면 표보다 먼저
 export const myIngrOf = (mine, name, unit) => mine.find((x) => norm(x.name) === norm(name) && (!unit || x.unit === unit));
 export function item(name, qty, unit, mine = []) {
   const my = myIngrOf(mine, name, unit);
-  return { name: String(name).trim(), qty: Number(qty) || 0, unit: unit || 'g', per: my ? { ...my.per1 } : perUnit(findIngr(name), unit || 'g') };
+  return { name: String(name).trim(), qty: Number(qty) || 0, unit: unit || 'g', per: my ? { ...my.per1 } : perUnit(findIngr(name), unit || 'g'), ...(my?.est ? { est: true } : {}) };
 }
 // 라벨 값(기준 양 base·단위 unit 당 kcal·p·c·f) → 내 재료
 export function labelIngr({ name, base, unit, kcal, p, c, f, w }) {

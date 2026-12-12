@@ -5,9 +5,11 @@ import { FOODS, foodFromRow } from '../foods.js';
 import { renameStock, nutritionTargets, mealMenus, mealAt, mealProtein, mealsOn, dayTotals, waterTarget, waterOn, vitaminOn, vitaminStreak, foodWaterOn, estWater, mealWater, mealEff, isSoup, brothFields, workedOn, frequentFoods, aiShownOn, changeStock, undoNote, swapText, expDays, expiringSoon, editMeal, removeMeal, scaleMealStock, mealUses, remakeMeal } from '../nutrition.js';
 import { sendAiRequest, syncOn, sync, runAiNow, aiRun } from '../sync.js';
 import { resize } from '../photos.js';
+import { geminiKeys } from '../aiplan.js';
+import { geminiNutri, mergeEst } from '../nutriai.js';
 import { SHELVES, RSHELVES, shelvesOf, STORAGES, storageOf, warnable, guessStorage, shelfOf, lookOf, ICON_GROUPS, fillOf, isLow, expLevel } from '../fridge.js';
 import { extractUrls, newUrls, importRequests, hasContent, needsCaption, parseUses } from '../share.js';
-import { previewDeduct, gramsOf, item, totals, recipeItems, mineItems, labelIngr, searchIngr, searchRecipes, matcher, cookable, stillMissing, bookIngrs, isStaple, sameIngr, pantryMatch, rankPantry, searchPantry, swapCandidates, searchNames, swapItem, INGREDIENTS, stepOf as ingStep, findIngr, deductPantry, scaleUses, scaleQty, unitOpts, unitGuess, convertUnit, UNIT_LABEL, catOf, groupByCat, stockItems } from '../ingredients.js';
+import { previewDeduct, gramsOf, item, totals, recipeItems, mineItems, labelIngr, searchIngr, searchRecipes, matcher, cookable, stillMissing, bookIngrs, isStaple, sameIngr, pantryMatch, rankPantry, searchPantry, swapCandidates, searchNames, swapItem, myIngrOf, INGREDIENTS, stepOf as ingStep, findIngr, deductPantry, scaleUses, scaleQty, unitOpts, unitGuess, convertUnit, UNIT_LABEL, catOf, groupByCat, stockItems } from '../ingredients.js';
 
 const SLOTS = ['아침', '점심', '저녁', '간식'];
 const ui = { stg: 'fridge', ck: null, serv: {}, day: null, q: '', rq: '', rn: 20, fav: false, all: false, meal: null, talk: false, b: null, edit: null, link: null, bookOrder: null };
@@ -728,7 +730,7 @@ export function buildView() {
       <ol class="small">${r.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>
       ${b.serv && b.serv !== 1 ? '<p class="small muted">글 속 숫자는 원본 기준이야. 실제 양은 아래 재료 줄을 봐.</p>' : ''}${r.source ? `<p class="small"><a href="${esc(r.source)}" target="_blank" rel="noopener">원본 보기</a></p>` : ''}</details>` : ''}
     <section class="card">${b.items.length ? `<p class="small muted" id="bDoneN">넣은 재료 ${nDone}/${b.items.length}</p>` : ''}${b.items.map((x, i) => `<div class="ing ${x.qty ? '' : 'off'} ${done.has(x.name) ? 'cooked' : ''}" id="bRow${i}">
-        <div class="ing-top"><button class="ck" data-act="bDone" data-i="${i}" aria-pressed="${done.has(x.name)}" aria-label="${esc(x.name)} 넣음">${done.has(x.name) ? '✓' : ''}</button><span class="ing-nm"><button id="bNm${i}" class="ingredient-link stk-${stockOf(x)}" data-act="bSwapOpen" data-i="${i}" aria-label="${esc(x.name)} 다른 재료로 바꾸기">${esc(x.name)}</button>${x.est ? ' <span class="tag">추정</span>' : ''}${!x.per ? ' <span class="tag">영양 모름</span>' : ''}${stgTag(x)}${x.blank ? ' <span class="tag warn">레시피에 양 없음</span>' : ''}${x.qty && unitGuess(x.name, x.unit) ? ' <span class="tag">환산 추정</span>' : ''}</span>
+        <div class="ing-top"><button class="ck" data-act="bDone" data-i="${i}" aria-pressed="${done.has(x.name)}" aria-label="${esc(x.name)} 넣음">${done.has(x.name) ? '✓' : ''}</button><span class="ing-nm"><button id="bNm${i}" class="ingredient-link stk-${stockOf(x)}" data-act="bSwapOpen" data-i="${i}" aria-label="${esc(x.name)} 다른 재료로 바꾸기">${esc(x.name)}</button>${x.est || !x.per ? ` <button class="tag" data-act="bNewIngr" data-name="${esc(x.name)}" data-unit="${esc(x.unit)}" aria-label="${esc(x.name)} 라벨 값 넣기">${x.est ? '추정' : '영양 모름'}</button>` : ''}${stgTag(x)}${x.blank ? ' <span class="tag warn">레시피에 양 없음</span>' : ''}${x.qty && unitGuess(x.name, x.unit) ? ' <span class="tag">환산 추정</span>' : ''}</span>
           <span class="small muted" id="bLine${i}">${lineOf(x)}</span></div>
         <div class="ing-ctl"><button class="icon" data-act="bStep" data-hold="1" data-i="${i}" data-d="-1" aria-label="${esc(x.name)} 줄이기">−</button>
           <label class="ing-q"><input id="bIn${i}" inputmode="decimal" value="${fmtN(x.qty)}" data-change="bQty" data-i="${i}" aria-label="${esc(x.name)} 양"><select data-change="bUnit" data-i="${i}" aria-label="${esc(x.name)} 단위">${unitOpts(x.name, x.unit).map((u) => `<option value="${esc(u)}" ${u === x.unit ? 'selected' : ''}>${esc(UNIT_LABEL[u] ?? u)}</option>`).join('')}</select></label>
@@ -738,9 +740,9 @@ export function buildView() {
       <input type="search" placeholder="재료 검색 (초성 OK)" data-input="bQ" value="${esc(b.q)}" autocomplete="off">
       <div id="bList" class="chips wrap">${ingList()}</div>
       <details class="small" ${b.newName ? 'open' : ''}><summary>라벨 값으로 재료 추가 (포장 제품)</summary>
-        <form data-submit="bLabel"><div class="row2"><input name="name" placeholder="이름 (예: 프로틴바)" value="${esc(b.newName ?? '')}" required><div class="row-in"><input name="base" inputmode="decimal" placeholder="기준 양" value="100"><select name="unit">${['g', 'ml', '개', '팩', '스쿱', '장'].map((u) => `<option>${u}</option>`).join('')}</select></div></div>
+        <form data-submit="bLabel"><div class="row2"><input name="name" placeholder="이름 (예: 프로틴바)" value="${esc(b.newName ?? '')}" required><div class="row-in"><input name="base" inputmode="decimal" placeholder="기준 양" value="100"><select name="unit">${['g', 'ml', '개', '팩', '스쿱', '장'].map((u) => `<option ${u === b.newUnit ? 'selected' : ''}>${u}</option>`).join('')}</select></div></div>
           <div class="grid4"><input name="kcal" inputmode="decimal" placeholder="kcal" required><input name="p" inputmode="decimal" placeholder="단백질g"><input name="c" inputmode="decimal" placeholder="탄수g"><input name="f" inputmode="decimal" placeholder="지방g"></div>
-          <p class="small muted">라벨의 “100g당”이면 기준 100g, “1개당”이면 기준 1개. 내 재료로 저장돼서 다음부터 검색돼.</p>
+          <p class="small muted">라벨의 “100g당”이면 기준 100g, “1개당”이면 기준 1개. 내 재료로 저장돼서 다음부터 검색돼. 추정값이 있던 재료는 이 값으로 바뀌어.</p>
           <button class="tint">재료로 넣기</button></form></details></section>
     <section class="card">
       ${b.src ? '' : `<input placeholder="메뉴 이름 (비우면 재료 이름으로)" data-input="bName" value="${esc(b.name ?? '')}">`}
@@ -755,7 +757,26 @@ const bItems = (b) => (b.stock ? stockItems(b.items, store.state.pantry ?? [], s
 const dedLine = (b) => { if (!b.stock) return ''; const xs = previewDeduct(store.state.pantry ?? [], b.items.filter((x) => x.qty > 0).map(({ name, qty, unit }) => ({ name, qty, unit }))); return xs.length ? `${b.mealId ? '이 끼니로 쓴 재고(전에 뺀 건 돌려놓고 다시 계산)' : '빠지는 재고'}: ${xs.join(', ')}` : ''; };
 const sumHtml = (t, unknown) => `<p class="hero">${t.kcal.toLocaleString()}<small> kcal</small></p>
   <div class="sum-row"><span><b>${t.p}</b>g 단백질</span><span><b>${t.c}</b>g 탄수</span><span><b>${t.f}</b>g 지방</span><span><b>${t.w}</b>ml 수분</span></div>
-  ${unknown ? `<p class="small warn">영양 모르는 재료 ${unknown}개는 0으로 계산돼. 라벨 값으로 넣으면 정확해.</p>` : ''}`;
+  ${unknown ? `<p class="small warn">영양 모르는 재료 ${unknown}개는 0으로 계산돼. ${geminiKeys().length ? '제미나이로 추정하거나 라벨 값으로 넣어.' : '라벨 값으로 넣거나, 나 › 자동 동기화에 제미나이 키를 넣으면 추정해 줘.'}</p>
+    ${geminiKeys().length ? `<button class="tint" data-act="bEst" ${estBusy ? 'disabled' : ''}>${estBusy ? '제미나이가 찾는 중…' : '제미나이로 영양 채우기'}</button>` : ''}` : ''}`;
+// 제미나이 영양 추정 중인지 (화면에만, 저장 안 함)
+let estBusy = false;
+// 재료를 새로 넣을 때(냉장고·장보기·재료 담기) 영양표·내 재료에 없으면 제미나이가 뒤에서 추정해 둠. 키 없으면 아무것도 안 함
+const estPending = new Set();
+function autoEst(name, unit) {
+  name = String(name ?? '').trim();
+  const s = store.state;
+  if (!name || !geminiKeys().length || findIngr(name) || myIngrOf(s.myIngr ?? [], name) || estPending.has(name)) return;
+  estPending.add(name);
+  geminiNutri([{ name, unit: unit || 'g' }]).then((ests) => {
+    if (!ests?.length) return;
+    const added = mergeEst((s.myIngr ??= []), ests, uid);
+    if (!added.length) return;
+    if (ui.b) ui.b.items = ui.b.items.map((x) => { if (x.per || x.name !== name) return x; const y = item(x.name, x.qty, x.unit, s.myIngr); return y.per ? { ...x, per: y.per, est: true } : x; });
+    toast(`${name} 영양은 제미나이 추정으로 채웠어`);
+    commit();
+  }).catch((e) => console.warn('제미나이 영양 추정 실패', e)).finally(() => estPending.delete(name));
+}
 const lineOf = (x) => (x.per ? `${Math.round(x.per.kcal * x.qty)}kcal · 단 ${Math.round(x.per.p * x.qty * 10) / 10}g` : '');
 const logLabel = (b, t) => `${b.mealId ? `${b.slot} 기록 고치기` : `${b.slot}에 기록`} · ${t.kcal.toLocaleString()}kcal`;
 // 양만 바뀌었을 때: 그 줄·합계·기록 버튼만 고침 (길게 누르는 중에 화면을 통째로 다시 그리면 손가락 이벤트가 끊김)
@@ -934,7 +955,7 @@ export const dietActions = {
     if (r === 'merged') closeStock(); else refreshStock();
   },
   stockQty({ id }, el) { const x = store.state.pantry.find((y) => y.id === id), q = Number(el.value); if (!x || !(q >= 0)) return refreshStock(); if (q === 0) { store.state.pantry = store.state.pantry.filter((y) => y.id !== id); toast(`${x.name} 다 먹음`); commit(); closeStock(); return; } x.qty = Math.round(q * 1000) / 1000; commit(); refreshStock(); },
-  stockAdd(_, f) { const name = String(f.get('name')).trim(), stg = f.get('storage') || guessStorage(name); changeStock((store.state.pantry ??= []), name, Number(f.get('qty')) || 1, f.get('unit'), uid, f.get('exp') || undefined, stg); ui.stg = stg; commit(); },
+  stockAdd(_, f) { const name = String(f.get('name')).trim(), stg = f.get('storage') || guessStorage(name); changeStock((store.state.pantry ??= []), name, Number(f.get('qty')) || 1, f.get('unit'), uid, f.get('exp') || undefined, stg); ui.stg = stg; commit(); autoEst(name, f.get('unit')); },
   stockShelf({ id }, el) { const x = store.state.pantry.find((y) => y.id === id); if (x) { x.shelf = el.value; commit(); toast(`${x.name} → ${shelvesOf(storageOf(x)).find((o) => o[0] === el.value)[1]}`); } refreshStock(); },
   stockIcon({ id, v }) { const x = store.state.pantry.find((y) => y.id === id); if (x) { delete x.img; if (v) x.icon = v; else delete x.icon; commit(); } refreshStock(); },
   async stockImg({ id }, el) { const x = store.state.pantry.find((y) => y.id === id), f = el.files?.[0]; if (!x || !f) return; try { x.img = await shrink(f); delete x.icon; commit(); } catch { toast('사진을 못 읽었어'); } refreshStock(); },
@@ -980,6 +1001,7 @@ export const dietActions = {
     if (qty) changeStock((store.state.pantry ??= []), name, qty, f.get('unit'), uid, f.get('exp') || undefined, f.get('storage') || guessStorage(name));
     toast(qty ? `냉장고에 ${name} 넣음` : '체크함 (양을 적으면 냉장고에도 들어가)');
     commit();
+    if (qty) autoEst(name, f.get('unit'));
   },
   shopFrom({ src, i, n }) {
     const r = recipeOf(src, Number(i));
@@ -1124,8 +1146,33 @@ export const dietActions = {
     else b.items.push(item(name, firstQty(unit), unit, store.state.myIngr ?? []));
     b.q = '';
     render();
+    autoEst(name, unit);
   },
-  bNewIngr({ name }) { ui.b.newName = name; ui.b.q = ''; render(); },
+  bNewIngr({ name, unit }) { ui.b.newName = name; ui.b.newUnit = unit; ui.b.q = ''; render(); },
+  // 영양 모르는 재료를 제미나이가 이름으로 추정 → 내 재료에 '추정'으로 저장하고 지금 줄에 채움
+  async bEst() {
+    const b = ui.b;
+    if (!b || estBusy) return;
+    const seen = new Set();
+    const wants = b.items.filter((x) => !x.per && !seen.has(`${x.name}|${x.unit}`) && seen.add(`${x.name}|${x.unit}`)).map(({ name, unit }) => ({ name, unit }));
+    if (!wants.length) return;
+    estBusy = true; render();
+    try {
+      const ests = await geminiNutri(wants);
+      if (!ests) { toast('제미나이 키가 없어'); return; }
+      const s = store.state;
+      s.myIngr ??= [];
+      const added = mergeEst(s.myIngr, ests, uid);
+      if (ui.b === b) b.items = b.items.map((x) => { if (x.per) return x; const y = item(x.name, x.qty, x.unit, s.myIngr); return y.per ? { ...x, per: y.per, est: true } : x; });
+      toast(added.length ? `${added.length}개 추정해서 채웠어. 라벨 값 넣으면 그걸로 바뀌어` : '제미나이도 모르는 재료야. 라벨 값으로 넣어줘');
+    } catch (e) {
+      console.warn('제미나이 영양 추정 실패', e);
+      toast('제미나이가 실패했어. 잠깐 뒤 다시 해봐');
+    } finally {
+      estBusy = false;
+      commit();
+    }
+  },
   bLabel(_, f) {
     const g = (k) => f.get(k);
     const ing = labelIngr({ name: g('name'), base: g('base'), unit: g('unit'), kcal: g('kcal'), p: g('p'), c: g('c'), f: g('f') });
@@ -1133,8 +1180,11 @@ export const dietActions = {
     const s = store.state;
     s.myIngr = (s.myIngr ?? []).filter((x) => !(x.name === ing.name && x.unit === ing.unit));
     s.myIngr.push({ id: uid(), ...ing });
-    ui.b.items.push(item(ing.name, Number(g('base')) || 1, ing.unit, s.myIngr));
-    delete ui.b.newName;
+    // 화면에 이미 있는 같은 재료(영양 모름·추정)는 라벨 값으로 바꿈, 없으면 새로 넣음
+    const same = ui.b.items.filter((x) => x.name === ing.name && x.unit === ing.unit);
+    if (same.length) for (const x of same) { x.per = { ...ing.per1 }; delete x.est; }
+    else ui.b.items.push(item(ing.name, Number(g('base')) || 1, ing.unit, s.myIngr));
+    delete ui.b.newName; delete ui.b.newUnit;
     commit();
   },
   bName(_, el) { ui.b.name = el.value; },
