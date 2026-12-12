@@ -272,3 +272,12 @@ test('searchNames: 검색해서 고르는 창 공용, 이름 꺼내는 함수 �
   assert.deepEqual(searchNames(ex, 'ㅅㅋㅌ').map((x) => x.name), ['스쿼트']);
   assert.deepEqual(searchNames(['요거트', '그릭요거트', '우유'], 'ㅇㄱㅌ', (c) => c), ['요거트', '그릭요거트']);
 });
+
+test('swapCandidates: 냉장·냉동·실온 다 찾고, 지금 줄과 같은 이름은 same으로 따로', async () => {
+  const { swapCandidates } = await import('../js/ingredients.js');
+  const pantry = [{ name: '냉동 바나나', storage: 'freezer' }, { name: '바나나칩', storage: 'room' }, { name: '바나나 우유', storage: 'fridge' }];
+  const r = swapCandidates(pantry, '바나나', '냉동 바나나');
+  assert.deepEqual(r.rows.map((x) => x.name).sort(), ['바나나 우유', '바나나칩']);
+  assert.deepEqual(r.same.map((x) => x.storage), ['freezer']);
+  assert.deepEqual(swapCandidates(pantry.slice(0, 1), '바나나', '냉동 바나나').rows, []);
+});

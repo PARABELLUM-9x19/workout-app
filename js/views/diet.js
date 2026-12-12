@@ -7,7 +7,7 @@ import { sendAiRequest, syncOn, sync, runAiNow, aiRun } from '../sync.js';
 import { resize } from '../photos.js';
 import { SHELVES, RSHELVES, shelvesOf, STORAGES, storageOf, warnable, guessStorage, shelfOf, lookOf, ICON_GROUPS, fillOf, isLow, expLevel } from '../fridge.js';
 import { extractUrls, newUrls, importRequests, hasContent, needsCaption, parseUses } from '../share.js';
-import { previewDeduct, gramsOf, item, totals, recipeItems, mineItems, labelIngr, searchIngr, searchRecipes, matcher, cookable, stillMissing, bookIngrs, isStaple, sameIngr, pantryMatch, rankPantry, searchPantry, searchNames, swapItem, INGREDIENTS, stepOf as ingStep, findIngr, deductPantry, scaleUses, scaleQty, unitOpts, unitGuess, convertUnit, UNIT_LABEL, catOf, groupByCat, stockItems } from '../ingredients.js';
+import { previewDeduct, gramsOf, item, totals, recipeItems, mineItems, labelIngr, searchIngr, searchRecipes, matcher, cookable, stillMissing, bookIngrs, isStaple, sameIngr, pantryMatch, rankPantry, searchPantry, swapCandidates, searchNames, swapItem, INGREDIENTS, stepOf as ingStep, findIngr, deductPantry, scaleUses, scaleQty, unitOpts, unitGuess, convertUnit, UNIT_LABEL, catOf, groupByCat, stockItems } from '../ingredients.js';
 
 const SLOTS = ['아침', '점심', '저녁', '간식'];
 const ui = { stg: 'fridge', ck: null, serv: {}, day: null, q: '', rq: '', rn: 20, fav: false, all: false, meal: null, talk: false, b: null, edit: null, link: null, bookOrder: null };
@@ -76,7 +76,7 @@ function mealEditor(m) {
     ${isSoup(m) ? `<p class="small muted label">국물 얼마나 먹었어? (국물 몫만 줄어)</p>
     <div class="chips">${BROTH.map(([l, x]) => `<label class="chipbox"><input type="radio" name="brothEaten" value="${x}" ${Math.abs((m.brothEaten ?? 1) - x) < 0.05 ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>` : ''}
     <div class="row2"><button type="button" class="ghost" data-act="dietEdit" data-id="${m.id}">닫기</button><button class="primary">저장</button></div>
-    <button type="button" class="tint big" data-act="dietRemake" data-id="${m.id}">재료로 고치기 · 냉장고에서 골라 바꾸기 ›</button>
+    <button type="button" class="tint big" data-act="dietRemake" data-id="${m.id}">재료로 고치기 · 가진 재료에서 골라 바꾸기 ›</button>
   </form>`;
 }
 
@@ -278,10 +278,10 @@ function stockLinkSheet() {
   box.innerHTML = `<button class="sheet-bg" data-act="noteClose" aria-label="닫기"></button>
     <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetT">
       <div class="row"><h3 id="sheetT">${esc(name)} 연결</h3><button class="icon" data-act="noteClose" aria-label="닫기">✕</button></div>
-      <p class="small muted">냉장고 재료를 찾아서 골라. 고른 재료만 다음부터 이 이름과 연결돼.</p>
+      <p class="small muted">가진 재료(냉장·냉동·실온)에서 찾아서 골라. 고른 재료만 다음부터 이 이름과 연결돼.</p>
       <input type="search" data-input="stockLinkQ" value="${esc(q)}" placeholder="재료 이름 검색" autocomplete="off">
       ${linked.length ? `<p class="small label">현재 연결</p>${linked.map(({ x }) => `<div class="row"><span>${esc(x.name)}</span><button class="ghost" data-act="stockLinkRemove" data-id="${x.id}" data-name="${esc(name)}">연결 해제</button></div>`).join('')}` : ''}
-      ${!q.trim() ? '<p class="small muted">냉장고 재료 이름을 쳐봐. 초성도 돼.</p>' : candidates.length ? `<div class="chips wrap">${candidates.map(({ x }) => `<button class="chip" data-act="stockLinkSave" data-id="${x.id}">${esc(x.name)} · ${fmtQ(x)}</button>`).join('')}</div>` : '<p class="small muted">겹치는 이름이 없어. 검색어를 바꿔봐.</p>'}
+      ${!q.trim() ? '<p class="small muted">가진 재료 이름을 쳐봐. 초성도 돼.</p>' : candidates.length ? `<div class="chips wrap">${candidates.map(({ x }) => `<button class="chip" data-act="stockLinkSave" data-id="${x.id}">${STORAGES.find((z) => z[0] === storageOf(x))[2]} ${esc(x.name)} · ${fmtQ(x)}</button>`).join('')}</div>` : '<p class="small muted">겹치는 이름이 없어. 검색어를 바꿔봐.</p>'}
     </div>`;
   box.hidden = false; document.body.classList.add('sheet-on');
 }
@@ -295,11 +295,14 @@ function swapList() {
   const sw = ui.swap, x = ui.b?.items[sw?.i];
   if (!x) return '';
   const my = store.state.myIngr ?? [], q = sw.q.trim();
-  if (!q) return '<p class="small muted">냉장고 재료 이름을 쳐봐. 초성도 돼 (예: ㅍㄹㅌ).</p>';
-  const rows = searchPantry(store.state.pantry, q).filter((y) => y.name !== x.name).slice(0, 12);
-  if (!rows.length) return `<p class="small muted">냉장고에 ‘${esc(q)}’ 없어.</p>`;
+  if (!q) return '<p class="small muted">가진 재료 이름을 쳐봐. 초성도 돼 (예: ㅍㄹㅌ).</p>';
+  const { rows, same } = swapCandidates(store.state.pantry, q, x.name);
+  const stg = (y) => STORAGES.find((z) => z[0] === storageOf(y));
+  if (!rows.length) return same.length
+    ? `<p class="small muted">가진 재료 중 ‘${esc(q)}’는 지금 넣은 ${esc(x.name)}(${[...new Set(same.map((y) => stg(y)[1]))].join('·')})뿐이야.</p>`
+    : `<p class="small muted">냉장·냉동·실온 다 봤는데 ‘${esc(q)}’ 없어.</p>`;
   const kcal = (y) => { const z = swapItem(x, y.name, my); return z.per ? ` · ${Math.round(z.per.kcal * z.qty)}kcal` : ''; };
-  return rows.map((y) => `<button class="chip" data-act="bSwap" data-id="${y.id}">${esc(y.name)}${kcal(y)}</button>`).join('');
+  return rows.slice(0, 12).map((y) => `<button class="chip" data-act="bSwap" data-id="${y.id}">${stg(y)[2]} ${esc(y.name)}${kcal(y)}</button>`).join('');
 }
 function swapSheet() {
   const x = ui.b?.items[ui.swap?.i];
@@ -308,8 +311,8 @@ function swapSheet() {
   box.innerHTML = `<button class="sheet-bg" data-act="noteClose" aria-label="닫기"></button>
     <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetT">
       <div class="row"><h3 id="sheetT">${esc(x.name)} 대신</h3><button class="icon" data-act="noteClose" aria-label="닫기">✕</button></div>
-      <p class="small muted">냉장고에서 넣을 재료를 찾아. 양(${fmtN(x.qty)}${esc(x.unit)})은 그대로, 영양은 고른 재료 기준이야.${ui.b.src ? ' 다음부터 이 레시피 이름도 고른 재료로 알아봐.' : ''}</p>
-      <input type="search" data-input="bSwapQ" value="${esc(ui.swap.q)}" placeholder="냉장고 재료 검색 (초성 OK)" autocomplete="off" autofocus>
+      <p class="small muted">가진 재료(냉장·냉동·실온)에서 넣을 걸 찾아. 양(${fmtN(x.qty)}${esc(x.unit)})은 그대로, 영양은 고른 재료 기준이야.${ui.b.src ? ' 다음부터 이 레시피 이름도 고른 재료로 알아봐.' : ''}</p>
+      <input type="search" data-input="bSwapQ" value="${esc(ui.swap.q)}" placeholder="가진 재료 검색 (초성 OK)" autocomplete="off" autofocus>
       <div id="swapList" class="chips wrap">${swapList()}</div>
     </div>`;
   box.hidden = false; document.body.classList.add('sheet-on');
