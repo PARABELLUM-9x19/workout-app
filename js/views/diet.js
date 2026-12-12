@@ -6,7 +6,7 @@ import { renameStock, nutritionTargets, mealMenus, mealAt, mealProtein, mealsOn,
 import { sendAiRequest, syncOn, sync, runAiNow, aiRun } from '../sync.js';
 import { resize } from '../photos.js';
 import { geminiKeys } from '../aiplan.js';
-import { geminiNutri, mergeEst } from '../nutriai.js';
+import { geminiNutri, mergeEst, fillMeals, mealUnknowns } from '../nutriai.js';
 import { SHELVES, RSHELVES, shelvesOf, STORAGES, storageOf, warnable, guessStorage, shelfOf, lookOf, ICON_GROUPS, fillOf, isLow, expLevel } from '../fridge.js';
 import { extractUrls, newUrls, importRequests, hasContent, needsCaption, parseUses } from '../share.js';
 import { previewDeduct, gramsOf, item, totals, recipeItems, mineItems, labelIngr, searchIngr, searchRecipes, matcher, cookable, stillMissing, bookIngrs, isStaple, sameIngr, pantryMatch, rankPantry, searchPantry, swapCandidates, searchNames, swapItem, myIngrOf, INGREDIENTS, stepOf as ingStep, findIngr, deductPantry, scaleUses, scaleQty, unitOpts, unitGuess, convertUnit, UNIT_LABEL, catOf, groupByCat, stockItems } from '../ingredients.js';
@@ -56,12 +56,12 @@ export function dietView() {
       <div class="row"><h3>${slot} ${ms.length ? `<span class="muted small">${t.kcal}kcal</span>` : ''}</h3>
         <button class="chip" data-act="dietOpenAdd" data-slot="${slot}">+ 추가</button></div>
       ${ms.length ? `<p class="small muted meal-macros">단백질 ${Math.round(t.p)}g · 탄수 ${Math.round(t.c)}g · 지방 ${Math.round(t.f)}g</p>` : ''}
-      ${ms.map((m) => `<div class="food-row ${ui.edit === m.id ? 'open' : ''}"><button class="food-main" data-act="dietEdit" data-id="${m.id}" aria-expanded="${ui.edit === m.id}"><span class="pk-name">${esc(m.name)}${m.qty !== 1 ? ` <span class="muted">× ${m.qty}</span>` : ''}</span><span class="pk-nut">${Math.round(m.kcal * mealEff(m))}kcal · 단백질 ${n1(m.p * mealEff(m))}g · 수분 ${Math.round(mealWater(m))}ml</span>${m.serving ? `<span class="pk-sub">${esc(m.serving)}</span>` : ''}</button>
+      ${ms.map((m) => `<div class="food-row ${ui.edit === m.id ? 'open' : ''}"><button class="food-main" data-act="dietEdit" data-id="${m.id}" aria-expanded="${ui.edit === m.id}"><span class="pk-name">${esc(m.name)}${m.qty !== 1 ? ` <span class="muted">× ${m.qty}</span>` : ''}${m.unk?.length ? ' <span class="tag">영양 모름</span>' : m.est ? ' <span class="tag">추정</span>' : ''}</span><span class="pk-nut">${Math.round(m.kcal * mealEff(m))}kcal · 단백질 ${n1(m.p * mealEff(m))}g · 수분 ${Math.round(mealWater(m))}ml</span>${m.serving ? `<span class="pk-sub">${esc(m.serving)}</span>` : ''}</button>
         <span class="qty"><button class="icon" data-act="dietQty" data-id="${m.id}" data-d="-0.5" aria-label="줄이기">−</button><button class="icon" data-act="dietQty" data-id="${m.id}" data-d="0.5" aria-label="늘리기">+</button><button class="icon" data-act="dietRm" data-id="${m.id}" aria-label="삭제">✕</button></span></div>${ui.edit === m.id ? mealEditor(m) : ''}`).join('')}
     </section>`; }).join('')}
     ${aiResults()}
     ${talkCard()}
-    <p class="muted small">기본 음식표는 평균 근사값이야. 포장 제품은 라벨 값을 직접 넣으면 정확해.</p>`;
+    <p class="muted small">기본 음식표는 평균 근사값이야. 포장 제품은 라벨 값을 직접 넣으면 정확해.</p>${mealFillLater(meals)}`;
 }
 
 // 항목 눌러서 고치기: 끼니 옮기기 + 이름·영양·양. AI가 넣은 것도 똑같이
@@ -759,21 +759,47 @@ const sumHtml = (t, unknown) => `<p class="hero">${t.kcal.toLocaleString()}<smal
     ${geminiKeys().length ? `<button class="tint" data-act="bEst" ${estBusy ? 'disabled' : ''}>${estBusy ? '제미나이가 찾는 중…' : '제미나이로 영양 채우기'}</button>` : ''}` : ''}`;
 // 제미나이 영양 추정 중인지 (화면에만, 저장 안 함)
 let estBusy = false;
+// 추정값을 내 재료에 넣고, 지금 화면 재료 줄·이미 기록한 끼니(그때 0으로 들어간 재료)에도 채움. 넣은 이름들 반환
+function applyEst(ests) {
+  const s = store.state;
+  const added = mergeEst((s.myIngr ??= []), ests ?? [], uid);
+  if (!added.length) return added;
+  if (ui.b) ui.b.items = ui.b.items.map((x) => { if (x.per || !added.includes(x.name)) return x; const y = item(x.name, x.qty, x.unit, s.myIngr); return y.per ? { ...x, per: y.per, est: true } : x; });
+  fillMeals(s.meals, s.myIngr, added);
+  return added;
+}
 // 재료를 새로 넣을 때(냉장고·장보기·재료 담기) 영양표·내 재료에 없으면 제미나이가 뒤에서 추정해 둠. 키 없으면 아무것도 안 함
 const estPending = new Set();
 function autoEst(name, unit) {
   name = String(name ?? '').trim();
   const s = store.state;
-  if (!name || !geminiKeys().length || findIngr(name) || myIngrOf(s.myIngr ?? [], name) || estPending.has(name)) return;
-  estPending.add(name);
-  geminiNutri([{ name, unit: unit || 'g' }]).then((ests) => {
-    if (!ests?.length) return;
-    const added = mergeEst((s.myIngr ??= []), ests, uid);
+  if (!name || findIngr(name) || myIngrOf(s.myIngr ?? [], name)) return;
+  estMany([{ name, unit: unit || 'g' }]);
+}
+// 여러 재료 한 번에(한 요청). 같은 이름을 동시에 두 번 묻지 않음
+function estMany(wants) {
+  wants = wants.filter((w) => !estPending.has(w.name));
+  if (!wants.length || !geminiKeys().length) return;
+  wants.forEach((w) => estPending.add(w.name));
+  geminiNutri(wants).then((ests) => {
+    const added = applyEst(ests);
     if (!added.length) return;
-    if (ui.b) ui.b.items = ui.b.items.map((x) => { if (x.per || x.name !== name) return x; const y = item(x.name, x.qty, x.unit, s.myIngr); return y.per ? { ...x, per: y.per, est: true } : x; });
-    toast(`${name} 영양은 제미나이 추정으로 채웠어`);
+    toast(`${added.join(', ')} 영양은 제미나이 추정으로 채웠어`);
     commit();
-  }).catch((e) => console.warn('제미나이 영양 추정 실패', e)).finally(() => estPending.delete(name));
+  }).catch((e) => console.warn('제미나이 영양 추정 실패', e)).finally(() => wants.forEach((w) => estPending.delete(w.name)));
+}
+// 식단 화면: 이미 기록한 끼니 중 영양 0으로 들어간 재료를 채움. 아는 추정값은 바로, 모르는 건 그 날 끼니만 제미나이에 (재료당 한 번)
+let mealFilled = false;
+const mealAsked = new Set();
+function mealFillLater(meals) {
+  setTimeout(() => {
+    const s = store.state;
+    if (!mealFilled) { mealFilled = true; if (fillMeals(s.meals, s.myIngr ?? [])) { commit(); return; } }
+    const wants = mealUnknowns(meals, s.myIngr ?? []).filter((w) => !mealAsked.has(w.name));
+    wants.forEach((w) => mealAsked.add(w.name));
+    estMany(wants);
+  });
+  return '';
 }
 const lineOf = (x) => (x.per ? `${Math.round(x.per.kcal * x.qty)}kcal · 단 ${Math.round(x.per.p * x.qty * 10) / 10}g` : '');
 const logLabel = (b, t) => `${b.mealId ? `${b.slot} 기록 고치기` : `${b.slot}에 기록`} · ${t.kcal.toLocaleString()}kcal`;
@@ -1158,10 +1184,7 @@ export const dietActions = {
     try {
       const ests = await geminiNutri(wants);
       if (!ests) { toast('제미나이 키가 없어'); return; }
-      const s = store.state;
-      s.myIngr ??= [];
-      const added = mergeEst(s.myIngr, ests, uid);
-      if (ui.b === b) b.items = b.items.map((x) => { if (x.per) return x; const y = item(x.name, x.qty, x.unit, s.myIngr); return y.per ? { ...x, per: y.per, est: true } : x; });
+      const added = applyEst(ests);
       toast(added.length ? `${added.length}개 추정해서 채웠어. 라벨 값 넣으면 그걸로 바뀌어` : '제미나이도 모르는 재료야. 라벨 값으로 넣어줘');
     } catch (e) {
       console.warn('제미나이 영양 추정 실패', e);
@@ -1195,14 +1218,15 @@ export const dietActions = {
   bLog() {
     const b = ui.b, s = store.state;
     const used = b.items.filter((x) => x.qty > 0);
-    const t = totals(bItems({ ...b, items: used }));
+    const eaten = bItems({ ...b, items: used }), t = totals(eaten);
+    const unk = [...new Set(eaten.filter((x) => !x.per).map((x) => x.name))]; // 영양 모르던 재료: 나중에 추정·라벨 값 생기면 이 기록에 더함
     const uses = used.map(({ name, qty, unit }) => ({ name, qty, unit }));
     const r = b.src ? recipeOf(b.src, b.i) : null;
     const name = (r?.title ?? b.name?.trim()) || used.slice(0, 3).map((x) => x.name).join('·') || '한 끼';
     const sv = b.serv ?? 1;
     const serving = (sv !== 1 ? `${sv}인분 · ` : '') + used.map((x) => `${x.name} ${fmtN(x.qty)}${x.unit}`).join(', ');
     if (b.mealId && (s.meals ?? []).some((m) => m.id === b.mealId)) { // 기록 고치기: 같은 기록을 새 재료로 바꿈
-      const res = remakeMeal(s, b.mealId, { name, serving, kcal: t.kcal, p: t.p, c: t.c, f: t.f, water: t.w, uses, stock: b.stock, slot: b.slot }, uid);
+      const res = remakeMeal(s, b.mealId, { name, serving, kcal: t.kcal, p: t.p, c: t.c, f: t.f, water: t.w, uses, unk, stock: b.stock, slot: b.slot }, uid);
       if (b.save) { s.foods = (s.foods ?? []).filter((x) => x.name !== name); s.foods.push({ id: uid(), name, serving, kcal: t.kcal, p: t.p, c: t.c, f: t.f, water: t.w, uses }); }
       ui.b = null; saveCook();
       toast(`${name} 고쳤어${res.diff ? ` · 재고: ${res.diff}` : ''}`);
@@ -1216,7 +1240,7 @@ export const dietActions = {
       s.foods.push({ id: uid(), name, serving, kcal: t.kcal, p: t.p, c: t.c, f: t.f, water: t.w, uses });
     }
     ui.slot = b.slot; ui.b = null; saveCook();
-    addMeal({ name, serving, kcal: t.kcal, p: t.p, c: t.c, f: t.f, water: t.w, uses, ...(r?.id ? { recipeId: r.id } : {}), ...(b.stock ? { took } : {}) });
+    addMeal({ name, serving, kcal: t.kcal, p: t.p, c: t.c, f: t.f, water: t.w, uses, unk, ...(r?.id ? { recipeId: r.id } : {}), ...(b.stock ? { took } : {}) });
   },
 
 };

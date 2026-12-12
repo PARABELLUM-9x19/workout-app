@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateNutri, geminiNutri, mergeEst, NUTRI_PROMPT } from '../js/nutriai.js';
+import { validateNutri, geminiNutri, mergeEst, NUTRI_PROMPT, fillMeals, mealUnknowns } from '../js/nutriai.js';
 import { item, totals, labelIngr } from '../js/ingredients.js';
 
 const fake = (obj, seen = []) => async (url, init) => { seen.push({ url, init }); return { ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: JSON.stringify(obj) }] } }] }) }; };
@@ -48,4 +48,24 @@ test('추정은 내 재료에 들어가 영양이 0이 아니게 되고, 라벨 
   // 라벨 값이 있으면 추정이 덮지 않음
   assert.deepEqual(mergeEst(mine2, est, () => ++id), []);
   assert.equal(totals([item('A치킨', 100, 'g', mine2)]).kcal, 230);
+});
+
+test('기록한 끼니: 그때 0으로 들어간 재료를 추정값으로 더하고, AI·레시피로 이미 들어간 건 안 건드림', () => {
+  const mine = validateNutri({ items: { A치킨: { kcal: 250, p: 18, c: 12, f: 14 } } }, [{ name: 'A치킨', unit: 'g' }]);
+  const old = { id: 'm1', name: '치킨', qty: 1, kcal: 0, p: 0, c: 0, f: 0, water: 0, uses: [{ name: 'A치킨', qty: 200, unit: 'g' }] };
+  const mixed = { id: 'm2', name: '밥이랑', qty: 1, kcal: 300, p: 5.4, c: 66, f: 0.6, uses: [{ name: '밥', qty: 200, unit: 'g' }, { name: 'A치킨', qty: 100, unit: 'g' }] };
+  const ai = { id: 'm3', name: 'AI', qty: 1, kcal: 480, p: 30, c: 20, f: 28, uses: [{ name: 'A치킨', qty: 200, unit: 'g' }] };
+  const fresh = { id: 'm4', name: '새 기록', qty: 1, kcal: 0, p: 0, c: 0, f: 0, uses: [{ name: 'A치킨', qty: 100, unit: 'g' }], unk: ['A치킨'] };
+  const done = { id: 'm5', name: '다 앎', qty: 1, kcal: 250, p: 18, c: 12, f: 14, uses: [{ name: 'A치킨', qty: 100, unit: 'g' }], unk: [] };
+  const meals = [old, mixed, ai, fresh, done];
+  assert.deepEqual(mealUnknowns(meals, []).map((x) => x.name), ['A치킨']);
+  assert.equal(fillMeals(meals, mine), 4);
+  assert.deepEqual([old.kcal, old.p, old.est, old.unk], [500, 36, true, []]);
+  assert.ok(old.water > 0);
+  assert.equal(mixed.kcal, 550);
+  assert.deepEqual([ai.kcal, ai.est, ai.unk], [480, undefined, []]); // AI 합계는 그대로
+  assert.equal(fresh.kcal, 250);
+  assert.equal(done.kcal, 250);
+  assert.equal(fillMeals(meals, mine), 0); // 두 번 더하지 않음
+  assert.deepEqual(mealUnknowns(meals, mine), []);
 });
