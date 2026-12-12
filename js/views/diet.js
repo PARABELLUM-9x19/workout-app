@@ -653,6 +653,7 @@ export function cookView(slot) {
   const list = cookable(book, have, soon);
   const chips = pantry.filter(({ x }) => ck.sel.has(x.name)).map(({ x, d }) => `<button class="chip on" data-act="ckSel" data-name="${esc(x.name)}" aria-pressed="true" aria-label="${esc(x.name)} 빼기">${icoHtml(x)} ${esc(x.name)}${d != null && d <= soonN() ? ` <small>${expShort(d)}</small>` : ''} ✕</button>`).join('')
     + ck.extra.map((n) => `<button class="chip on" data-act="ckRm" data-name="${esc(n)}" aria-label="${esc(n)} 빼기">${esc(n)} ✕</button>`).join('');
+  const selNames = [...pantry.filter(({ x }) => ck.sel.has(x.name)).map(({ x }) => x.name), ...ck.extra], selN = selNames.length;
   const body = !book.length ? `<p class="muted small">레시피북이 비었어. <a href="#recipes">레시피</a>에서 인스타 링크를 가져오면 여기서 재료로 찾아줘.</p>`
     : !have.length ? `<p class="muted small">위에서 재료를 골라봐. 고른 재료를 많이 쓰는 레시피부터 보여줄게.</p>`
     : list.length ? `<p class="label">만들 수 있는 레시피 ${list.length}개 <span class="small muted">· 바로 만들 수 있는 것 먼저</span></p>${list.slice(0, ck.n).map(cookCard).join('')}
@@ -660,8 +661,9 @@ export function cookView(slot) {
     : '<p class="muted small">고른 재료로 만드는 레시피가 없어. 재료를 더 골라봐.</p>';
   return `<div class="row"><h2>재료로 만들기 <small class="muted">${slot}</small></h2><button class="icon" data-act="ckClose" aria-label="닫기">✕</button></div>
     <section class="card"><div class="row"><h3>${pantry.length ? '냉장고 재료' : '재료 고르기'}</h3><span class="small"><a href="#pantry">냉장고 ${pantry.length} ›</a></span></div>
-      ${pantry.length ? `<p class="small muted">기한 급한 거·넉넉한 거를 골라 뒀어 (${ck.sel.size}/${pantry.length}). 눌러서 빼고, 다른 재료는 아래에서 찾아 넣어.</p>` : '<p class="small muted">냉장고가 비었어. 있는 재료를 골라봐 (냉장고에 넣어 두면 다음부터 자동으로 골라져).</p>'}
-      <div class="chips wrap">${chips}</div>
+      ${pantry.length ? `<p class="small muted">기한 급한 거·넉넉한 거를 골라 뒀어 (${ck.sel.size}/${pantry.length}). 펼쳐서 눌러 빼고, 다른 재료는 아래에서 찾아 넣어.</p>` : '<p class="small muted">냉장고가 비었어. 있는 재료를 골라봐 (냉장고에 넣어 두면 다음부터 자동으로 골라져).</p>'}
+      ${selN ? `<details class="ck-fold" data-fold="ckchips" ${foldOpen.has('ckchips') ? 'open' : ''}><summary><b>고른 재료 ${selN}</b> <span class="small muted">${esc(selNames.slice(0, 3).join(', '))}${selN > 3 ? ' …' : ''}</span></summary>
+      <div class="chips wrap">${chips}</div></details>` : ''}
       <form data-submit="ckType" class="row-in"><input type="search" name="q" placeholder="재료 더 넣기 (예: 두부, ㄷㅂ)" data-input="ckQ" value="${esc(ck.q)}" autocomplete="off"><button>넣기</button></form>
       <div id="ckSug" class="chips wrap">${ckSug()}</div>
       <p class="small muted">소금·간장·식용유 같은 양념은 집에 있다고 치고 개수에서 뺐어.</p></section>
