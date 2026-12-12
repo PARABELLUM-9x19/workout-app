@@ -108,10 +108,10 @@ export function validatePlan(res, plan, { dbOpts = null, step = 2, isDb = () => 
 const parse = (text) => JSON.parse(String(text).replace(/^\s*```(?:json)?\s*|\s*```\s*$/g, ''));
 
 // 키·모델 순서대로 시도. 성공하면 { result, model, key(1부터) }
-export async function askGemini(input, keys, { fetchImpl = fetch, timeout = 30000 } = {}) {
+export async function askGemini(input, keys, { fetchImpl = fetch, timeout = 30000, prompt = PROMPT } = {}) {
   if (!keys.length) throw new Error('제미나이 키가 없어');
   const body = JSON.stringify({
-    systemInstruction: { parts: [{ text: PROMPT }] },
+    systemInstruction: { parts: [{ text: prompt }] },
     contents: [{ role: 'user', parts: [{ text: JSON.stringify(input) }] }],
     generationConfig: { responseMimeType: 'application/json', temperature: 0.3 },
   });
