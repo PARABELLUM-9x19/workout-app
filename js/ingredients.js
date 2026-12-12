@@ -468,8 +468,13 @@ export function searchNames(items, q, nameOf = (x) => x.name) {
   return (items ?? []).filter((x) => hits.every((h) => h(nameOf(x))))
     .sort((a, b) => !head(a) - !head(b) || nameOf(a).length - nameOf(b).length || nameOf(a).localeCompare(nameOf(b)));
 }
-// 냉장고 재료 검색 (재료 바꿔 끼우기)
+// 가진 재료 검색 (재료 바꿔 끼우기). 냉장·냉동·실온 다 봄 (pantry 하나에 storage로 나뉨)
 export const searchPantry = (pantry, q) => searchNames(pantry, q);
+// 대체 후보: 지금 줄과 이름 같은 건 빼고, 뺀 게 있으면 same으로 알려 줌 ("지금 넣은 것뿐" 안내용)
+export function swapCandidates(pantry, q, cur) {
+  const all = searchPantry(pantry, q);
+  return { rows: all.filter((y) => y.name !== cur), same: all.filter((y) => y.name === cur) };
+}
 // 재료 줄을 냉장고 재료(name)로 바꿔 끼움: 양·단위는 그대로, 영양은 새 이름 기준(내 재료 라벨 → 영양표).
 // 내 재료 라벨이 다른 단위로만 있으면 그 단위로 환산. 새 이름 영양을 모르면 원래 줄 영양을 '추정'으로 유지 (0으로 떨어지지 않게)
 export function swapItem(x, name, mine = []) {
