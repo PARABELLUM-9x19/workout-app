@@ -6,7 +6,7 @@ import { renameStock, nutritionTargets, mealMenus, mealAt, mealProtein, mealsOn,
 import { sendAiRequest, syncOn, sync, runAiNow, aiRun } from '../sync.js';
 import { resize } from '../photos.js';
 import { geminiKeys } from '../aiplan.js';
-import { geminiNutri, mergeEst, fillMeals, mealUnknowns } from '../nutriai.js';
+import { geminiNutri, mergeEst, fillMeals, mealUnknowns, geminiLabel, geminiRecheck, recheckDue, LABEL_UNITS } from '../nutriai.js';
 import { shopLeft, toggleGot, checkout, shopPool, shopSuggest, addToShop, shopStorage } from '../shopping.js';
 import { SHELVES, RSHELVES, shelvesOf, STORAGES, storageOf, warnable, guessStorage, shelfOf, lookOf, ICON_GROUPS, fillOf, isLow, expLevel } from '../fridge.js';
 import { extractUrls, newUrls, importRequests, hasContent, needsCaption, parseUses } from '../share.js';
@@ -782,7 +782,7 @@ export function buildView() {
       <ol class="small">${r.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>
       ${b.serv && b.serv !== 1 ? '<p class="small muted">글 속 숫자는 원본 기준이야. 실제 양은 아래 재료 줄을 봐.</p>' : ''}${r.source ? `<p class="small"><a href="${esc(r.source)}" target="_blank" rel="noopener">원본 보기</a></p>` : ''}</details>` : ''}
     <section class="card">${b.items.length ? `<p class="small muted" id="bDoneN">넣은 재료 ${nDone}/${b.items.length}</p>` : ''}${b.items.map((x, i) => `<div class="ing ${x.qty ? '' : 'off'} ${done.has(x.name) ? 'cooked' : ''}" id="bRow${i}">
-        <div class="ing-top"><button class="ck" data-act="bDone" data-i="${i}" aria-pressed="${done.has(x.name)}" aria-label="${esc(x.name)} 넣음">${done.has(x.name) ? '✓' : ''}</button><span class="ing-nm"><button id="bNm${i}" class="ingredient-link stk-${stockOf(x)}" data-act="bSwapOpen" data-i="${i}" aria-label="${esc(x.name)} 다른 재료로 바꾸기">${esc(x.name)}</button>${x.est || !x.per ? ` <button class="tag" data-act="bNewIngr" data-name="${esc(x.name)}" data-unit="${esc(x.unit)}" aria-label="${esc(x.name)} 라벨 값 넣기">${x.est ? '추정' : '영양 모름'}</button>` : ''}${stgTag(x)}${x.blank ? ' <span class="tag warn">레시피에 양 없음</span>' : ''}${x.qty && unitGuess(x.name, x.unit) ? ' <span class="tag">환산 추정</span>' : ''}</span>
+        <div class="ing-top"><button class="ck" data-act="bDone" data-i="${i}" aria-pressed="${done.has(x.name)}" aria-label="${esc(x.name)} 넣음">${done.has(x.name) ? '✓' : ''}</button><span class="ing-nm"><button id="bNm${i}" class="ingredient-link stk-${stockOf(x)}" data-act="bSwapOpen" data-i="${i}" aria-label="${esc(x.name)} 다른 재료로 바꾸기">${esc(x.name)}</button>${x.est || x.srch || !x.per ? ` <button class="tag" data-act="bNewIngr" data-name="${esc(x.name)}" data-unit="${esc(x.unit)}" aria-label="${esc(x.name)} 라벨 값 넣기">${x.est ? '추정' : x.srch ? '검색' : '영양 모름'}</button>` : ''}${stgTag(x)}${x.blank ? ' <span class="tag warn">레시피에 양 없음</span>' : ''}${x.qty && unitGuess(x.name, x.unit) ? ' <span class="tag">환산 추정</span>' : ''}</span>
           <span class="small muted" id="bLine${i}">${lineOf(x)}</span></div>
         <div class="ing-ctl"><button class="icon" data-act="bStep" data-hold="1" data-i="${i}" data-d="-1" aria-label="${esc(x.name)} 줄이기">−</button>
           <label class="ing-q"><input id="bIn${i}" inputmode="decimal" value="${fmtN(x.qty)}" data-change="bQty" data-i="${i}" aria-label="${esc(x.name)} 양"><select data-change="bUnit" data-i="${i}" aria-label="${esc(x.name)} 단위">${unitOpts(x.name, x.unit).map((u) => `<option value="${esc(u)}" ${u === x.unit ? 'selected' : ''}>${esc(UNIT_LABEL[u] ?? u)}</option>`).join('')}</select></label>
@@ -791,9 +791,11 @@ export function buildView() {
       <p class="label">재료 추가</p>
       <input type="search" placeholder="재료 검색 (초성 OK)" data-input="bQ" value="${esc(b.q)}" autocomplete="off">
       <div id="bList" class="chips wrap">${ingList()}</div>
-      <details class="small" ${b.newName ? 'open' : ''}><summary>라벨 값으로 재료 추가 (포장 제품)</summary>
-        <form data-submit="bLabel"><div class="row2"><input name="name" placeholder="이름 (예: 프로틴바)" value="${esc(b.newName ?? '')}" required><div class="row-in"><input name="base" inputmode="decimal" placeholder="기준 양" value="100"><select name="unit">${['g', 'ml', '개', '팩', '스쿱', '장'].map((u) => `<option ${u === b.newUnit ? 'selected' : ''}>${u}</option>`).join('')}</select></div></div>
-          <div class="grid4"><input name="kcal" inputmode="decimal" placeholder="kcal" required><input name="p" inputmode="decimal" placeholder="단백질g"><input name="c" inputmode="decimal" placeholder="탄수g"><input name="f" inputmode="decimal" placeholder="지방g"></div>
+      <details class="small" ${b.newName || b.lab ? 'open' : ''}><summary>라벨 값으로 재료 추가 (포장 제품)</summary>
+        ${geminiKeys().length ? `<label class="filebtn tint-label ${labBusy ? 'off' : ''}">${labBusy ? '제미나이가 읽는 중…' : '📷 성분표 사진'}<input type="file" accept="image/*" capture="environment" data-change="bLabPhoto" hidden ${labBusy ? 'disabled' : ''}></label>` : ''}
+        ${b.lab ? '<p class="small warn">사진에서 읽은 값이야. 맞는지 보고 넣어</p>' : ''}
+        <form data-submit="bLabel"><div class="row2"><input name="name" placeholder="이름 (예: 프로틴바)" value="${esc(b.newName ?? '')}" required><div class="row-in"><input name="base" inputmode="decimal" placeholder="기준 양" value="${esc(b.lab?.base ?? 100)}"><select name="unit">${LABEL_UNITS.map((u) => `<option ${u === b.newUnit ? 'selected' : ''}>${u}</option>`).join('')}</select></div></div>
+          <div class="grid4">${[['kcal', 'kcal'], ['p', '단백질g'], ['c', '탄수g'], ['f', '지방g']].map(([k, ph]) => `<input name="${k}" inputmode="decimal" placeholder="${ph}" value="${esc(b.lab?.[k] ?? '')}" ${k === 'kcal' ? 'required' : ''}>`).join('')}</div>
           <p class="small muted">라벨의 “100g당”이면 기준 100g, “1개당”이면 기준 1개. 내 재료로 저장돼서 다음부터 검색돼. 추정값이 있던 재료는 이 값으로 바뀌어.</p>
           <button class="tint">재료로 넣기</button></form></details></section>
     <section class="card">
@@ -811,8 +813,19 @@ const sumHtml = (t, unknown) => `<p class="hero">${t.kcal.toLocaleString()}<smal
   <div class="sum-row"><span><b>${t.p}</b>g 단백질</span><span><b>${t.c}</b>g 탄수</span><span><b>${t.f}</b>g 지방</span><span><b>${t.w}</b>ml 수분</span></div>
   ${unknown ? `<p class="small warn">영양 모르는 재료 ${unknown}개는 0으로 계산돼. ${geminiKeys().length ? '제미나이로 추정하거나 라벨 값으로 넣어.' : '라벨 값으로 넣거나, 나 › 자동 동기화에 제미나이 키를 넣으면 추정해 줘.'}</p>
     ${geminiKeys().length ? `<button class="tint" data-act="bEst" ${estBusy ? 'disabled' : ''}>${estBusy ? '제미나이가 찾는 중…' : '제미나이로 영양 채우기'}</button>` : ''}` : ''}`;
-// 제미나이 영양 추정 중인지 (화면에만, 저장 안 함)
-let estBusy = false;
+// 제미나이 영양 추정·성분표 읽는 중인지 (화면에만, 저장 안 함)
+let estBusy = false, labBusy = false;
+const b64 = async (blob) => { const u = new Uint8Array(await blob.arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
+// 제미나이 돌 때 같이(하루 한 번): 추정 재료를 검색으로 다시 확인해서 실제 값으로. 화면 재료 줄도 바꿈
+export function recheckEst() {
+  const s = store.state;
+  if (!geminiKeys().length || !recheckDue(s)) return;
+  geminiRecheck((s.myIngr ??= []), uid).then((got) => {
+    if (got?.length && ui.b) ui.b.items = ui.b.items.map((x) => { if (!got.includes(x.name) || !x.est) return x; const y = item(x.name, x.qty, x.unit, s.myIngr); const { est, ...z } = x; return y.srch ? { ...z, per: y.per, srch: true } : x; });
+    if (got?.length) toast(`${got.join(', ')} 영양은 검색해서 실제 값으로 바꿨어`);
+    commit();
+  }).catch((e) => { console.warn('제미나이 추정 다시 확인 실패', e); s.settings.estChk = null; });
+}
 // 추정값을 내 재료에 넣고, 지금 화면 재료 줄·이미 기록한 끼니(그때 0으로 들어간 재료)에도 채움. 넣은 이름들 반환
 function applyEst(ests) {
   const s = store.state;
@@ -840,7 +853,7 @@ function estMany(wants) {
     if (!added.length) return;
     toast(`${added.join(', ')} 영양은 제미나이 추정으로 채웠어`);
     commit();
-  }).catch((e) => console.warn('제미나이 영양 추정 실패', e)).finally(() => wants.forEach((w) => estPending.delete(w.name)));
+  }).catch((e) => console.warn('제미나이 영양 추정 실패', e)).finally(() => { wants.forEach((w) => estPending.delete(w.name)); recheckEst(); });
 }
 // 식단 화면: 이미 기록한 끼니 중 영양 0으로 들어간 재료를 채움. 아는 추정값은 바로, 모르는 건 그 날 끼니만 제미나이에 (재료당 한 번)
 let mealFilled = false;
@@ -1243,7 +1256,7 @@ export const dietActions = {
     render();
     autoEst(name, unit);
   },
-  bNewIngr({ name, unit }) { ui.b.newName = name; ui.b.newUnit = unit; ui.b.q = ''; render(); },
+  bNewIngr({ name, unit }) { ui.b.newName = name; ui.b.newUnit = unit; ui.b.q = ''; delete ui.b.lab; render(); },
   // 영양 모르는 재료를 제미나이가 이름으로 추정 → 내 재료에 '추정'으로 저장하고 지금 줄에 채움
   async bEst() {
     const b = ui.b;
@@ -1263,6 +1276,27 @@ export const dietActions = {
     } finally {
       estBusy = false;
       commit();
+      recheckEst();
+    }
+  },
+  // 성분표 사진 → 제미나이가 읽어 폼에 채움 (확인하고 '재료로 넣기' 눌러야 저장)
+  async bLabPhoto(_, el) {
+    const file = el.files[0];
+    el.value = '';
+    if (!file || !ui.b || labBusy) return;
+    labBusy = true; render();
+    try {
+      const lab = await geminiLabel({ mime: 'image/jpeg', data: await b64(await resize(file, 1600)) });
+      if (!lab) return toast('제미나이 키가 없어');
+      ui.b.lab = lab;
+      if (!ui.b.newName && lab.name) ui.b.newName = lab.name;
+      ui.b.newUnit = lab.unit;
+    } catch (e) {
+      console.warn('성분표 읽기 실패', e);
+      toast(/못 읽|이상/.test(e.message) ? `${e.message}. 표가 잘 보이게 다시 찍어줘` : '제미나이가 실패했어. 잠깐 뒤 다시 해봐');
+    } finally {
+      labBusy = false;
+      render();
     }
   },
   bLabel(_, f) {
@@ -1274,9 +1308,9 @@ export const dietActions = {
     s.myIngr.push({ id: uid(), ...ing });
     // 화면에 이미 있는 같은 재료(영양 모름·추정)는 라벨 값으로 바꿈, 없으면 새로 넣음
     const same = ui.b.items.filter((x) => x.name === ing.name && x.unit === ing.unit);
-    if (same.length) for (const x of same) { x.per = { ...ing.per1 }; delete x.est; }
+    if (same.length) for (const x of same) { x.per = { ...ing.per1 }; delete x.est; delete x.srch; }
     else ui.b.items.push(item(ing.name, Number(g('base')) || 1, ing.unit, s.myIngr));
-    delete ui.b.newName; delete ui.b.newUnit;
+    delete ui.b.newName; delete ui.b.newUnit; delete ui.b.lab;
     commit();
   },
   bName(_, el) { ui.b.name = el.value; },

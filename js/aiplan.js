@@ -105,15 +105,21 @@ export function validatePlan(res, plan, { dbOpts = null, step = 2, isDb = () => 
   return { note: typeof res.note === 'string' ? res.note.trim().slice(0, 160) : '', items };
 }
 
-const parse = (text) => JSON.parse(String(text).replace(/^\s*```(?:json)?\s*|\s*```\s*$/g, ''));
+// 검색(그라운딩) 켜면 JSON 모드를 못 써서 글 속에 섞여 올 수 있음 → 처음 { ~ 마지막 } 만 잘라서도 시도
+export const parse = (text) => {
+  const t = String(text).replace(/^\s*```(?:json)?\s*|\s*```\s*$/g, '');
+  try { return JSON.parse(t); } catch (e) { const a = t.indexOf('{'), b = t.lastIndexOf('}'); if (a < 0 || b <= a) throw e; return JSON.parse(t.slice(a, b + 1)); }
+};
 
-// 키·모델 순서대로 시도. 성공하면 { result, model, key(1부터) }
-export async function askGemini(input, keys, { fetchImpl = fetch, timeout = 30000, prompt = PROMPT } = {}) {
+// 키·모델 순서대로 시도. 성공하면 { result, model, key(1부터), sources }
+// image: { mime, data(base64) } 사진 같이 보냄. search: 구글 검색 그라운딩 켬 (sources = 찾아본 웹 페이지 [{ uri, title }])
+export async function askGemini(input, keys, { fetchImpl = fetch, timeout = 30000, prompt = PROMPT, image = null, search = false } = {}) {
   if (!keys.length) throw new Error('제미나이 키가 없어');
   const body = JSON.stringify({
     systemInstruction: { parts: [{ text: prompt }] },
-    contents: [{ role: 'user', parts: [{ text: JSON.stringify(input) }] }],
-    generationConfig: { responseMimeType: 'application/json', temperature: 0.3 },
+    contents: [{ role: 'user', parts: [...(image ? [{ inlineData: { mimeType: image.mime, data: image.data } }] : []), { text: JSON.stringify(input) }] }],
+    ...(search ? { tools: [{ google_search: {} }] } : {}),
+    generationConfig: { ...(search ? {} : { responseMimeType: 'application/json' }), temperature: search ? 0.1 : 0.3 },
   });
   let last = null;
   for (const model of MODELS) for (let i = 0; i < keys.length; i++) {
@@ -123,7 +129,8 @@ export async function askGemini(input, keys, { fetchImpl = fetch, timeout = 3000
       if (!res.ok) { last = new Error(`${model} 키${i + 1}: ${res.status}`); continue; }
       const j = await res.json();
       const text = (j.candidates?.[0]?.content?.parts ?? []).filter((p) => !p.thought).map((p) => p.text ?? '').join('');
-      return { result: parse(text), model, key: i + 1 };
+      const sources = (j.candidates?.[0]?.groundingMetadata?.groundingChunks ?? []).map((c) => c.web).filter((w) => w?.uri).map(({ uri, title }) => ({ uri, title: title ?? '' }));
+      return { result: parse(text), model, key: i + 1, sources };
     } catch (e) { last = e; } finally { clearTimeout(t); }
   }
   throw last ?? new Error('제미나이 실패');

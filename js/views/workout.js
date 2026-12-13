@@ -30,6 +30,7 @@ import { benchLine } from '../bench.js';
 import { isNative, scheduleRest, cancelRest } from '../native.js';
 import { nutritionTargets, mealsOn, dayTotals } from '../nutrition.js';
 import { geminiKeys, geminiPlan } from '../aiplan.js';
+import { geminiRecheck, recheckDue } from '../nutriai.js';
 
 const draft = {}; // 종목별 입력 중인 값
 const workW = {}; // 본세트 전에 직접 바꾼 작업 무게 (워밍업 기록 뒤에도 계획 무게로 안 돌아가게)
@@ -97,6 +98,10 @@ function planRequest(s) {
     planAi.busy = false;
     toast(res ? '제미나이가 내일 운동 짰어' : '제미나이 응답이 없어서 앱 규칙대로 짰어');
     commit();
+    // 제미나이 돈 김에(하루 한 번) 추정으로 둔 재료 영양을 검색해서 실제 값으로
+    if (!recheckDue(s)) return;
+    geminiRecheck((s.myIngr ??= []), uid).then((got) => { if (got?.length) toast(`${got.join(', ')} 영양은 검색해서 실제 값으로 바꿨어`); commit(); })
+      .catch((e) => { console.warn('제미나이 추정 다시 확인 실패', e); s.settings.estChk = null; });
   });
 }
 

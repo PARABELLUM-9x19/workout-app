@@ -94,3 +94,88 @@ export function mealUnknowns(meals, mine) {
   }
   return out;
 }
+
+// ---------- 영양성분표 사진 → 라벨 값 (제미나이가 읽음). 확인 화면(라벨 값 폼)에 채워서 사용자가 넣음 ----------
+export const LABEL_UNITS = ['g', 'ml', '개', '팩', '스쿱', '장'];
+export const LABEL_PROMPT = `너는 한국 식품 영양성분표를 읽는 사람이야. 사진의 영양성분표(영양정보) 값을 그대로 옮겨.
+표에 적힌 기준(예: "100g당", "총 내용량 300g당", "1개(30g)당", "1회 제공량 200ml당") 중 하나를 골라 그 기준 값으로.
+"100g당"·"100ml당"이 있으면 그걸 우선. 기준이 g·ml면 unit은 g·ml, base는 그 숫자. "1개당"처럼 개수 기준이면 unit은 개·팩·스쿱·장 중 맞는 것, base는 개수.
+제품 이름이 보이면 name에(브랜드 빼고 짧게), 안 보이면 빈 문자열. 사진에 없는 값을 지어내지 마.
+출력은 JSON 하나만: {"name":"","base":숫자,"unit":"g","kcal":숫자,"p":단백질g,"c":탄수화물g,"f":지방g}
+영양성분표가 안 보이거나 못 읽으면 {"error":"이유"}`;
+
+// 결과 검증 → 폼에 넣을 값 { name, base, unit, kcal, p, c, f }. 못 읽었거나 말 안 되면 throw
+export function validateLabel(res) {
+  if (!res || typeof res !== 'object' || res.error) throw new Error('성분표를 못 읽었어');
+  const u = String(res.unit ?? '').trim();
+  const unit = LABEL_UNITS.includes(u) ? u : /^(ml|mL|밀리)/.test(u) ? 'ml' : /^(g|그램)$/.test(u) || !u ? 'g' : '개'; // 봉·컵 같은 건 개로
+  const base = Number(res.base) > 0 ? Number(res.base) : (unit === 'g' || unit === 'ml' ? 100 : 1);
+  const [kcal, p, c, f] = ['kcal', 'p', 'c', 'f'].map((k) => Number(res[k] ?? 0));
+  if (![kcal, p, c, f].every((v) => Number.isFinite(v) && v >= 0) || base > 5000 || (kcal === 0 && p + c + f === 0)) throw new Error('성분표를 못 읽었어');
+  if (unit === 'g' || unit === 'ml') {
+    const k = 100 / base;
+    if (kcal * k > 950 || (p + c + f) * k > 105) throw new Error('읽은 값이 이상해');
+  }
+  const r1 = (x) => Math.round(x * 10) / 10;
+  return { name: typeof res.name === 'string' ? res.name.trim().slice(0, 40) : '', base, unit, kcal: Math.round(kcal), p: r1(p), c: r1(c), f: r1(f) };
+}
+// image: { mime, data(base64) }. 키 없으면 null
+export async function geminiLabel(image, opts = {}) {
+  const keys = opts.keys ?? geminiKeys();
+  if (!keys.length) return null;
+  const out = await askGemini({ task: '이 사진의 영양성분표를 읽어줘' }, keys, { ...opts, prompt: LABEL_PROMPT, image });
+  return validateLabel(out.result);
+}
+
+// ---------- 추정값 다시 확인: 제미나이가 구글 검색으로 실제 제품 영양성분표를 찾아 바꿈 ----------
+// 찾으면 est 빼고 srch(검색) 표시. 못 찾으면 추정 그대로 두고 chk(확인한 때) 적어서 한동안 다시 안 물음. 라벨 값(est·srch 아님)은 절대 안 건드림
+export const SEARCH_PROMPT = `너는 한국 식품 영양 전문가야. 입력은 영양을 추정만 해 둔 재료·제품 이름과 단위 목록이야.
+구글 검색으로 각 제품의 실제 영양성분표 값(제조사·쇼핑몰 상세페이지·식약처 식품영양성분 DB)을 찾아.
+브랜드 제품이면 그 제품 값, 일반 식재료면 식약처 DB 값. 냉동·가공 제품은 포장 그대로(조리 전) 기준. 단위가 g이면 100g당, ml이면 100ml당 값.
+단위가 g·ml가 아니면(개, 팩, 봉 등) 100g당 값과 함께 그 단위 1개의 무게 g(unitG)도 줘.
+검색해서 찾은 것만 넣고, 못 찾았거나 확실하지 않은 건 빼(추측 금지).
+출력은 JSON 하나만:
+{"items":{"<입력 이름 그대로>":{"kcal":숫자,"p":단백질g,"c":탄수g,"f":지방g,"unitG":숫자(필요할 때만)}}}`;
+export const RECHECK_MAX = 5; // 한 번에 물어볼 재료 수
+export const RECHECK_AGAIN = 14 * 864e5; // 못 찾은 건 2주 뒤에 다시
+
+// 다시 확인할 재료 [{ name, unit }] (이름당 하나, g 말고 다른 단위가 있으면 그걸로 물어서 1개 무게도 받음)
+export function recheckWants(mine, now = new Date(), max = RECHECK_MAX) {
+  const by = new Map();
+  for (const x of mine ?? []) {
+    if (!x.est || (x.chk && now - new Date(x.chk) < RECHECK_AGAIN)) continue;
+    const u = by.get(x.name);
+    if (!u || u === 'g') by.set(x.name, x.unit);
+  }
+  return [...by].slice(0, max).map(([name, unit]) => ({ name, unit }));
+}
+// 검색 결과를 내 재료에 반영. 바뀐 이름들 반환
+export function applySearch(mine, found, wants, mkId, now = new Date()) {
+  const got = new Set();
+  for (const e of found) {
+    const i = mine.findIndex((x) => x.name === e.name && x.unit === e.unit);
+    if (i >= 0 && !mine[i].est) continue; // 라벨 값·이미 검색한 값
+    const { est, ...v } = e;
+    if (i >= 0) mine.splice(i, 1, { id: mine[i].id, ...v, srch: true }); else mine.push({ id: mkId(), ...v, srch: true });
+    got.add(e.name);
+  }
+  for (const x of mine) if (x.est && wants.some((w) => w.name === x.name) && !got.has(x.name)) x.chk = now.toISOString();
+  return [...got];
+}
+// 한 번 돌리기. 키 없거나 할 게 없으면 null, 성공하면 바뀐 이름들. 실패는 throw (그때는 chk 안 적음)
+export async function geminiRecheck(mine, mkId, opts = {}) {
+  const keys = opts.keys ?? geminiKeys();
+  const now = opts.now ?? new Date();
+  const wants = recheckWants(mine, now);
+  if (!keys.length || !wants.length) return null;
+  const out = await askGemini({ items: wants }, keys, { ...opts, prompt: SEARCH_PROMPT, search: true });
+  const found = out.sources?.length ? validateNutri(out.result, wants) : []; // 검색을 실제로 안 했으면 못 찾은 걸로
+  return applySearch(mine, found, wants, mkId, now);
+}
+// 제미나이 돌 때 같이: 하루 한 번만 (settings.estChk = 날짜)
+export function recheckDue(state, now = new Date()) {
+  const d = now.toISOString().slice(0, 10);
+  if (state.settings?.estChk === d || !recheckWants(state.myIngr, now).length) return false;
+  (state.settings ??= {}).estChk = d;
+  return true;
+}
