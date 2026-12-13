@@ -6,7 +6,8 @@ import { renameStock, nutritionTargets, mealMenus, mealAt, mealProtein, mealsOn,
 import { sendAiRequest, syncOn, sync, runAiNow, aiRun } from '../sync.js';
 import { resize } from '../photos.js';
 import { geminiKeys } from '../aiplan.js';
-import { searchImages, urlToIcon } from '../imgsearch.js';
+import { searchImages } from '../imgsearch.js';
+import { makeIcon } from '../emojify.js';
 import { foodIcon, emojiIcon } from '../foodicon.js';
 import { geminiNutri, mergeEst, fillMeals, mealUnknowns, geminiLabel, geminiRecheck, recheckDue, LABEL_UNITS } from '../nutriai.js';
 import { shopLeft, toggleGot, checkout, shopPool, shopSuggest, addToShop, shopStorage } from '../shopping.js';
@@ -457,13 +458,11 @@ function groupTile(g) {
     <span class="ft-name">${esc(g.cat)}</span><span class="ft-bot"><span class="ft-q">${q}</span>${wx ? expBadge(wx, g.d) : ''}</span></button>`;
 }
 const icoHtml = (x) => (x.img ? `<img class="ico-img" src="${x.img}" alt="">` : foodIcon(x.name, lookOf(x)[1], !!x.icon));
-// 사진 → 64px 정사각 JPEG(약 2~4KB)로 줄여 저장
-const shrink = (file) => new Promise((ok, no) => { const im = new Image(), u = URL.createObjectURL(file); im.onload = () => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), m = Math.min(im.width, im.height); g.drawImage(im, (im.width - m) / 2, (im.height - m) / 2, m, m, 0, 0, 64, 64); URL.revokeObjectURL(u); ok(c.toDataURL('image/jpeg', 0.7)); }; im.onerror = no; im.src = u; });
 // 냉장고 칸 팝업(#sheet): 수량 −/+·직접 입력, 기한, 다 먹음. #main 밖이라 재고가 바뀌어 화면이 다시 그려져도 안 닫힘
 let stockSheet = null, stockEditing = false, groupSheet = null;
 const secOpen = new Set(); // 식재료 화면에서 '전체 N개'로 펼친 칸
 // 아이콘 사진 찾기 (칸 팝업 안): { id, q: 검색어, busy, urls }
-let icoFind = null;
+let icoFind = null, icoMake = null; // icoMake: 사진 → 이모지 만드는 중인 재고 id
 async function runFind(id, q) {
   icoFind = { id, q, busy: true, urls: [] }; refreshStock();
   let urls = [];
@@ -478,6 +477,18 @@ const icoFindHtml = (x) => {
     <div class="ico-res">${f.busy ? '<span class="small muted">찾는 중…</span>' : f.urls.length ? f.urls.map((u) => `<button class="ico-r" data-act="icoUse" data-id="${x.id}" data-u="${esc(u)}" aria-label="이 사진으로"><img src="${esc(u)}" alt="" loading="lazy"></button>`).join('') : '<span class="small muted">못 찾았어. 다른 말로 찾아봐.</span>'}</div>
     <p class="small muted">구글에서 고른 사진은 길게 눌러 저장한 뒤 📷 사진으로 넣어.</p></div>`;
 };
+// 고른 사진(주소·파일) → 제미나이 3D 이모지, 안 되면 스티커. 원본 사진은 옆 칩으로 바꿔 쓸 수 있게 alt에
+async function toIcon(id, src, fail) {
+  const x0 = store.state.pantry.find((y) => y.id === id); if (!x0 || icoMake) return;
+  const name = x0.name;
+  icoMake = id; icoFind = null; refreshStock();
+  try {
+    const r = await makeIcon(src, name);
+    setIcon(store.state, name, { img: r.img, alt: r.alt }); commit();
+    toast(r.by === 'gemini' ? `${name} 이모지로 바꿈` : `제미나이 그림이 안 돼서 스티커로 만들었어${r.why ? ` (${r.why})` : ''}`);
+  } catch { toast(fail); }
+  icoMake = null; refreshStock();
+}
 // 대분류 묶음 팝업: 제품별 양·기한, 누르면 그 제품 팝업
 const groupItems = (cat) => (store.state.pantry ?? []).filter((x) => storageOf(x) === (ui.stg ?? 'fridge') && sameIngr(catOf(x), cat))
   .map((x) => ({ x, d: expDays(x.exp, today()) })).sort((a, b) => (a.d ?? 1e9) - (b.d ?? 1e9) || a.x.name.localeCompare(b.x.name));
@@ -519,7 +530,7 @@ function openStock(id) {
       <div id="catSug" class="chips wrap"></div>
       <p class="small muted">레시피에 대분류 이름이 나오면 이 재료에서 빠져. 비우면 묶지 않아.</p>
       <label class="small muted">칸 <select data-change="stockShelf" data-id="${x.id}" aria-label="${esc(x.name)} 칸">${shelvesOf(storageOf(x)).map(([k, l, ic]) => `<option value="${k}" ${k === lookOf(x)[0] ? 'selected' : ''}>${ic} ${l}</option>`).join('')}</select></label>
-      <div class="small muted">아이콘</div><div class="ico-cur"><span class="chip on">${icoHtml(x)}</span><button class="chip ${icoFind?.id === x.id ? 'on' : ''}" data-act="icoFind" data-id="${x.id}">🔍 찾기</button><label class="chip">📷 사진<input type="file" accept="image/*" hidden data-change="stockImg" data-id="${x.id}"></label>${x.icon || x.img ? `<button class="chip" data-act="stockIcon" data-id="${x.id}" data-v="">자동</button>` : ''}</div>${icoFindHtml(x)}
+      <div class="small muted">아이콘</div><div class="ico-cur">${icoMake === x.id ? '<span class="chip on small">✨ 만드는 중…</span>' : `<span class="chip on">${icoHtml(x)}</span>${x.img && x.alt ? `<button class="chip" data-act="icoSwap" data-id="${x.id}" aria-label="다른 쪽 그림으로"><img class="ico-img" src="${x.alt}" alt=""></button>` : ''}`}<button class="chip ${icoFind?.id === x.id ? 'on' : ''}" data-act="icoFind" data-id="${x.id}">🔍 찾기</button><label class="chip">📷 사진<input type="file" accept="image/*" hidden data-change="stockImg" data-id="${x.id}"></label>${x.icon || x.img ? `<button class="chip" data-act="stockIcon" data-id="${x.id}" data-v="">자동</button>` : ''}</div>${icoFindHtml(x)}
       <details class="ico-fold" data-fold="ico" ${foldOpen.has('ico') ? 'open' : ''}><summary class="small">아이콘 바꾸기</summary><div class="ico-groups">${ICON_GROUPS.map(([g, es]) => `<div class="small muted">${g}</div><div class="ico-pick">${es.map((e) => `<button class="chip ${!x.img && lookOf(x)[1] === e ? 'on' : ''}" data-act="stockIcon" data-id="${x.id}" data-v="${e}" aria-label="${e}">${emojiIcon(e)}</button>`).join('')}</div>`).join('')}</div></details>
       <label class="small muted">단위 <select data-change="stockUnit" data-id="${x.id}" aria-label="${esc(x.name)} 단위">${[...new Set([x.unit, ...UNITS])].map((u) => `<option ${u === x.unit ? 'selected' : ''}>${u}</option>`).join('')}</select></label>
       <label class="small muted">위치 <select data-change="stockStorage" data-id="${x.id}" aria-label="${esc(x.name)} 보관 위치">${STORAGES.map(([k, l, ic]) => `<option value="${k}" ${k === storageOf(x) ? 'selected' : ''}>${ic} ${l}</option>`).join('')}</select></label>
@@ -1091,14 +1102,11 @@ export const dietActions = {
   stockAdd(_, f) { const name = String(f.get('name')).trim(), stg = f.get('storage') || guessStorage(name); changeStock((store.state.pantry ??= []), name, Number(f.get('qty')) || 1, f.get('unit'), uid, f.get('exp') || undefined, stg); ui.stg = stg; commit(); autoEst(name, f.get('unit')); },
   stockShelf({ id }, el) { const x = store.state.pantry.find((y) => y.id === id); if (x) { x.shelf = el.value; commit(); toast(`${x.name} → ${shelvesOf(storageOf(x)).find((o) => o[0] === el.value)[1]}`); } refreshStock(); },
   stockIcon({ id, v }) { const x = store.state.pantry.find((y) => y.id === id); if (x) { setIcon(store.state, x.name, { icon: v }); commit(); } refreshStock(); },
-  async stockImg({ id }, el) { const x = store.state.pantry.find((y) => y.id === id), f = el.files?.[0]; if (!x || !f) return; try { setIcon(store.state, x.name, { img: await shrink(f) }); commit(); } catch { toast('사진을 못 읽었어'); } refreshStock(); },
+  stockImg({ id }, el) { const f = el.files?.[0]; if (f) toIcon(id, f, '사진을 못 읽었어'); },
+  icoSwap({ id }) { const x = store.state.pantry.find((y) => y.id === id); if (x?.img && x.alt) { setIcon(store.state, x.name, { img: x.alt, alt: x.img }); commit(); } refreshStock(); },
   icoFind({ id }) { const x = store.state.pantry.find((y) => y.id === id); if (!x) return; if (icoFind?.id === id) { icoFind = null; refreshStock(); } else runFind(id, x.name); },
   icoFindQ({ id }, el) { if (el.value.trim()) runFind(id, el.value.trim()); },
-  async icoUse({ id, u }) {
-    const x = store.state.pantry.find((y) => y.id === id); if (!x || !u) return;
-    try { setIcon(store.state, x.name, { img: await urlToIcon(u) }); icoFind = null; commit(); toast(`${x.name} 아이콘 바꿈`); } catch { toast('이 사진은 못 가져왔어. 다른 걸 골라봐'); }
-    refreshStock();
-  },
+  icoUse({ id, u }) { if (u) toIcon(id, u, '이 사진은 못 가져왔어. 다른 걸 골라봐'); },
   stockUnit({ id }, el) { const x = store.state.pantry.find((y) => y.id === id); if (x) { x.unit = el.value; commit(); } refreshStock(); },
   stockExp({ id }, el) { const x = store.state.pantry.find((y) => y.id === id); if (el.value) x.exp = el.value; else delete x.exp; commit(); refreshStock(); },
   fridgePick({ id }) { foldOpen.delete('ico'); icoFind = null; openStock(id); },

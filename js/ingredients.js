@@ -436,7 +436,7 @@ export function syncLinks(state) {
     if (!x.name || !(x.icon || x.img)) continue;
     let l = linkOf(state, x.name);
     if (!l) L.push((l = { id: norm(x.name), name: String(x.name).trim() }));
-    if (!l.icon && !l.img) { if (x.img) l.img = x.img; else l.icon = x.icon; }
+    if (!l.icon && !l.img) { if (x.img) { l.img = x.img; if (x.alt) l.alt = x.alt; } else l.icon = x.icon; }
   }
   // 2) 기억을 재고 칸에: 새로 산 칸에 다시 붙임 (같은 이름 칸끼리도 맞춤). 칸에서 직접 고른 대분류는 안 덮음
   for (const x of P) {
@@ -445,7 +445,7 @@ export function syncLinks(state) {
     for (const a of l.aliases ?? []) if (!(x.recipeAliases ??= []).includes(a)) x.recipeAliases.push(a);
     if (x.recipeAliases && !x.recipeAliases.length) delete x.recipeAliases;
     if (typeof l.cat === 'string' && typeof x.cat !== 'string') x.cat = l.cat;
-    if (!x.icon && !x.img) { if (l.img) x.img = l.img; else if (l.icon) x.icon = l.icon; }
+    if (!x.icon && !x.img) { if (l.img) { x.img = l.img; if (l.alt) x.alt = l.alt; } else if (l.icon) x.icon = l.icon; }
   }
   return state;
 }
@@ -473,15 +473,14 @@ export function setCat(state, name, cat) {
   if (l) l.cat = cat;
 }
 // 아이콘 고름(이모지 icon / 사진 img, 둘 다 없으면 자동으로): 같은 이름 칸 모두·기억에 같은 값 → 다 먹고 다시 사도 그 아이콘
-export function setIcon(state, name, { icon, img } = {}) {
-  for (const x of state.pantry ?? []) if (norm(x.name) === norm(name)) {
-    delete x.icon; delete x.img;
-    if (img) x.img = img; else if (icon) x.icon = icon;
-  }
+// alt: 사진에서 만든 아이콘의 다른 쪽(원본 사진 ↔ 이모지). 칩 하나로 둘을 바꿔 씀
+export function setIcon(state, name, { icon, img, alt } = {}) {
+  const put = (o) => { delete o.icon; delete o.img; delete o.alt; if (img) { o.img = img; if (alt) o.alt = alt; } else if (icon) o.icon = icon; };
+  for (const x of state.pantry ?? []) if (norm(x.name) === norm(name)) put(x);
   const L = (state.ingrLinks ??= []);
   let l = linkOf(state, name);
   if (!l && (icon || img)) L.push((l = { id: norm(name), name: String(name).trim() }));
-  if (l) { delete l.icon; delete l.img; if (img) l.img = img; else if (icon) l.icon = icon; }
+  if (l) put(l);
   dropEmpty(state);
 }
 const dropEmpty = (state) => { state.ingrLinks = (state.ingrLinks ?? []).filter((l) => l.aliases?.length || typeof l.cat === 'string' || l.no?.length || l.icon || l.img); };
