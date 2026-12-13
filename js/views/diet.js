@@ -10,7 +10,7 @@ import { geminiNutri, mergeEst, fillMeals, mealUnknowns, geminiLabel, geminiRech
 import { shopLeft, toggleGot, checkout, shopPool, shopSuggest, addToShop, shopStorage } from '../shopping.js';
 import { SHELVES, RSHELVES, shelvesOf, STORAGES, storageOf, warnable, guessStorage, shelfOf, lookOf, ICON_GROUPS, fillOf, isLow, expLevel } from '../fridge.js';
 import { extractUrls, newUrls, importRequests, hasContent, needsCaption, parseUses } from '../share.js';
-import { previewDeduct, gramsOf, item, totals, recipeItems, mineItems, labelIngr, searchIngr, searchRecipes, matcher, cookable, stillMissing, bookIngrs, isStaple, sameIngr, pantryMatch, rankPantry, searchPantry, swapCandidates, searchNames, swapItem, myIngrOf, INGREDIENTS, stepOf as ingStep, findIngr, deductPantry, scaleUses, scaleQty, unitOpts, unitGuess, convertUnit, UNIT_LABEL, catOf, groupByCat, stockItems } from '../ingredients.js';
+import { previewDeduct, gramsOf, item, totals, recipeItems, mineItems, labelIngr, searchIngr, searchRecipes, matcher, cookable, stillMissing, bookIngrs, isStaple, sameIngr, pantryMatch, rankPantry, searchPantry, swapCandidates, searchNames, swapItem, myIngrOf, INGREDIENTS, stepOf as ingStep, findIngr, deductPantry, scaleUses, scaleQty, unitOpts, unitGuess, convertUnit, UNIT_LABEL, catOf, groupByCat, stockItems, setCat, forgetCat, forgetLink } from '../ingredients.js';
 
 const SLOTS = ['아침', '점심', '저녁', '간식'];
 const ui = { stg: 'fridge', ck: null, serv: {}, day: null, q: '', rq: '', rn: 20, fav: false, all: false, meal: null, talk: false, b: null, edit: null, link: null, bookOrder: null };
@@ -1055,10 +1055,10 @@ export const dietActions = {
   fridgePick({ id }) { foldOpen.delete('ico'); openStock(id); },
   fridgeGroup({ c }) { openGroup(c); },
   // 칸에서 나가면 저장. 칩을 누르는 중일 수 있어서 창 다시 그리기는 조금 늦춤
-  stockCat({ id }, el) { const x = store.state.pantry.find((y) => y.id === id); if (x && (x.cat ?? '') !== el.value.trim()) { x.cat = el.value.trim(); commit(); toast(x.cat ? `${x.name} → ${x.cat}` : `${x.name} 대분류 없음`); } clearTimeout(catTimer); catTimer = setTimeout(refreshStock, 300); },
+  stockCat({ id }, el) { const x = store.state.pantry.find((y) => y.id === id); if (x && (x.cat ?? '') !== el.value.trim()) { setCat(store.state, x.name, el.value.trim()); commit(); toast(x.cat ? `${x.name} → ${x.cat}` : `${x.name} 대분류 없음`); } clearTimeout(catTimer); catTimer = setTimeout(refreshStock, 300); },
   stockCatQ({ id }, el) { const box = document.getElementById('catSug'); if (box) box.innerHTML = catSug(id, el.value); },
-  stockCatPick({ id, v }) { clearTimeout(catTimer); const x = store.state.pantry.find((y) => y.id === id); if (x) { x.cat = v; commit(); toast(`${x.name} → ${v}`); } refreshStock(); },
-  stockCatAuto({ id }) { const x = store.state.pantry.find((y) => y.id === id); if (x) { delete x.cat; commit(); } refreshStock(); },
+  stockCatPick({ id, v }) { clearTimeout(catTimer); const x = store.state.pantry.find((y) => y.id === id); if (x) { setCat(store.state, x.name, v); commit(); toast(`${x.name} → ${v}`); } refreshStock(); },
+  stockCatAuto({ id }) { const x = store.state.pantry.find((y) => y.id === id); if (x) { forgetCat(store.state, x.name); commit(); } refreshStock(); },
   stgTab({ k }) { ui.stg = k; render(); },
   fridgeQ(_, el) { ui.fq = el.value; const p = el.selectionStart; el.blur(); render(); const n = document.querySelector('.fridge-q'); if (n) { n.focus(); n.setSelectionRange(p, p); } },
   shelfFold({ k }) { const f = readFold(); f[k] ? delete f[k] : (f[k] = 1); try { localStorage.setItem('fitlog.fold', JSON.stringify(f)); } catch {} render(); },
@@ -1178,7 +1178,7 @@ export const dietActions = {
   },
   stockLinkRemove({ id, name }) {
     const x = store.state.pantry.find((y) => y.id === id);
-    if (x) { x.recipeAliases = (x.recipeAliases ?? []).filter((a) => a !== name); if (!x.recipeAliases.length) delete x.recipeAliases; }
+    if (x) forgetLink(store.state, x.name, name);
     commit(); stockLinkSheet();
   },
   recipeMore() { ui.rn += 20; commit(); },
