@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { snapView, restoreView } from '../js/keepview.js';
+import { snapView, restoreView, sameView } from '../js/keepview.js';
 
 // 가짜 화면: [태그, 글자, 위치(top), 펼침]
 const el = ([tagName, text, top, open]) => ({ tagName, open, dataset: {}, textContent: text, querySelector: () => null, getBoundingClientRect: () => ({ top, bottom: top + 50 }) });
@@ -23,4 +23,28 @@ test('위에 내용이 늘어도 보던 덩어리가 같은 높이에 오게 스
 test('같은 덩어리를 못 찾으면 스크롤 안 함', () => {
   const before = page([['H3', '오늘', 10]]);
   assert.equal(restoreView(page([['H3', '다른 화면', 10]]), snapView(before)), 0);
+});
+
+// 가짜 DOM 노드: 비교용 key와 입력칸 목록
+const node = (key) => ({ isEqualNode: (o) => o.key === key, key });
+const root = (keys, fields = []) => ({ childNodes: keys.map(node), querySelectorAll: () => fields });
+
+test('똑같은 화면이면 다시 안 그림', () => {
+  assert.equal(sameView(root(['a', 'b']), root(['a', 'b'])), true);
+});
+
+test('내용이 바뀌었거나 개수가 다르면 다시 그림', () => {
+  assert.equal(sameView(root(['a', 'b']), root(['a', 'c'])), false);
+  assert.equal(sameView(root(['a', 'b']), root(['a'])), false);
+});
+
+test('입력칸에 적다 만 게 있으면 다시 그림 (예전처럼 비움)', () => {
+  const typed = { tagName: 'INPUT', type: 'search', value: '양파', defaultValue: '' };
+  const clean = { tagName: 'INPUT', type: 'search', value: '', defaultValue: '' };
+  assert.equal(sameView(root(['a'], [typed]), root(['a'])), false);
+  assert.equal(sameView(root(['a'], [clean]), root(['a'])), true);
+  const box = { tagName: 'INPUT', type: 'checkbox', checked: true, defaultChecked: false };
+  assert.equal(sameView(root(['a'], [box]), root(['a'])), false);
+  const sel = { tagName: 'SELECT', options: [{ selected: false, defaultSelected: true }, { selected: true, defaultSelected: false }] };
+  assert.equal(sameView(root(['a'], [sel]), root(['a'])), false);
 });

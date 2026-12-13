@@ -18,7 +18,7 @@ import { setupActions } from './views/setup.js';
 import { coachView, coachActions } from './views/coach.js';
 import { intervalView, intervalActions } from './views/interval.js';
 import { dietView, dietAddView, cookView, buildView, recipesView, pantryView, shopView, dietActions, queueImport } from './views/diet.js';
-import { snapView, restoreView } from './keepview.js';
+import { snapView, restoreView, sameView } from './keepview.js';
 
 const actions = { ...pickerActions, ...exInfoActions, ...workoutActions, ...historyActions, ...routineActions, ...exerciseActions, ...statsActions, ...meActions, ...setupActions, ...coachActions, ...intervalActions, ...dietActions };
 const $main = document.getElementById('main');
@@ -33,10 +33,15 @@ let drawn = null; // 마지막으로 그린 화면 (해시)
 function render() {
   const [name, arg] = location.hash.slice(1).split('/');
   const route = routes[name] ? name : 'today';
-  const same = drawn === location.hash, snap = same ? snapView($main) : null;
-  $main.innerHTML = pickerOpen() ? pickerView() : routes[route](arg);
+  const html = pickerOpen() ? pickerView() : routes[route](arg);
+  const same = drawn === location.hash, t = document.createElement('template');
+  t.innerHTML = html;
+  if (!same || !sameView($main, t.content)) {
+    const snap = same ? snapView($main) : null;
+    $main.innerHTML = html;
+    if (snap) { const dy = restoreView($main, snap); if (dy) window.scrollBy(0, dy); }
+  }
   drawn = location.hash;
-  if (snap) { const dy = restoreView($main, snap); if (dy) window.scrollBy(0, dy); }
   document.body.dataset.route = route;
   const tab = tabOf[route] ?? route;
   document.querySelectorAll('nav a').forEach((a) => a.classList.toggle('on', a.hash === `#${tab}`));
