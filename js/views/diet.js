@@ -276,20 +276,25 @@ export function recipesView() {
     ${importCard()}`;
 }
 
-function stockLinkSheet() {
-  if (!ui.link) return;
-  const { name, q } = ui.link, box = document.getElementById('sheet');
+// 검색 결과만 따로: 입력 중엔 이것만 다시 그려야 한글 조합(ㅍ+ㅏ→파)이 안 끊김
+function linkRes() {
+  const { name, q } = ui.link;
   const isLinked = (x) => (x.recipeAliases ?? []).includes(name);
   const linked = (store.state.pantry ?? []).filter(isLinked).map((x) => ({ x }));
   const hits = searchPantry(store.state.pantry, q); // 초성·단어 맞는 것 먼저, 그다음 글자 겹치는 것
   const candidates = [...hits, ...rankPantry(store.state.pantry, q).map(({ x }) => x).filter((x) => !hits.includes(x))].filter((x) => !isLinked(x)).slice(0, 12).map((x) => ({ x }));
+  return `${linked.length ? `<p class="small label">현재 연결</p>${linked.map(({ x }) => `<div class="row"><span>${esc(x.name)}</span><button class="ghost" data-act="stockLinkRemove" data-id="${x.id}" data-name="${esc(name)}">연결 해제</button></div>`).join('')}` : ''}
+      ${!q.trim() ? '<p class="small muted">가진 재료 이름을 쳐봐. 초성도 돼.</p>' : candidates.length ? `<div class="chips wrap">${candidates.map(({ x }) => `<button class="chip" data-act="stockLinkSave" data-id="${x.id}">${STORAGES.find((z) => z[0] === storageOf(x))[2]} ${esc(x.name)} · ${fmtQ(x)}</button>`).join('')}</div>` : '<p class="small muted">겹치는 이름이 없어. 검색어를 바꿔봐.</p>'}`;
+}
+function stockLinkSheet() {
+  if (!ui.link) return;
+  const { name, q } = ui.link, box = document.getElementById('sheet');
   box.innerHTML = `<button class="sheet-bg" data-act="noteClose" aria-label="닫기"></button>
     <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetT">
       <div class="row"><h3 id="sheetT">${esc(name)} 연결</h3><button class="icon" data-act="noteClose" aria-label="닫기">✕</button></div>
       <p class="small muted">가진 재료(냉장·냉동·실온)에서 찾아서 골라. 고른 재료만 다음부터 이 이름과 연결돼.</p>
       <input type="search" data-input="stockLinkQ" value="${esc(q)}" placeholder="재료 이름 검색" autocomplete="off">
-      ${linked.length ? `<p class="small label">현재 연결</p>${linked.map(({ x }) => `<div class="row"><span>${esc(x.name)}</span><button class="ghost" data-act="stockLinkRemove" data-id="${x.id}" data-name="${esc(name)}">연결 해제</button></div>`).join('')}` : ''}
-      ${!q.trim() ? '<p class="small muted">가진 재료 이름을 쳐봐. 초성도 돼.</p>' : candidates.length ? `<div class="chips wrap">${candidates.map(({ x }) => `<button class="chip" data-act="stockLinkSave" data-id="${x.id}">${STORAGES.find((z) => z[0] === storageOf(x))[2]} ${esc(x.name)} · ${fmtQ(x)}</button>`).join('')}</div>` : '<p class="small muted">겹치는 이름이 없어. 검색어를 바꿔봐.</p>'}
+      <div id="linkRes">${linkRes()}</div>
     </div>`;
   box.hidden = false; document.body.classList.add('sheet-on');
 }
@@ -546,7 +551,7 @@ export function pantryView() {
   return `<div class="row"><h1 class="hello">냉장고</h1><span><a class="icon" href="#me/fridge" aria-label="냉장고 설정"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg></a><button class="icon" data-act="dietBack" aria-label="닫기">✕</button></span></div>
     <input type="search" class="fridge-q" placeholder="재료 이름 검색" data-input="fridgeQ" value="${esc(ui.fq ?? '')}" autocomplete="off" aria-label="재료 이름 검색">
     <div class="fridge-sum">${bad ? `<span class="fs bad">${bad} 지남·내일까지</span>` : ''}${soon ? `<span class="fs soon">${soon} ${soonN()}일 안에</span>` : ''}${low ? `<span class="fs low">${low} 얼마 안 남음</span>` : ''}${!bad && !soon && !low && pantry.length ? '<span class="fs ok">다 넉넉해</span>' : ''}<a class="small" href="#recipes">레시피북 보기 ›</a></div>
-    ${tab}<div class="stg-pane" data-swipe="stg">${body}</div>
+    <div id="fridgeBody">${tab}<div class="stg-pane" data-swipe="stg">${body}</div></div>
     <p class="small muted fridge-legend"><i class="dot ok"></i>넉넉 <i class="dot soon"></i>${soonN()}일 안 <i class="dot bad"></i>지남·내일까지 · 칸 눌러서 수량·기한·위치 고쳐 (좌우로 밀면 냉장·냉동·실온)${stg === 'room' ? ' · 실온은 기한 경고 안 해' : ''}</p>
     ${(() => { const xs = noteShown((r) => r.from === 'pantry'); const w = xs.filter((r) => r.status === 'sent' || r.status === 'queued').length; return aiFold('pantry', 'AI 반영 내역', noteResults((r) => r.from === 'pantry'), { wait: w, fresh: xs.filter((r) => r.status === 'done' && !r.read).length }); })()}
     <section class="card"><div class="row"><h3>넣기</h3><div class="seg-s">${[['fridge', '재고에 넣기'], ['shop', '살 것 목록']].map(([k, l]) => `<button class="${mode === k ? 'on' : ''}" data-act="addMode" data-m="${k}">${l}</button>`).join('')}</div></div>
@@ -1065,7 +1070,8 @@ export const dietActions = {
   stockCatPick({ id, v }) { clearTimeout(catTimer); const x = store.state.pantry.find((y) => y.id === id); if (x) { setCat(store.state, x.name, v); commit(); toast(`${x.name} → ${v}`); } refreshStock(); },
   stockCatAuto({ id }) { const x = store.state.pantry.find((y) => y.id === id); if (x) { forgetCat(store.state, x.name); commit(); } refreshStock(); },
   stgTab({ k }) { ui.stg = k; render(); },
-  fridgeQ(_, el) { ui.fq = el.value; const p = el.selectionStart; el.blur(); render(); const n = document.querySelector('.fridge-q'); if (n) { n.focus(); n.setSelectionRange(p, p); } },
+  // 입력칸은 그대로 두고 칸·탭만 바꿔야 한글 조합이 안 끊김
+  fridgeQ(_, el) { ui.fq = el.value; const t = document.createElement('template'); t.innerHTML = pantryView(); const nb = t.content.getElementById('fridgeBody'); document.getElementById('fridgeBody')?.replaceWith(nb); },
   shelfFold({ k }) { const f = readFold(); f[k] ? delete f[k] : (f[k] = 1); try { localStorage.setItem('fitlog.fold', JSON.stringify(f)); } catch {} render(); },
   stockStorage({ id }, el) { const x = store.state.pantry.find((y) => y.id === id); if (x) { x.storage = el.value; ui.stg = el.value; toast(`${x.name} → ${STORAGES.find((o) => o[0] === el.value)?.[1]}`); commit(); } closeStock(); },
   // 냉장고에서 말로·사진으로 넣기: 말로 적기(note)와 같은 길. 사진이면 같은 이름 .jpg를 AI가 읽어 재고에 + 로 넣음
@@ -1173,7 +1179,7 @@ export const dietActions = {
   recipeMeal({ v }) { ui.meal = v; render(); },
   recipeQ(_, el) { ui.rq = el.value; ui.rn = 20; document.getElementById('bookList').innerHTML = bookList(); },
   stockLinkOpen({ name }) { ui.link = { name, q: name }; stockLinkSheet(); },
-  stockLinkQ(_, el) { ui.link.q = el.value; stockLinkSheet(); const q = document.querySelector('[data-input="stockLinkQ"]'); q?.focus(); q?.setSelectionRange(q.value.length, q.value.length); },
+  stockLinkQ(_, el) { ui.link.q = el.value; const r = document.getElementById('linkRes'); if (r) r.innerHTML = linkRes(); },
   stockLinkSave({ id }) {
     const x = store.state.pantry.find((y) => y.id === id), name = ui.link?.name;
     if (!x || !name) return;
