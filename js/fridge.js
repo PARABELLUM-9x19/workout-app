@@ -31,7 +31,7 @@ export function shelfOf(name) {
   return g ? [a[0], g[1]] : a;
 }
 
-// 내가 직접 고른 칸(x.shelf)·아이콘(x.icon 이모지 / x.img 작은 사진)이 있으면 자동 분류보다 우선
+// 내가 직접 고른 칸(x.shelf)·아이콘(x.icon 이모지)이 있으면 자동 분류보다 우선
 export const lookOf = (x) => { const a = shelfOf(x.name), L = shelvesOf(storageOf(x)); return [L.some((s) => s[0] === x.shelf) ? x.shelf : storageOf(x) === 'room' ? roomShelfOf(x.name) : a[0], x.icon || a[1]]; };
 // 아이콘 고르기용 (분류별): 이모지는 3D 그림, '#이름'은 그린 그림 (foodicon.js)
 export const ICON_GROUPS = [

@@ -69,17 +69,11 @@ test('기억은 기기끼리 동기화로 합쳐짐', () => {
 test('아이콘은 이름으로 기억: 다 먹고 다시 사도 같은 아이콘, 자동으로 하면 기억도 지움', async () => {
   const { setIcon } = await import('../js/ingredients.js');
   const s = { pantry: [{ id: 'a', name: '대파', qty: 1, unit: '개' }] };
-  setIcon(s, '대파', { img: 'data:image/jpeg;base64,AA' });
-  assert.equal(s.pantry[0].img, 'data:image/jpeg;base64,AA');
+  setIcon(s, '대파', { icon: '🌿' });
+  assert.equal(s.pantry[0].icon, '🌿');
   s.pantry = [{ id: 'b', name: '대파', qty: 2, unit: '개' }];
   syncLinks(s);
-  assert.equal(s.pantry[0].img, 'data:image/jpeg;base64,AA');
-  setIcon(s, '대파', { img: 'data:E', alt: 'data:R' }); // 사진으로 만든 이모지 + 원본
-  s.pantry = [{ id: 'c', name: '대파', qty: 1, unit: '개' }];
-  syncLinks(s);
-  assert.equal(s.pantry[0].img, 'data:E'); assert.equal(s.pantry[0].alt, 'data:R');
-  setIcon(s, '대파', { icon: '🌿' });
-  assert.equal(s.pantry[0].icon, '🌿'); assert.equal(s.pantry[0].img, undefined); assert.equal(s.pantry[0].alt, undefined);
+  assert.equal(s.pantry[0].icon, '🌿');
   setIcon(s, '대파', {});
   assert.equal(s.pantry[0].icon, undefined);
   assert.equal((s.ingrLinks ?? []).length, 0);
@@ -87,15 +81,15 @@ test('아이콘은 이름으로 기억: 다 먹고 다시 사도 같은 아이�
   assert.equal(s.pantry[0].icon, undefined);
 });
 
-test('사진 찾기: 위키백과 대표 사진 먼저, 영어 문서 이름으로 공용 사진 더 찾음', async () => {
-  const { searchImages } = await import('../js/imgsearch.js');
-  const calls = [];
-  const fake = async (host, p) => {
-    calls.push([host, p.gsrsearch]);
-    if (host === 'ko.wikipedia.org') return { query: { pages: { 1: { index: 2, thumbnail: { source: 'https://x/b.jpg' } }, 2: { index: 1, thumbnail: { source: 'https://x/a.jpg' }, langlinks: [{ '*': 'Welsh onion' }] } } } };
-    return { query: { pages: { 9: { index: 1, imageinfo: [{ thumburl: 'https://x/c.jpg' }] }, 8: { index: 2, imageinfo: [{ thumburl: 'https://x/a.jpg' }] } } } };
+test('예전 사진 아이콘(img·alt)은 저장할 때 지워져 자동 아이콘으로, 고른 3D 아이콘은 그대로', () => {
+  const s = {
+    pantry: [{ id: 'a', name: '대파', qty: 1, unit: '개', img: 'data:E', alt: 'data:R' }, { id: 'b', name: '두부', qty: 1, unit: '개', icon: '🧀' }],
+    ingrLinks: [{ id: '대파', name: '대파', img: 'data:E', alt: 'data:R' }, { id: '양파', name: '양파', img: 'data:X', aliases: ['양파'] }],
   };
-  assert.deepEqual(await searchImages('대파', fake), ['https://x/a.jpg', 'https://x/b.jpg', 'https://x/c.jpg']);
-  assert.equal(calls[1][1], 'Welsh onion filetype:bitmap');
-  assert.deepEqual(await searchImages('  ', fake), []);
+  syncLinks(s);
+  assert.equal(s.pantry[0].img, undefined); assert.equal(s.pantry[0].alt, undefined); assert.equal(s.pantry[0].icon, undefined);
+  assert.equal(s.pantry[1].icon, '🧀');
+  assert.ok(!JSON.stringify(s).includes('data:'));
+  assert.deepEqual(s.ingrLinks.map((l) => l.id).sort(), ['두부', '양파']); // 사진만 있던 기억은 없어짐
 });
+

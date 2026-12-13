@@ -105,6 +105,7 @@ export function seedPopular(s) {
 }
 
 export function load() {
+  localStorage.removeItem('hordeJobs'); // 지운 AI Horde 아이콘 기능이 남긴 작업 목록
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) return migrate(JSON.parse(raw));
