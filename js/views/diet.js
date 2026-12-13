@@ -359,20 +359,27 @@ function bookList() {
     + (hit.length > ui.rn ? `<button class="big ghost" data-act="recipeMore">더 보기 (${hit.length - ui.rn}개 남음)</button>` : '');
 }
 
+// 못 가져온 링크: 레시피북에 들어왔거나, 캡션 붙여 다시 보낸 중이거나, ✕로 뺀 건 숨김
+function failedLinks(imp, wait) {
+  const busy = new Set(wait.flatMap((r) => r.urls ?? [])), have = new Set((store.state.recipes ?? []).map((x) => x.source));
+  return imp.filter((r) => r.status === 'done').flatMap((r) => r.result?.failed ?? []).filter((f) => !f.hide && !have.has(f.url) && !busy.has(f.url));
+}
+
 // 인스타 등에서 공유한 링크 → 레시피북. 인스타는 서버에서 못 읽어서 캡션·댓글 글이나 스크린샷을 같이 줘야 정리돼
 function importCard() {
   const imp = reqs('import');
   const wait = imp.filter((r) => r.status === 'queued' || r.status === 'sent');
   const stuck = wait.filter((r) => needsCaption(r));
   const pending = wait.filter((r) => !stuck.includes(r)).reduce((n, r) => n + Math.max(r.urls.length, 1), 0);
-  const failed = imp.filter((r) => r.status === 'done').flatMap((r) => r.result?.failed ?? []).filter((f) => !(store.state.recipes ?? []).some((x) => x.source === f.url)); // 다시 보내서 들어온 건 숨김
+  const failed = failedLinks(imp, wait);
   const link = (u) => (/^https?:/.test(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace(/^https:\/\/(www\.)?/, ''))}</a>` : esc(u));
   return `<section class="card"><h3>레시피 가져오기</h3>
     <p class="small muted">인스타는 서버가 못 읽어. 링크랑 같이 <b>캡션이나 댓글을 복사해서 붙여넣거나</b> 레시피가 보이는 <b>스크린샷</b>을 올려줘. 그러면 바로 레시피북에 정리돼.</p>
     ${pending ? `<p class="small">가져오는 중 ${pending}개${syncOn() ? '' : ' · 나 탭에서 동기화를 연결해야 보내져'}</p>` : ''}
     ${stuck.length ? `<p class="small warn">캡션이나 댓글이 필요해 ${stuck.length}개</p>${stuck.map((r) => `<form data-submit="importFix" data-id="${r.id}" class="stack"><p class="small">${link(r.urls[0] ?? '')}</p><textarea name="text" rows="3" placeholder="캡션·댓글 붙여넣기"></textarea><div class="row-in"><input type="file" name="shot" accept="image/*"><button>다시 보내기</button></div></form>`).join('')}` : ''}
-    ${failed.length ? `<details><summary class="small warn">못 가져온 링크 ${failed.length}개</summary><ul class="small">${failed.slice(-10).map((f) => `<li>${link(f.url)} ${esc(f.reason ?? '')}</li>`).join('')}</ul></details>` : ''}
-    <form data-submit="importLink" class="stack">
+    ${failed.length ? `<details><summary class="small warn">못 가져온 링크 ${failed.length}개</summary>${failed.slice(-10).map((f) => `<div class="imp-fail"><span class="small">${link(f.url)}</span>
+      <div class="chips">${/^https?:/.test(f.url) ? `<a class="chip" href="${esc(f.url)}" target="_blank" rel="noopener">↗ 열기</a>` : ''}<button class="chip" data-act="importRetry" data-url="${esc(f.url)}">📋 캡션 붙이기</button><button class="chip" data-act="importDrop" data-url="${esc(f.url)}" aria-label="목록에서 빼기">✕</button></div></div>`).join('')}</details>` : ''}
+    <form data-submit="importLink" class="stack" id="impForm">
       <input name="url" inputmode="url" placeholder="링크 (없어도 돼)">
       <textarea name="text" rows="3" placeholder="캡션·댓글 붙여넣기 (여러 번 이어 붙여도 돼)"></textarea>
       <div class="row-in"><input type="file" name="shot" accept="image/*"><button>가져오기</button></div>
@@ -1189,6 +1196,21 @@ export const dietActions = {
     const url = extractUrls(f.get('url'))[0] ?? null, text = String(f.get('text') ?? '').trim(), shot = f.get('shot');
     if (String(f.get('url')).trim() && !url) return toast('링크를 못 찾았어');
     await sendImport(url, text, shot?.size ? shot : null);
+  },
+  // 못 가져온 링크: 아래 칸에 링크 채우고 캡션 칸으로 (붙여넣고 가져오기만 누르면 됨)
+  importRetry({ url }) {
+    const f = document.getElementById('impForm');
+    if (!f) return;
+    const t = f.elements.text;
+    f.elements.url.value = url;
+    t.scrollIntoView({ block: 'center' });
+    t.focus();
+  },
+  importDrop({ url }) {
+    const hit = reqs('import').flatMap((r) => r.result?.failed ?? []).filter((x) => x.url === url);
+    hit.forEach((x) => { x.hide = true; });
+    commit();
+    toast('목록에서 뺐어', () => { hit.forEach((x) => { delete x.hide; }); commit(); });
   },
   async importFix({ id }, f) {
     const r = store.state.aiReqs.find((x) => x.id === id), shot = f.get('shot');
