@@ -33,3 +33,15 @@ export function restoreView(root, snap) {
   }
   return dy;
 }
+
+// 다시 그릴 내용이 지금 화면과 똑같으면 아예 안 건드림 (동기화·AI 확인이 15초마다 그려도 화면·스크롤바가 가만히 있게).
+// 입력칸에 적다 만 글자·고친 선택이 있으면 예전처럼 다시 그림
+const dirty = (el) => (el.type === 'checkbox' || el.type === 'radio' ? el.checked !== el.defaultChecked
+  : el.tagName === 'SELECT' ? [...el.options].some((o) => o.selected !== o.defaultSelected)
+  : el.type !== 'file' && el.value !== el.defaultValue);
+export function sameView(root, next) {
+  const a = root.childNodes, b = next.childNodes;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (!a[i].isEqualNode(b[i])) return false;
+  return ![...root.querySelectorAll('input, textarea, select')].some(dirty);
+}

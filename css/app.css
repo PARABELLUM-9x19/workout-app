@@ -12,6 +12,7 @@
 }
 * { box-sizing: border-box; }
 html, body { -webkit-tap-highlight-color: transparent; overscroll-behavior-y: none; overflow-x: clip; }
+html { scrollbar-gutter: stable; } /* PC: 냉동 0처럼 짧은 칸·팝업에서 스크롤바가 생겼다 없어지며 화면이 옆으로 밀리지 않게 */
 body {
   margin: 0; color: var(--fg);
   background: radial-gradient(120% 55% at 50% -12%, rgba(46,230,166,.16), transparent 60%) fixed, var(--bg);
