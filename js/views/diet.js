@@ -7,7 +7,8 @@ import { sendAiRequest, syncOn, sync, runAiNow, aiRun } from '../sync.js';
 import { resize } from '../photos.js';
 import { geminiKeys } from '../aiplan.js';
 import { searchImages } from '../imgsearch.js';
-import { makeIcon } from '../emojify.js';
+import { makeIcon, cleanEmoji } from '../emojify.js';
+import { hordeSubmit, hordeCancel, pollJobs, loadJobs, saveJobs, POLL } from '../horde.js';
 import { foodIcon, emojiIcon } from '../foodicon.js';
 import { geminiNutri, mergeEst, fillMeals, mealUnknowns, geminiLabel, geminiRecheck, recheckDue, LABEL_UNITS } from '../nutriai.js';
 import { shopLeft, toggleGot, checkout, shopPool, shopSuggest, addToShop, shopStorage } from '../shopping.js';
@@ -464,7 +465,41 @@ function groupTile(g) {
     <span class="ft-top"><span class="ft-ic" aria-hidden="true">${icoHtml(g.x)}</span><span class="ft-n">${g.items.length}종</span></span>
     <span class="ft-name">${esc(g.cat)}</span><span class="ft-bot"><span class="ft-q">${q}</span>${wx ? expBadge(wx, g.d) : ''}</span></button>`;
 }
-const icoHtml = (x) => (x.img ? `<img class="ico-img" src="${x.img}" alt="">` : foodIcon(x.name, lookOf(x)[1], !!x.icon));
+const icoHtml = (x) => (x.img ? `<img class="ico-img${drawingStk.has(x.img) ? ' drawing' : ''}" src="${x.img}" alt="">` : foodIcon(x.name, lookOf(x)[1], !!x.icon));
+// ---------- AI Horde: 스티커로 자리 지키고 이모지 그림 기다림 (창 닫아도, 앱 다시 열어도 이어서 확인) ----------
+let drawingStk = new Set(loadJobs().map((j) => j.stk)), hordeTimer = null; // 그리는 중인 스티커 → 아이콘이 반짝임
+const typing = () => document.activeElement?.matches?.('input:not([type=file]):not([type=checkbox]):not([type=radio]), textarea, select');
+const hordeLoop = () => { if (!hordeTimer && loadJobs().length) hordeTimer = setTimeout(hordeTick, POLL); };
+async function hordeTick() {
+  if (typing()) { hordeTimer = null; hordeLoop(); return; } // 입력 중엔 화면 안 바꿈 → 다음 바퀴에
+  const { left, done } = await pollJobs(loadJobs());
+  const ids = new Set([...left, ...done.map((d) => d.job)].map((j) => j.id));
+  saveJobs([...left, ...loadJobs().filter((j) => !ids.has(j.id))]); // 확인하는 사이 새로 맡긴 건 남김
+  drawingStk = new Set(loadJobs().map((j) => j.stk)); hordeTimer = null;
+  let changed = false;
+  for (const d of done) {
+    const x = (store.state.pantry ?? []).find((y) => y.img === d.job.stk); // 그새 아이콘 바꿨으면 안 덮음
+    if (!x) continue;
+    if (d.state === 'done') {
+      try { setIcon(store.state, x.name, { img: await cleanEmoji(d.img), alt: x.alt }); changed = true; toast(`${x.name} 이모지로 바꿈`); }
+      catch { toast(`${x.name} 이모지 그림을 못 읽었어. 스티커 그대로`); }
+    } else toast(`${x.name} 이모지는 못 그렸어 (${d.why}). 스티커 그대로`);
+  }
+  if (done.length) { if (changed) commit(); else render(); refreshStock(); }
+  hordeLoop();
+}
+async function startHorde(name, webp64, stk) {
+  const old = loadJobs().filter((j) => j.name === name);
+  old.forEach((j) => hordeCancel(j.id));
+  try {
+    const id = await hordeSubmit(webp64);
+    saveJobs([...loadJobs().filter((j) => j.name !== name), { name, id, t: Date.now(), stk }]);
+    drawingStk = new Set(loadJobs().map((j) => j.stk));
+    toast(`${name} 스티커로 먼저 바꿨어. 🎨 이모지 그리는 중`);
+    hordeLoop();
+  } catch (e) { toast(`스티커로 만들었어 (이모지 그림 맡기기 실패: ${e?.message || '인터넷'})`); }
+}
+hordeLoop();
 // 냉장고 칸 팝업(#sheet): 수량 −/+·직접 입력, 기한, 다 먹음. #main 밖이라 재고가 바뀌어 화면이 다시 그려져도 안 닫힘
 let stockSheet = null, stockEditing = false, groupSheet = null;
 const secOpen = new Set(); // 식재료 화면에서 '전체 N개'로 펼친 칸
@@ -484,7 +519,7 @@ const icoFindHtml = (x) => {
     <div class="ico-res">${f.busy ? '<span class="small muted">찾는 중…</span>' : f.urls.length ? f.urls.map((u) => `<button class="ico-r" data-act="icoUse" data-id="${x.id}" data-u="${esc(u)}" aria-label="이 사진으로"><img src="${esc(u)}" alt="" loading="lazy"></button>`).join('') : '<span class="small muted">못 찾았어. 다른 말로 찾아봐.</span>'}</div>
     <p class="small muted">구글에서 고른 사진은 길게 눌러 저장한 뒤 📷 사진으로 넣어.</p></div>`;
 };
-// 고른 사진(주소·파일) → 제미나이 3D 이모지, 안 되면 스티커. 원본 사진은 옆 칩으로 바꿔 쓸 수 있게 alt에
+// 고른 사진(주소·파일) → 제미나이 3D 이모지, 안 되면 스티커로 자리 지키고 AI Horde가 그려오면 바꿈. 원본 사진은 옆 칩으로 바꿔 쓸 수 있게 alt에
 async function toIcon(id, src, fail) {
   const x0 = store.state.pantry.find((y) => y.id === id); if (!x0 || icoMake) return;
   const name = x0.name;
@@ -492,7 +527,9 @@ async function toIcon(id, src, fail) {
   try {
     const r = await makeIcon(src, name);
     setIcon(store.state, name, { img: r.img, alt: r.alt }); commit();
-    toast(r.by === 'gemini' ? `${name} 이모지로 바꿈` : `제미나이 그림이 안 돼서 스티커로 만들었어${r.why ? ` (${r.why})` : ''}`);
+    if (r.by === 'gemini') toast(`${name} 이모지로 바꿈`);
+    else if (r.horde) await startHorde(name, r.horde, r.img); // 무료 AI Horde가 그려오면 바꿈
+    else toast(`제미나이 그림이 안 돼서 스티커로 만들었어${r.why ? ` (${r.why})` : ''}`);
   } catch { toast(fail); }
   icoMake = null; refreshStock();
 }
@@ -537,7 +574,7 @@ function openStock(id) {
       <div id="catSug" class="chips wrap"></div>
       <p class="small muted">레시피에 대분류 이름이 나오면 이 재료에서 빠져. 비우면 묶지 않아.</p>
       <label class="small muted">칸 <select data-change="stockShelf" data-id="${x.id}" aria-label="${esc(x.name)} 칸">${shelvesOf(storageOf(x)).map(([k, l, ic]) => `<option value="${k}" ${k === lookOf(x)[0] ? 'selected' : ''}>${ic} ${l}</option>`).join('')}</select></label>
-      <div class="small muted">아이콘</div><div class="ico-cur">${icoMake === x.id ? '<span class="chip on small">✨ 만드는 중…</span>' : `<span class="chip on">${icoHtml(x)}</span>${x.img && x.alt ? `<button class="chip" data-act="icoSwap" data-id="${x.id}" aria-label="다른 쪽 그림으로"><img class="ico-img" src="${x.alt}" alt=""></button>` : ''}`}<button class="chip ${icoFind?.id === x.id ? 'on' : ''}" data-act="icoFind" data-id="${x.id}">🔍 찾기</button><label class="chip">📷 사진<input type="file" accept="image/*" hidden data-change="stockImg" data-id="${x.id}"></label>${x.icon || x.img ? `<button class="chip" data-act="stockIcon" data-id="${x.id}" data-v="">자동</button>` : ''}</div>${icoFindHtml(x)}
+      <div class="small muted">아이콘</div><div class="ico-cur">${icoMake === x.id ? '<span class="chip on small">✨ 만드는 중…</span>' : `<span class="chip on">${icoHtml(x)}${drawingStk.has(x.img) ? ' 🎨' : ''}</span>${x.img && x.alt ? `<button class="chip" data-act="icoSwap" data-id="${x.id}" aria-label="다른 쪽 그림으로"><img class="ico-img" src="${x.alt}" alt=""></button>` : ''}`}<button class="chip ${icoFind?.id === x.id ? 'on' : ''}" data-act="icoFind" data-id="${x.id}">🔍 찾기</button><label class="chip">📷 사진<input type="file" accept="image/*" hidden data-change="stockImg" data-id="${x.id}"></label>${x.icon || x.img ? `<button class="chip" data-act="stockIcon" data-id="${x.id}" data-v="">자동</button>` : ''}</div>${icoFindHtml(x)}
       <details class="ico-fold" data-fold="ico" ${foldOpen.has('ico') ? 'open' : ''}><summary class="small">아이콘 바꾸기</summary><div class="ico-groups">${ICON_GROUPS.map(([g, es]) => `<div class="small muted">${g}</div><div class="ico-pick">${es.map((e) => `<button class="chip ${!x.img && lookOf(x)[1] === e ? 'on' : ''}" data-act="stockIcon" data-id="${x.id}" data-v="${e}" aria-label="${e}">${emojiIcon(e)}</button>`).join('')}</div>`).join('')}</div></details>
       <label class="small muted">단위 <select data-change="stockUnit" data-id="${x.id}" aria-label="${esc(x.name)} 단위">${[...new Set([x.unit, ...UNITS])].map((u) => `<option ${u === x.unit ? 'selected' : ''}>${u}</option>`).join('')}</select></label>
       <label class="small muted">위치 <select data-change="stockStorage" data-id="${x.id}" aria-label="${esc(x.name)} 보관 위치">${STORAGES.map(([k, l, ic]) => `<option value="${k}" ${k === storageOf(x) ? 'selected' : ''}>${ic} ${l}</option>`).join('')}</select></label>

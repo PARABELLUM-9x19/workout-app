@@ -752,6 +752,9 @@ details > summary.small { margin: 8px 0; cursor: pointer; }
 .stg-pick { display: flex; align-items: center; gap: 6px; margin: 4px 0 10px; }
 .stg-pick .chip { flex: 1; padding: 8px 4px; font-weight: 700; }
 .ico-img { width: 1.4em; height: 1.4em; border-radius: 6px; object-fit: cover; vertical-align: middle; }
+.ico-img.drawing { animation: ico-draw 1.4s ease-in-out infinite; }
+@keyframes ico-draw { 50% { opacity: .45; filter: saturate(.4); } }
+@media (prefers-reduced-motion: reduce) { .ico-img.drawing { animation: none; opacity: .6; } }
 .ico3d { width: 1.4em; height: 1.4em; vertical-align: middle; object-fit: contain; }
 .ico-pick .ico3d { width: 1.6rem; height: 1.6rem; }
 .ico-pick { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
