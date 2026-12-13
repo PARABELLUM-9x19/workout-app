@@ -601,7 +601,7 @@ a.lrow { text-decoration: none; }
 /* 식재료 화면: 칸마다 큰 제목 + 3칸 큰 타일(3D 아이콘·남은 양 링), 기한 임박은 테두리 색 */
 .fhead { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 0 2px 14px; font-size: .95rem; color: var(--sub); }
 .stg-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; padding: 3px; margin: 0 0 22px; border-radius: 12px; background: rgba(255,255,255,.07); }
-.stg-tabs button { height: 40px; border: 0; border-radius: 10px; background: transparent; color: var(--sub); font-weight: 600; font-size: .95rem; white-space: nowrap; }
+.stg-tabs button { height: 40px; padding: 0 6px; border: 0; border-radius: 10px; background: transparent; color: var(--sub); font-weight: 600; font-size: .95rem; white-space: nowrap; }
 .stg-tabs button.on { background: #3a3f48; color: var(--fg); box-shadow: 0 2px 8px rgba(0,0,0,.35); }
 .stg-pane { touch-action: pan-y; }
 .fsec { margin-bottom: 26px; }
@@ -782,3 +782,8 @@ details > summary.small { margin: 8px 0; cursor: pointer; }
 .tag-d { display: inline; } .tag-d > summary { display: inline; cursor: pointer; list-style: none; } .tag-d[open] { display: block; flex-basis: 100%; }
 .stack { margin: 12px 0 16px; } .stack .row-in { margin-bottom: 0; }
 .imp-fail { margin: 6px 0 10px; } .imp-fail .chips { margin-top: 4px; } .imp-fail a.chip { text-decoration: none; } /* 못 가져온 링크: 열기·캡션 붙이기·빼기 */
+
+/* ?jump 로 열 때만: 들썩임 기록 칸 */
+#jumplog { position: fixed; left: 6px; bottom: 6px; z-index: 99; max-width: 260px; padding: 6px 8px; border-radius: 10px; background: rgba(0,0,0,.8); color: #9f9; font: 11px/1.35 ui-monospace, monospace; pointer-events: auto; }
+#jumplog pre { margin: 0; white-space: pre-wrap; }
+#jumplog button { position: absolute; top: 2px; right: 2px; padding: 2px 4px; font-size: 12px; background: none; border: 0; }
