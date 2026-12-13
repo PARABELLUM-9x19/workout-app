@@ -1,6 +1,7 @@
 // 고른 사진(검색 결과·내 사진) → 3D 이모지 같은 재료 아이콘.
 // 1) 제미나이 이미지 모델이 사진을 보고 Fluent 3D 이모지처럼 새로 그림 (키는 aiplan.js와 같은 것, 이 기기에만)
 // 2) 키가 없거나 막히면(무료 키는 이미지 생성이 막혀 있을 수 있음) 앱에서 스티커로: 배경 지우고·색 단순하게·흰 테두리·그림자
+//    스티커는 자리만 지키고, AI Horde(horde.js, 무료)가 그려오면 바꿈 (diet.js)
 // 결과는 96px 투명 배경 그림(data URL). 재고·기억(비공개 동기화)에만 저장, 공개 레포엔 안 들어감
 import { geminiKeys } from './aiplan.js';
 
@@ -93,9 +94,10 @@ const out = (c) => { const w = c.toDataURL('image/webp', 0.82); return w.startsW
 // 사진 그대로 작은 아이콘(원본 칩용, 예전과 같은 JPEG)
 export const rawIcon = (sq, n = 64) => { const c = canvas(n); c.getContext('2d').drawImage(sq, 0, 0, n, n); return c.toDataURL('image/jpeg', 0.72); };
 
-// 제미나이 그림(흰 배경) → 흰 배경 지워 96px
-export async function cleanEmoji({ mime, data }) {
-  const im = await loadImg(`data:${mime};base64,${data}`), c = canvas(SIZE), g = c.getContext('2d');
+// 그려온 그림(흰 배경: 제미나이 {mime,data} 또는 호드 base64 webp·주소) → 흰 배경 지워 96px
+export async function cleanEmoji(pic) {
+  const src = typeof pic === 'string' ? (pic.startsWith('http') ? pic : `data:image/webp;base64,${pic}`) : `data:${pic.mime};base64,${pic.data}`;
+  const im = await loadImg(src), c = canvas(SIZE), g = c.getContext('2d');
   const m = Math.min(im.width, im.height);
   g.drawImage(im, (im.width - m) / 2, (im.height - m) / 2, m, m, 0, 0, SIZE, SIZE);
   const id = g.getImageData(0, 0, SIZE, SIZE);
@@ -130,13 +132,14 @@ export function sticker(sq) {
   return out(c);
 }
 
-// 한 번에: 사진 → { img: 아이콘, alt: 원본 사진 작은 것, by: 'gemini' | 'sticker', why?: 제미나이 안 된 이유 }
+// 한 번에: 사진 → { img: 아이콘, alt: 원본 사진 작은 것, by: 'gemini' | 'sticker', why?: 제미나이 안 된 이유,
+//   horde?: 스티커일 때 AI Horde에 맡길 512px 사진(base64) }
 export async function makeIcon(src, name, opts = {}) {
-  const sq = await squareOf(src), alt = rawIcon(sq);
+  const sq = await squareOf(src, 512), alt = rawIcon(sq);
   try {
     const g = await geminiEmoji({ mime: 'image/jpeg', data: sq.toDataURL('image/jpeg', 0.85).split(',')[1] }, name, opts);
     return { img: await cleanEmoji(g), alt, by: 'gemini' };
   } catch (e) {
-    return { img: sticker(sq), alt, by: 'sticker', why: e?.message || '' };
+    return { img: sticker(sq), alt, by: 'sticker', why: e?.message || '', horde: sq.toDataURL('image/webp', 0.8).split(',')[1] }; // webp 못 만드는 폰은 png
   }
 }
