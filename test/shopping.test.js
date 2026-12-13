@@ -80,3 +80,12 @@ test('가진 재료 골라 넣으면 그 이름·단위·위치로, 사면 그 �
   assert.equal(pantry.length, 1);
   assert.equal(pantry[0].qty, 1500);
 });
+
+test('나 탭 장보기 줄: 안 산 것만 세고 앞 3개 이름', async () => {
+  const { shopLine } = await import('../js/shopping.js');
+  assert.equal(shopLine([]), '살 거 없음 · 눌러서 적기');
+  assert.equal(shopLine([{ name: '우유', done: true }]), '살 거 없음 · 눌러서 적기');
+  const xs = ['계란', '우유', '두부', '양파'].map((name) => ({ name }));
+  assert.equal(shopLine(xs), '살 거 4개 · 계란, 우유, 두부 …');
+  assert.equal(shopLine(xs.slice(0, 2)), '살 거 2개 · 계란, 우유');
+});
