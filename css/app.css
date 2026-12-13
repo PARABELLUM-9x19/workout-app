@@ -186,6 +186,7 @@ details summary::-webkit-details-marker { display: none; }
 .ingredient-link { display: inline; padding: 0; border: 0; border-radius: 0; background: none; color: inherit; font: inherit; text-align: left; text-decoration: underline dotted; text-underline-offset: 3px; cursor: pointer; }
 .ingredient-link.stk-none { color: var(--danger, #ff4d6d); }
 .ingredient-link.stk-low { color: var(--warn); }
+.sim-ask { margin: 6px 0; } .sim-ask .chip { padding: 4px 12px; margin-left: 4px; } /* 비슷한 이름 재고 "같은 거야?" */
 
 details summary::after { content: "›"; display: inline-block; margin-left: 6px; transition: transform .2s; }
 details[open] summary::after { transform: rotate(90deg); }
