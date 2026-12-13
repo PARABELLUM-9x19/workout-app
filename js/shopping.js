@@ -35,6 +35,12 @@ export const shopStorage = (x, pantry = []) => x.storage || pantry.find((y) => n
 
 export const shopLeft = (shop = []) => shop.filter((x) => !x.done);
 export const shopGot = (shop = []) => shopLeft(shop).filter((x) => x.got);
+// 나 탭 장보기 줄 한 줄 요약: 안 산 개수 + 앞 3개 이름
+export function shopLine(shop = []) {
+  const left = shopLeft(shop);
+  if (!left.length) return '살 거 없음 · 눌러서 적기';
+  return `살 거 ${left.length}개 · ${left.slice(0, 3).map((x) => x.name).join(', ')}${left.length > 3 ? ' …' : ''}`;
+}
 
 export function toggleGot(shop, id) {
   const x = shop.find((y) => y.id === id);

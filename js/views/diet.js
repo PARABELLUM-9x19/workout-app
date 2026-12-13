@@ -600,8 +600,17 @@ function shopPut(w, name) {
 // ---------- 장보기 모드 (마트에서) ----------
 // 큰 글씨 체크리스트: 탭 한 번에 담음/취소(앱 닫아도 유지). '다 샀어'에서 실제 산 대로 고쳐 한 번에 재고로
 const unitPick = (cur, name = 'unit') => `<select name="${name}">${[...new Set([...(cur ? [cur] : []), ...UNITS])].map((u) => `<option ${u === cur ? 'selected' : ''}>${u}</option>`).join('')}</select>`;
+// 장보기 목록 (나 탭에서 바로): 안 산 것 보고 ✕로 빼고, 가진 재료 칩·이름으로 바로 넣기. 마트 가면 장보기 모드로
+let shopFrom = null;
+window.addEventListener('hashchange', (e) => { if (location.hash === '#shop/list') shopFrom = new URL(e.oldURL).hash || null; });
 export function shopView(step) {
   const left = shopLeft(store.state.shop), got = left.filter((x) => x.got), todo = left.filter((x) => !x.got);
+  if (step === 'list') {
+    return `<div class="row"><h1 class="hello">장보기</h1><button class="icon" data-act="shopBack" aria-label="닫기">✕</button></div>
+      <section class="card">${left.length ? left.map((x) => `<div class="food-row"><div><span>${esc(x.name)}</span><span class="small muted">${x.qty ? fmtQ(x) : ''}</span></div><span class="qty"><button class="icon" data-act="shopRm" data-id="${x.id}" aria-label="${esc(x.name)} 빼기">✕</button></span></div>`).join('') : '<p class="muted">살 거 없어. 아래에서 눌러 넣어.</p>'}</section>
+      <section class="card"><h3>살 거 넣기</h3>${shopPicker('list')}</section>
+      ${left.length ? `<button class="shop-mode" data-act="shopGo" data-h="shop">🛒 마트에서 장보기 모드 <b>${left.length}</b></button>` : ''}`;
+  }
   if (step === 'done') {
     if (!got.length) return `<div class="row"><h1 class="hello">산 거 확인</h1><button class="icon" data-act="shopGo" data-h="shop" aria-label="뒤로">‹</button></div><p class="muted">담은 게 없어. 장보기에서 먼저 체크해.</p>`;
     return `<div class="row"><h1 class="hello">산 거 확인</h1><button class="icon" data-act="shopGo" data-h="shop" aria-label="뒤로">‹</button></div>
@@ -1111,6 +1120,7 @@ export const dietActions = {
     if (qty) autoEst(name, f.get('unit'));
   },
   shopGo({ h }) { go(`#${h}`); },
+  shopBack() { if (shopFrom) history.back(); else location.replace('#me'); },
   shopGot({ id }) { if (toggleGot(store.state.shop ?? [], id)) commit(); },
   shopExp({ f, n }, el) { el.form[f].value = plusDays(Number(n)); },
   // 다 샀어: 체크한 것들을 고친 값대로 한 번에 재고에 넣고 장보기에선 완료. 새 재료는 영양 추정
