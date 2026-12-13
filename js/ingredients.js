@@ -408,6 +408,55 @@ export function guessCat(name) {
 export const catOf = (x) => (typeof x?.cat === 'string' ? x.cat.trim() : guessCat(x?.name));
 // 같은 재료: 이름이 같은 종류 · 사용자가 연결한 레시피 이름 · 대분류 이름
 export const pantryMatch = (stock, name) => sameIngr(stock?.name, name) || (stock?.recipeAliases ?? []).some((x) => sameIngr(x, name)) || (!!catOf(stock) && sameIngr(catOf(stock), name));
+// ---------- 직접 한 연결 기억: 레시피 이름 연결(recipeAliases)·직접 고른 대분류(cat)를 제품 이름으로 state.ingrLinks에 둠 ----------
+// 재고 칸에만 붙어 있으면 다 먹어 칸이 없어진 뒤 같은 제품을 새로 살 때 연결이 사라짐. 저장할 때마다 맞춤(db.js save)
+// ingrLinks: [{ id: 이름 정규화(기기끼리 같은 id라 동기화 때 합쳐짐), name, aliases?, cat? }]
+const linkOf = (state, name) => (state.ingrLinks ?? []).find((l) => l.id === norm(name));
+export function syncLinks(state) {
+  const L = (state.ingrLinks ??= []), P = state.pantry ?? [];
+  // 1) 재고 칸에 있는 연결을 기억으로 (처음엔 기존 연결이 이렇게 옮겨짐)
+  for (const x of P) {
+    const al = x.recipeAliases ?? [], hasCat = typeof x.cat === 'string';
+    if (!x.name || (!al.length && !hasCat)) continue;
+    let l = linkOf(state, x.name);
+    if (!l) L.push((l = { id: norm(x.name), name: String(x.name).trim() }));
+    for (const a of al) if (!(l.aliases ??= []).includes(a)) l.aliases.push(a);
+    if (hasCat) l.cat = x.cat;
+  }
+  // 2) 기억을 재고 칸에: 새로 산 칸에 다시 붙임 (같은 이름 칸끼리도 맞춤). 칸에서 직접 고른 대분류는 안 덮음
+  for (const x of P) {
+    const l = x.name && linkOf(state, x.name);
+    if (!l) continue;
+    for (const a of l.aliases ?? []) if (!(x.recipeAliases ??= []).includes(a)) x.recipeAliases.push(a);
+    if (x.recipeAliases && !x.recipeAliases.length) delete x.recipeAliases;
+    if (typeof l.cat === 'string' && typeof x.cat !== 'string') x.cat = l.cat;
+  }
+  return state;
+}
+// 연결 해제: 기억과 같은 이름 칸 모두에서 뺌 (안 그러면 다른 칸·기억에서 다시 붙음)
+export function forgetLink(state, name, alias) {
+  const l = linkOf(state, name);
+  if (l) { l.aliases = (l.aliases ?? []).filter((a) => a !== alias); if (!l.aliases.length) delete l.aliases; }
+  for (const x of state.pantry ?? []) if (norm(x.name) === norm(name) && x.recipeAliases) {
+    x.recipeAliases = x.recipeAliases.filter((a) => a !== alias); if (!x.recipeAliases.length) delete x.recipeAliases;
+  }
+  dropEmpty(state);
+}
+// 직접 고른 대분류 지우기(자동으로): 기억과 같은 이름 칸 모두
+export function forgetCat(state, name) {
+  const l = linkOf(state, name);
+  if (l) delete l.cat;
+  for (const x of state.pantry ?? []) if (norm(x.name) === norm(name)) delete x.cat;
+  dropEmpty(state);
+}
+// 대분류 직접 고름: 같은 이름 칸 모두·기억에 같은 값
+export function setCat(state, name, cat) {
+  for (const x of state.pantry ?? []) if (norm(x.name) === norm(name)) x.cat = cat;
+  syncLinks(state);
+  const l = linkOf(state, name);
+  if (l) l.cat = cat;
+}
+const dropEmpty = (state) => { state.ingrLinks = (state.ingrLinks ?? []).filter((l) => l.aliases?.length || typeof l.cat === 'string'); };
 // 냉장고 화면용: 같은 대분류 제품이 2개 이상이면 한 칸으로 묶음. 순서는 그대로, 묶음은 첫 제품 자리에
 // xs: [{ x, d }] → [{ x, d } | { cat, items: [{ x, d }...], x: 첫 제품, d: 가장 급한 기한 }]
 export function groupByCat(xs) {

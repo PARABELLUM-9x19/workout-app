@@ -2,6 +2,7 @@
 import { DEFAULT_EXERCISES, DEFAULT_SETTINGS, hyperReps } from './config.js';
 import { check } from './single.js';
 import { POPULAR } from './popular-recipes.js';
+import { syncLinks } from './ingredients.js';
 
 export const KEY = 'workout-app/v1';
 
@@ -113,6 +114,7 @@ export function load() {
 
 export function save(state) {
   if (!check()) return; // 다른 창이 주인이면 저장 안 함 (single.js)
+  syncLinks(state); // 직접 한 레시피 연결·대분류를 제품 이름으로 기억하고 새로 산 칸에 붙임
   state.savedAt = new Date().toISOString();
   localStorage.setItem(KEY, JSON.stringify(state));
 }
