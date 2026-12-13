@@ -7,6 +7,7 @@ import { sendAiRequest, syncOn, sync, runAiNow, aiRun } from '../sync.js';
 import { resize } from '../photos.js';
 import { geminiKeys } from '../aiplan.js';
 import { geminiNutri, mergeEst, fillMeals, mealUnknowns } from '../nutriai.js';
+import { shopLeft, toggleGot, addOnSpot, checkout } from '../shopping.js';
 import { SHELVES, RSHELVES, shelvesOf, STORAGES, storageOf, warnable, guessStorage, shelfOf, lookOf, ICON_GROUPS, fillOf, isLow, expLevel } from '../fridge.js';
 import { extractUrls, newUrls, importRequests, hasContent, needsCaption, parseUses } from '../share.js';
 import { previewDeduct, gramsOf, item, totals, recipeItems, mineItems, labelIngr, searchIngr, searchRecipes, matcher, cookable, stillMissing, bookIngrs, isStaple, sameIngr, pantryMatch, rankPantry, searchPantry, swapCandidates, searchNames, swapItem, myIngrOf, INGREDIENTS, stepOf as ingStep, findIngr, deductPantry, scaleUses, scaleQty, unitOpts, unitGuess, convertUnit, UNIT_LABEL, catOf, groupByCat, stockItems } from '../ingredients.js';
@@ -552,11 +553,36 @@ export function pantryView() {
         <div class="full exp-row">${expRow(`<input type="hidden" name="storage" value="${cur}">`)}</div></form>`
       : `<form data-submit="shopAdd" class="grid3"><input name="name" placeholder="살 것" required><input name="qty" inputmode="decimal" placeholder="양">${unitSel()}<button class="primary">추가</button></form>
       <p class="small muted">아직 안 산 거. 레시피에 없는 재료도 여기로 넘어와.</p>`}
+      ${left.length ? `<button class="shop-mode" data-act="shopGo" data-h="shop">🛒 마트에서 장보기 모드 <b>${left.length}</b></button>` : ''}
       ${shop.length ? `<details class="shop-fold" data-fold="shop" ${foldOpen.has('shop') ? 'open' : ''}><summary><b>장보기 ${left.length}</b> <span class="small muted">${esc(left.slice(0, 3).map((x) => x.name).join(', '))}${left.length > 3 ? ' …' : ''}</span></summary>
         ${shop.map((x) => `<div class="food-row ${x.done ? 'done' : ''}"><div><span>${esc(x.name)}</span><span class="small muted">${x.qty ? fmtQ(x) : ''}</span></div>
           <span class="qty">${x.done ? '' : `<button class="chip ${ui.buy === x.id ? 'on' : ''}" data-act="shopBuy" data-id="${x.id}">샀어 → 냉장고</button>`}<button class="icon" data-act="shopRm" data-id="${x.id}" aria-label="삭제">✕</button></span></div>
           ${ui.buy === x.id && !x.done ? `<form data-submit="shopBought" data-id="${x.id}" class="grid3 buy-form"><input name="name" value="${esc(x.name)}" required><input name="qty" inputmode="decimal" placeholder="양" value="${x.qty || ''}">${unitSel(x.unit)}<button class="primary">냉장고로</button>
             <div class="full exp-row">${expRow()}</div></form>` : ''}`).join('')}</details>` : ''}</section>`;
+}
+
+// ---------- 장보기 모드 (마트에서) ----------
+// 큰 글씨 체크리스트: 탭 한 번에 담음/취소(앱 닫아도 유지). '다 샀어'에서 실제 산 대로 고쳐 한 번에 재고로
+const unitPick = (cur, name = 'unit') => `<select name="${name}">${[...new Set([...(cur ? [cur] : []), ...UNITS])].map((u) => `<option ${u === cur ? 'selected' : ''}>${u}</option>`).join('')}</select>`;
+export function shopView(step) {
+  const left = shopLeft(store.state.shop), got = left.filter((x) => x.got), todo = left.filter((x) => !x.got);
+  if (step === 'done') {
+    if (!got.length) return `<div class="row"><h1 class="hello">산 거 확인</h1><button class="icon" data-act="shopGo" data-h="shop" aria-label="뒤로">‹</button></div><p class="muted">담은 게 없어. 장보기에서 먼저 체크해.</p>`;
+    return `<div class="row"><h1 class="hello">산 거 확인</h1><button class="icon" data-act="shopGo" data-h="shop" aria-label="뒤로">‹</button></div>
+      <p class="small muted">실제로 산 대로 고쳐. 양을 비우면 장보기에서 체크만 하고 재고엔 안 넣어.</p>
+      <form data-submit="shopCheckout">${got.map((x) => `<div class="card shop-ck"><input type="hidden" name="id" value="${x.id}">
+        <div class="grid3 shop-ck-g"><input name="name_${x.id}" value="${esc(x.name)}" aria-label="이름" required><input name="qty_${x.id}" inputmode="decimal" placeholder="양" value="${x.qty || ''}" aria-label="양">${unitPick(x.unit, `unit_${x.id}`)}</div>
+        <div class="exp-row"><label class="small muted">위치 <select name="storage_${x.id}" aria-label="보관 위치">${STORAGES.map(([k, l]) => `<option value="${k}" ${k === guessStorage(x.name) ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+          <label class="small muted">기한 <input type="date" name="exp_${x.id}" aria-label="소비기한(선택)"></label>${[3, 7, 14].map((n) => `<button type="button" class="chip" data-act="shopExp" data-f="exp_${x.id}" data-n="${n}">+${n === 7 ? '1주' : n === 14 ? '2주' : `${n}일`}</button>`).join('')}</div></div>`).join('')}
+        <button class="primary shop-big">${got.length}개 재고에 넣기</button></form>`;
+  }
+  const item = (x) => `<button class="shop-item ${x.got ? 'got' : ''}" data-act="shopGot" data-id="${x.id}" aria-pressed="${!!x.got}"><span class="ck" aria-hidden="true">${x.got ? '✓' : ''}</span><span class="nm">${esc(x.name)}</span><span class="q">${x.qty ? fmtQ(x) : ''}</span></button>`;
+  return `<div class="row"><h1 class="hello">장보기</h1><button class="icon" data-act="shopGo" data-h="pantry" aria-label="닫기">✕</button></div>
+    <p class="shop-prog">담음 <b>${got.length}</b> / ${left.length}</p>
+    ${todo.length ? `<div class="shop-list">${todo.map(item).join('')}</div>` : left.length ? '<p class="muted">다 담았어. 아래 ‘다 샀어’ 눌러.</p>' : '<p class="muted">살 게 없어. 아래에 적으면 담은 걸로 들어가.</p>'}
+    ${got.length ? `<p class="label">담은 거 (누르면 취소)</p><div class="shop-list">${got.map(item).join('')}</div>` : ''}
+    <form data-submit="shopSpot" class="grid3 shop-spot"><input name="name" placeholder="목록에 없던 거" required><input name="qty" inputmode="decimal" placeholder="양">${unitPick()}<button class="primary">담기</button></form>
+    <div class="shop-bar"><button class="primary shop-big" data-act="shopGo" data-h="shop/done" ${got.length ? '' : 'disabled'}>다 샀어 · ${got.length}개 확인</button></div>`;
 }
 
 const recipeOf = (src, i) => (src === 'book' ? store.state.recipes[i] : store.state.aiReqs.find((r) => r.id === src)?.result?.recipes?.[i]);
@@ -1028,6 +1054,19 @@ export const dietActions = {
     toast(qty ? `냉장고에 ${name} 넣음` : '체크함 (양을 적으면 냉장고에도 들어가)');
     commit();
     if (qty) autoEst(name, f.get('unit'));
+  },
+  shopGo({ h }) { go(`#${h}`); },
+  shopGot({ id }) { if (toggleGot(store.state.shop ?? [], id)) commit(); },
+  shopSpot(_, f) { const x = addOnSpot((store.state.shop ??= []), f.get('name'), Number(f.get('qty')) || 0, f.get('unit'), uid); if (x) { toast(`${x.name} 담음`); commit(); } },
+  shopExp({ f, n }, el) { el.form[f].value = plusDays(Number(n)); },
+  // 다 샀어: 체크한 것들을 고친 값대로 한 번에 재고에 넣고 장보기에선 완료. 새 재료는 영양 추정
+  shopCheckout(_, f) {
+    const rows = f.getAll('id').map((id) => ({ id, name: f.get(`name_${id}`), qty: f.get(`qty_${id}`), unit: f.get(`unit_${id}`), exp: f.get(`exp_${id}`), storage: f.get(`storage_${id}`) }));
+    const added = checkout(store.state.shop ?? [], (store.state.pantry ??= []), rows, uid);
+    toast(added.length ? `재고에 ${added.length}개 넣었어` : '체크만 했어 (양 적은 게 없어서 재고엔 안 들어감)');
+    commit();
+    go('#pantry');
+    added.forEach((a) => autoEst(a.name, a.unit));
   },
   shopFrom({ src, i, n }) {
     const r = recipeOf(src, Number(i));
