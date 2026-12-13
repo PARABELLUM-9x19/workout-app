@@ -22,7 +22,7 @@
 npm start        # http://localhost:5173
 npm test         # 계산 로직 테스트
 ```
-폰 설치는 HTTPS 주소가 필요해 (GitHub Pages 등). 파일 목록을 바꾸면 `sw.js`의 `VERSION`을 올려.
+폰 설치는 HTTPS 주소가 필요해 (GitHub Pages 등). 배포할 땐 `npm run bump -- <PR번호>`로 `sw.js`의 `VERSION`을 그 PR 번호로 맞춰 (앱 버전 = PR 번호).
 
 ## 구조
 ```

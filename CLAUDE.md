@@ -1,6 +1,6 @@
 # 핏로그 (workout-app)
 
-빌드 없는 vanilla JS PWA, localStorage 저장. 테스트 `npm test`. main 머지 → GitHub Pages 자동 배포, 배포 전 `npm run bump`(sw.js VERSION +1).
+빌드 없는 vanilla JS PWA, localStorage 저장. 테스트 `npm test`. main 머지 → GitHub Pages 자동 배포, 배포 전 `npm run bump -- <PR번호>`: 앱 버전 = 그 배포 PR 번호 (PR 올려 번호 본 뒤 sw.js VERSION을 vPR번호로).
 사용자는 반말, 짧은 보고 선호. 작은 변경은 PR → 바로 머지·배포.
 
 ## 작업 원칙
