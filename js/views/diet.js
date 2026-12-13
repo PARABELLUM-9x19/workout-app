@@ -470,8 +470,9 @@ async function runFind(id, q) {
 const icoFindHtml = (x) => {
   if (icoFind?.id !== x.id) return '';
   const f = icoFind;
-  return `<div class="ico-find"><input type="search" value="${esc(f.q)}" data-change="icoFindQ" data-id="${x.id}" aria-label="사진 찾을 말" maxlength="30" autocomplete="off">
-    <div class="ico-res">${f.busy ? '<span class="small muted">찾는 중…</span>' : f.urls.length ? f.urls.map((u) => `<button class="ico-r" data-act="icoUse" data-id="${x.id}" data-u="${esc(u)}" aria-label="이 사진으로"><img src="${esc(u)}" alt="" loading="lazy"></button>`).join('') : '<span class="small muted">못 찾았어. 다른 말로 찾아봐.</span>'}</div></div>`;
+  return `<div class="ico-find"><div class="row2"><input type="search" value="${esc(f.q)}" data-change="icoFindQ" data-id="${x.id}" aria-label="사진 찾을 말" maxlength="30" autocomplete="off"><a class="chip" href="https://www.google.com/search?tbm=isch&q=${encodeURIComponent(f.q)}" target="_blank" rel="noopener">구글 이미지 ↗</a></div>
+    <div class="ico-res">${f.busy ? '<span class="small muted">찾는 중…</span>' : f.urls.length ? f.urls.map((u) => `<button class="ico-r" data-act="icoUse" data-id="${x.id}" data-u="${esc(u)}" aria-label="이 사진으로"><img src="${esc(u)}" alt="" loading="lazy"></button>`).join('') : '<span class="small muted">못 찾았어. 다른 말로 찾아봐.</span>'}</div>
+    <p class="small muted">구글에서 고른 사진은 길게 눌러 저장한 뒤 📷 사진으로 넣어.</p></div>`;
 };
 // 대분류 묶음 팝업: 제품별 양·기한, 누르면 그 제품 팝업
 const groupItems = (cat) => (store.state.pantry ?? []).filter((x) => storageOf(x) === (ui.stg ?? 'fridge') && sameIngr(catOf(x), cat))
