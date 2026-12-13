@@ -177,11 +177,16 @@ const norm = (s) => {
   if (v === undefined) { v = k.replace(/[\s()·]/g, '').toLowerCase(); normCache.set(k, v); }
   return v;
 };
+// 사이시옷 무시: 받침 ㅅ을 뗌 (고춧가루=고추가루, 깻잎=깨잎, 후춧가루=후추가루). 맞춤법 차이로 같은 재료가 따로 놀지 않게. 띄어쓰기는 norm이 뗌
+const sp = (s) => s.replace(/[가-힣]/g, (ch) => { const c = ch.charCodeAt(0) - 0xac00; return c % 28 === 19 ? String.fromCharCode(ch.charCodeAt(0) - 19) : ch; });
+const keyCache = new Map();
+const key = (s) => { const n = norm(s); let v = keyCache.get(n); if (v === undefined) { v = sp(n); keyCache.set(n, v); } return v; };
 const findCache = new Map();
+const find0 = (n) => INGREDIENTS.find((x) => key(x.name) === n) ?? INGREDIENTS.find((x) => x.alias.some((a) => n.includes(key(a)))) ?? null;
 export function findIngr(name) {
-  const n = norm(name);
+  const n = key(name);
   if (!n) return null;
-  if (!findCache.has(n)) findCache.set(n, INGREDIENTS.find((x) => norm(x.name) === n) ?? INGREDIENTS.find((x) => x.alias.some((a) => n.includes(norm(a)))) ?? null);
+  if (!findCache.has(n)) findCache.set(n, find0(n) ?? (synOf.has(n) ? find0(synOf.get(n)) : null)); // 소세지 → 소시지
   return findCache.get(n);
 }
 // 양 → g. 모르는 단위면 개(50g)로 침
@@ -298,7 +303,7 @@ const isCho = (s) => /^[ㄱ-ㅎ]+$/.test(s);
 export function matcher(word) {
   const w = norm(word);
   if (!w) return () => true;
-  return (text) => { const t = norm(text); return isCho(w) ? chosung(t).includes(w) : t.includes(w); };
+  return (text) => { const t = norm(text); return isCho(w) ? chosung(t).includes(w) : t.includes(w) || key(t).includes(key(w)); }; // 고추가루로 쳐도 고춧가루
 }
 // 레시피 검색: 띄어쓴 단어마다 제목·재료·태그에서 찾음. 많이 맞은 것 → 즐겨찾기 → 가진 재료로 만들 수 있는 비율 순
 // 반환: [{ r, i, hits, have }]
@@ -357,8 +362,8 @@ export function previewDeduct(pantry, uses) {
 
 // ---------- 재료로 만들기: 가진 재료로 만들 수 있는 레시피 ----------
 // 양념·물은 집에 있다고 치고 개수에서 뺌 (레시피 글마다 소금·후추·간장이 거의 다 있어서 안 빼면 일치율이 다 낮아짐)
-const STAPLES = ['물', '소금', '후추', '설탕', '간장', '맛술', '미림', '굴소스', '알룰로스', '스테비아', '올리고당', '물엿', '꿀', '식용유', '참기름', '들기름', '올리브유', '올리브오일', '식초', '참치액', '액젓', '케첩', '마요네즈', '깨', '통깨', '고춧가루', '고추장', '된장', '쯔유', '치킨스톡', '야채스톡', '미원', '다시다', '전분', '전분가루', '감자전분', '레몬즙', '파슬리', '크러쉬드 페퍼', '면수', '카레가루', '머스타드', '스리라차'].map(norm);
-export const isStaple = (name) => { const n = norm(name); return STAPLES.some((s) => n === s || (s.length >= 2 && n.includes(s))); };
+const STAPLES = ['물', '소금', '후추', '설탕', '간장', '맛술', '미림', '굴소스', '알룰로스', '스테비아', '올리고당', '물엿', '꿀', '식용유', '참기름', '들기름', '올리브유', '올리브오일', '식초', '참치액', '액젓', '케첩', '마요네즈', '깨', '통깨', '고춧가루', '고추장', '된장', '쯔유', '치킨스톡', '야채스톡', '미원', '다시다', '전분', '전분가루', '감자전분', '레몬즙', '파슬리', '크러쉬드 페퍼', '면수', '카레가루', '머스타드', '스리라차'].map(key);
+export const isStaple = (name) => { const n = key(name); return STAPLES.some((s) => n === s || (s.length >= 2 && n.includes(s))); };
 // 같은 재료인지: 이름이 서로 포함(두 글자 이상)하거나 영양표에서 같은 재료 (계란 = 달걀, 다진마늘 ⊃ 마늘)
 // 같은 재료 판단: 브랜드·상태(다진·냉동·삶은·무염…)만 떼고 이름이 같으면 한 재료. 그 밖의 "이름에 포함"은 안 침
 // (마늘 ≠ 마늘종, 버터 ≠ 땅콩버터, 우유 ≠ 아몬드우유, 소금 ≠ 후추). 동의어 묶음은 SYN
@@ -366,8 +371,11 @@ const PROCESSED = /소스|케찹|케첩|페이스트|주스|즙|잼|장국|육�
 const BRAND = /^(백설|오뚜기|청정원|피코크|해찬들|샘표|동원|cj|씨제이|비비드|김단단|꼬기다|사세|널담|더칼로리|풀무원|종가|대상|롯데|농심|하인즈|노브랜드|서울|매일)/;
 const MOD = /^(다진|냉동|통|깐|삶은|반숙|무염|볶은|생|건조|저당|저염|저지방|무지방|골드|국산|수입|드링킹|스틱|수비드|찰)/;
 const SYN = [['계란', '달걀'], ['소고기', '쇠고기'], ['미림', '맛술'], ['케찹', '케첩', '토마토케찹', '토마토케첩'], ['전분', '전분가루', '감자전분'],
-  ['간장', '양조간장', '진간장'], ['고춧가루', '청양고춧가루'], ['닭정육', '닭다리살'], ['생강가루', '생강분말'], ['파스타면', '파스타건면', '스파게티면'], ['알룰로스', '알룰로스가루', '가루알룰로스', '올리고당'], ['밥', '햇반']];
-const synOf = new Map(SYN.flatMap((g) => g.map((n) => [n, g[0]])));
+  ['간장', '양조간장', '진간장'], ['고춧가루', '청양고춧가루'], ['닭정육', '닭다리살'], ['생강가루', '생강분말'], ['파스타면', '파스타건면', '스파게티면'], ['알룰로스', '알룰로스가루', '가루알룰로스', '올리고당'], ['밥', '햇반'],
+  // 자주 틀리게 쓰는 표기 (사이시옷·띄어쓰기는 따로 자동 처리)
+  ['소시지', '소세지'], ['주꾸미', '쭈꾸미', '쭈구미'], ['셀러리', '샐러리'], ['어묵', '오뎅'], ['마요네즈', '마요네스', '마요'], ['돈가스', '돈까스'], ['바비큐소스', '바베큐소스'],
+  ['브로콜리', '브로컬리'], ['모짜렐라', '모차렐라', '모짜렐라치즈', '모차렐라치즈'], ['파마산', '파르메산', '파마산치즈', '파르메산치즈'], ['로즈메리', '로즈마리'], ['참깨', '깨']];
+const synOf = new Map(SYN.flatMap((g) => g.map((n) => [sp(n), sp(g[0])])));
 const coreCache = new Map();
 function core(name) {
   const k = String(name ?? '');
@@ -379,14 +387,14 @@ function core(name) {
       if (u.replace(/\s/g, '').length < 2 || u === t) break;
       t = u;
     }
-    v = t.replace(/\s/g, '');
+    v = sp(t.replace(/\s/g, ''));
     v = synOf.get(v) ?? v;
     coreCache.set(k, v);
   }
   return v;
 }
 export function sameIngr(a, b) {
-  const x = norm(a), y = norm(b);
+  const x = key(a), y = key(b);
   if (!x || !y) return false;
   if (x === y) return true;
   if (PROCESSED.test(x) !== PROCESSED.test(y)) return false; // 토마토 ≠ 토마토스파게티소스
@@ -410,7 +418,7 @@ export const catOf = (x) => (typeof x?.cat === 'string' ? x.cat.trim() : guessCa
 export const pantryMatch = (stock, name) => sameIngr(stock?.name, name) || (stock?.recipeAliases ?? []).some((x) => sameIngr(x, name)) || (!!catOf(stock) && sameIngr(catOf(stock), name));
 // ---------- 직접 한 연결 기억: 레시피 이름 연결(recipeAliases)·직접 고른 대분류(cat)를 제품 이름으로 state.ingrLinks에 둠 ----------
 // 재고 칸에만 붙어 있으면 다 먹어 칸이 없어진 뒤 같은 제품을 새로 살 때 연결이 사라짐. 저장할 때마다 맞춤(db.js save)
-// ingrLinks: [{ id: 이름 정규화(기기끼리 같은 id라 동기화 때 합쳐짐), name, aliases?, cat? }]
+// ingrLinks: [{ id: 이름 정규화(기기끼리 같은 id라 동기화 때 합쳐짐), name, aliases?, cat?, no?: 비슷해도 다르다고 한 레시피 이름 }]
 const linkOf = (state, name) => (state.ingrLinks ?? []).find((l) => l.id === norm(name));
 export function syncLinks(state) {
   const L = (state.ingrLinks ??= []), P = state.pantry ?? [];
@@ -456,7 +464,46 @@ export function setCat(state, name, cat) {
   const l = linkOf(state, name);
   if (l) l.cat = cat;
 }
-const dropEmpty = (state) => { state.ingrLinks = (state.ingrLinks ?? []).filter((l) => l.aliases?.length || typeof l.cat === 'string'); };
+const dropEmpty = (state) => { state.ingrLinks = (state.ingrLinks ?? []).filter((l) => l.aliases?.length || typeof l.cat === 'string' || l.no?.length); };
+// ---------- 비슷한 이름 묻기: 레시피 재료가 재고랑 안 이어졌는데 이름이 비슷한 재고가 있으면 "○○랑 같은 거야?" ----------
+// 비슷함: 한쪽이 다른 쪽을 품음(다진 돼지고기 ⊃ 돼지고기) · 한 글자 차이(네 글자 이상) · 두 글자 차이(여섯 글자 이상) ·
+// 영양표에서 같은 재료인데 한쪽이 그 재료 이름 자체(돼지고기 ↔ 앞다리살). 영양표에 둘 다 딱 있는 다른 재료(버터 ↔ 땅콩버터)는 안 물음
+const lev = (a, b) => {
+  let p = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const q = [i];
+    for (let j = 1; j <= b.length; j++) q[j] = Math.min(p[j] + 1, q[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    p = q;
+  }
+  return p[b.length];
+};
+// 이름이 영양표 재료 이름·별칭과 딱 같을 때만 그 재료 (findIngr는 '빨간파프리카'⊃'파'처럼 글자 포함으로도 잡아서 "다르다" 판단엔 못 씀)
+const exactRow = (c) => INGREDIENTS.find((x) => key(x.name) === c || x.alias.some((y) => key(y) === c));
+const saidNo = (state, stockName, name) => (linkOf(state, stockName)?.no ?? []).some((n) => key(n) === key(name));
+export function similarStock(state, name) {
+  const P = state?.pantry ?? [];
+  if (!name || isStaple(name) || P.some((x) => pantryMatch(x, name))) return null;
+  const a = core(name), fa = findIngr(name), ea = exactRow(a);
+  if (a.length < 2) return null;
+  let best = null, bs = 9;
+  for (const x of P) {
+    if (!x?.name || saidNo(state, x.name, name)) continue;
+    const b = core(x.name), fb = findIngr(x.name), eb = exactRow(b);
+    if (b.length < 2 || (ea && eb && ea !== eb)) continue;
+    const m = Math.min(a.length, b.length), d = lev(a, b);
+    const sc = a.includes(b) || b.includes(a) ? 1 : (d === 1 && m >= 4) || (d === 2 && m >= 6) ? d
+      : fa && fa === fb && (key(fa.name) === key(name) || key(fa.name) === key(x.name)) ? 3 : 9;
+    if (sc < bs) { best = x; bs = sc; }
+  }
+  return best;
+}
+// "아니, 달라": 그 제품 이름으로 기억해서 다시 안 물음 (다 먹고 다시 사도)
+export function notSame(state, stockName, name) {
+  const L = (state.ingrLinks ??= []);
+  let l = linkOf(state, stockName);
+  if (!l) L.push((l = { id: norm(stockName), name: String(stockName).trim() }));
+  if (!(l.no ??= []).some((n) => key(n) === key(name))) l.no.push(String(name).trim());
+}
 // 냉장고 화면용: 같은 대분류 제품이 2개 이상이면 한 칸으로 묶음. 순서는 그대로, 묶음은 첫 제품 자리에
 // xs: [{ x, d }] → [{ x, d } | { cat, items: [{ x, d }...], x: 첫 제품, d: 가장 급한 기한 }]
 export function groupByCat(xs) {

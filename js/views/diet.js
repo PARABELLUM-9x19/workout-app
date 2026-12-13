@@ -10,7 +10,7 @@ import { geminiNutri, mergeEst, fillMeals, mealUnknowns, geminiLabel, geminiRech
 import { shopLeft, toggleGot, checkout, shopPool, shopSuggest, addToShop, shopStorage } from '../shopping.js';
 import { SHELVES, RSHELVES, shelvesOf, STORAGES, storageOf, warnable, guessStorage, shelfOf, lookOf, ICON_GROUPS, fillOf, isLow, expLevel } from '../fridge.js';
 import { extractUrls, newUrls, importRequests, hasContent, needsCaption, parseUses } from '../share.js';
-import { previewDeduct, gramsOf, item, totals, recipeItems, mineItems, labelIngr, searchIngr, searchRecipes, matcher, cookable, stillMissing, bookIngrs, isStaple, sameIngr, pantryMatch, rankPantry, searchPantry, swapCandidates, searchNames, swapItem, myIngrOf, INGREDIENTS, stepOf as ingStep, findIngr, deductPantry, scaleUses, scaleQty, unitOpts, unitGuess, convertUnit, UNIT_LABEL, catOf, groupByCat, stockItems, setCat, forgetCat, forgetLink } from '../ingredients.js';
+import { previewDeduct, gramsOf, item, totals, recipeItems, mineItems, labelIngr, searchIngr, searchRecipes, matcher, cookable, stillMissing, bookIngrs, isStaple, sameIngr, pantryMatch, rankPantry, searchPantry, swapCandidates, searchNames, swapItem, myIngrOf, INGREDIENTS, stepOf as ingStep, findIngr, deductPantry, scaleUses, scaleQty, unitOpts, unitGuess, convertUnit, UNIT_LABEL, catOf, groupByCat, stockItems, setCat, forgetCat, forgetLink, similarStock, notSame } from '../ingredients.js';
 
 const SLOTS = ['아침', '점심', '저녁', '간식'];
 const ui = { stg: 'fridge', ck: null, serv: {}, day: null, q: '', rq: '', rn: 20, fav: false, all: false, meal: null, talk: false, b: null, edit: null, link: null, bookOrder: null };
@@ -206,6 +206,8 @@ function bookStock(uses, n) {
   const none = lack.filter(([, k]) => k === 'none').map(([u]) => u.name), low = lack.filter(([, k]) => k === 'low').map(([u]) => u.name);
   return `<p class="small">${none.length ? `<span class="stk-none">없음 ${esc(none.join(', '))}</span> ` : ''}${low.length ? `<span class="stk-low">조금 부족 ${esc(low.join(', '))}</span>` : ''}</p>`;
 }
+// 재고랑 안 이어진 재료에 비슷한 이름 재고가 있으면 묻기: 같아 → 그 제품에 연결 기억, 아니 → 다시 안 물음
+const simAsk = (name) => { const x = similarStock(store.state, name); return x ? `<p class="small sim-ask">${esc(name)} → <b>${esc(x.name)}</b>랑 같은 거야? <button class="chip" data-act="simYes" data-id="${x.id}" data-name="${esc(name)}">같아</button> <button class="chip" data-act="simNo" data-id="${x.id}" data-name="${esc(name)}">아니</button></p>` : ''; };
 // '양?' 눌러 바로 입력: 내 정량(1인분)에 저장
 function openQty(i, name) {
   const r = store.state.recipes[Number(i)], box = document.getElementById('sheet');
@@ -234,7 +236,9 @@ function recipeCard(r, i, src) {
   const baseUses = mine ? (r.mine ?? []) : recipeItems(r).map(({ name, qty, unit }) => ({ name, qty, unit }));
   const uses = scaleUses(baseUses, n);
   const m = (v) => Math.round(v * n * 10) / 10;
-  return `<section class="card recipe-card"><details class="recipe-fold"><summary><div class="row"><h3>${esc(r.title)}</h3><span class="small muted">${r.minutes ? `${r.minutes}분` : ''}</span></div>
+  const fk = `rcard-${src}-${r.id ?? i}`;
+  const asks = [...new Set([...(src === 'book' ? uses.filter((u) => stockOf(u, n) === 'none').map((u) => u.name) : []), ...missing.map((u) => (typeof u === 'string' ? u : u.name))])].map(simAsk).join('');
+  return `<section class="card recipe-card"><details class="recipe-fold" data-fold="${fk}" ${foldOpen.has(fk) ? 'open' : ''}><summary><div class="row"><h3>${esc(r.title)}</h3><span class="small muted">${r.minutes ? `${r.minutes}분` : ''}</span></div>
     <div class="small muted recipe-macro">${Math.round(r.kcal * n)}kcal · 단 ${m(r.p)}g · 탄 ${m(r.c)}g · 지 ${m(r.f)}g</div></summary><div class="recipe-detail">
     <div class="serv"><button class="icon" data-act="recipeServ" data-src="${src}" data-i="${i}" data-d="-1" aria-label="인분 줄이기" ${n <= 0.5 ? 'disabled' : ''}>−</button><b>${n}인분</b><button class="icon" data-act="recipeServ" data-src="${src}" data-i="${i}" data-d="1" aria-label="인분 늘리기" ${n >= 10 ? 'disabled' : ''}>＋</button>
       <span class="small muted">전체 ${n}인분 기준</span></div>
@@ -242,6 +246,7 @@ function recipeCard(r, i, src) {
     ${src === 'book' && uses.length ? bookStock(uses, n) : ''}
     ${uses.length ? `<p class="small">${mine ? '<b>내 정량</b>' : '쓰는 재료'}: ${uses.map((u) => { const c = src === 'book' ? ` stk-${stockOf(u, n)}` : '', nm = `<button class="ingredient-link ${c.trim()}" data-act="stockLinkOpen" data-name="${esc(u.name)}">${esc(u.name)}</button>`; return +u.qty ? `${nm} ${fmtQ(u)}` : `${nm} <button class="link warn" data-act="qtyOpen" data-i="${i}" data-name="${esc(u.name)}">양?</button>`; }).join(', ')}</p>
       ${src === 'book' && uses.some((u) => !+u.qty) ? `<p class="small muted">양?을 눌러 바로 적어 둬. 다음부터 숫자로 떠.</p>` : ''}` : ''}
+    ${asks}
     ${(r.swaps ?? []).length ? `<p class="small">대체: ${r.swaps.map((x) => esc(swapText(x))).join(', ')}</p>` : ''}
     ${missing.length ? `<p class="small warn">없는 재료: ${missing.map((u) => { const name = typeof u === 'string' ? u : u.name; const label = typeof u === 'string' ? u : `${u.name} ${fmtQ(u)}`; return `<button class="ingredient-link" data-act="stockLinkOpen" data-name="${esc(name)}">${esc(label)}</button>`; }).join(', ')} <button class="link" data-act="shopFrom" data-src="${src}" data-i="${i}" data-n="${n}">장보기에 추가</button></p>` : ''}
     ${r.tags?.length ? `<div class="chips wrap">${r.tags.map((t) => `<span class="rchip">${esc(t)}</span>`).join('')}</div>` : ''}
@@ -787,7 +792,7 @@ export function buildView() {
         <div class="ing-ctl"><button class="icon" data-act="bStep" data-hold="1" data-i="${i}" data-d="-1" aria-label="${esc(x.name)} 줄이기">−</button>
           <label class="ing-q"><input id="bIn${i}" inputmode="decimal" value="${fmtN(x.qty)}" data-change="bQty" data-i="${i}" aria-label="${esc(x.name)} 양"><select data-change="bUnit" data-i="${i}" aria-label="${esc(x.name)} 단위">${unitOpts(x.name, x.unit).map((u) => `<option value="${esc(u)}" ${u === x.unit ? 'selected' : ''}>${esc(UNIT_LABEL[u] ?? u)}</option>`).join('')}</select></label>
           <button class="icon" data-act="bStep" data-hold="1" data-i="${i}" data-d="1" aria-label="${esc(x.name)} 늘리기">＋</button>
-          <button class="icon" data-act="bRm" data-i="${i}" aria-label="${esc(x.name)} 빼기">✕</button></div></div>`).join('') || '<p class="muted small">아래에서 재료를 골라 담아. 길게 누르면 빨리 바뀌어.</p>'}
+          <button class="icon" data-act="bRm" data-i="${i}" aria-label="${esc(x.name)} 빼기">✕</button></div>${x.qty && !inPantry(x) ? simAsk(x.name) : ''}</div>`).join('') || '<p class="muted small">아래에서 재료를 골라 담아. 길게 누르면 빨리 바뀌어.</p>'}
       <p class="label">재료 추가</p>
       <input type="search" placeholder="재료 검색 (초성 OK)" data-input="bQ" value="${esc(b.q)}" autocomplete="off">
       <div id="bList" class="chips wrap">${ingList()}</div>
@@ -1175,6 +1180,19 @@ export const dietActions = {
     x.recipeAliases ??= [];
     if (!x.recipeAliases.includes(name)) x.recipeAliases.push(name);
     closeLinkSheet(); commit(); toast(`${name} 연결됨`);
+  },
+  simYes({ id, name }) {
+    const x = store.state.pantry.find((y) => y.id === id);
+    if (!x || !name) return;
+    x.recipeAliases ??= [];
+    if (!x.recipeAliases.includes(name)) x.recipeAliases.push(name);
+    commit(); toast(`${name} = ${x.name} 연결`);
+  },
+  simNo({ id, name }) {
+    const x = store.state.pantry.find((y) => y.id === id);
+    if (!x || !name) return;
+    notSame(store.state, x.name, name);
+    commit(); toast(`${name}랑 ${x.name}, 다시 안 물을게`);
   },
   stockLinkRemove({ id, name }) {
     const x = store.state.pantry.find((y) => y.id === id);
