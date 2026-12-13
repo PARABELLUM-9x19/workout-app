@@ -777,3 +777,4 @@ details > summary.small { margin: 8px 0; cursor: pointer; }
 .ramp-r { text-align: right; } .ramp-r b { display: block; font-size: 1.5rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .tag-d { display: inline; } .tag-d > summary { display: inline; cursor: pointer; list-style: none; } .tag-d[open] { display: block; flex-basis: 100%; }
 .stack { margin: 12px 0 16px; } .stack .row-in { margin-bottom: 0; }
+.imp-fail { margin: 6px 0 10px; } .imp-fail .chips { margin-top: 4px; } .imp-fail a.chip { text-decoration: none; } /* 못 가져온 링크: 열기·캡션 붙이기·빼기 */

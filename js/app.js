@@ -18,6 +18,7 @@ import { setupActions } from './views/setup.js';
 import { coachView, coachActions } from './views/coach.js';
 import { intervalView, intervalActions } from './views/interval.js';
 import { dietView, dietAddView, cookView, buildView, recipesView, pantryView, shopView, dietActions, queueImport } from './views/diet.js';
+import { snapView, restoreView } from './keepview.js';
 
 const actions = { ...pickerActions, ...exInfoActions, ...workoutActions, ...historyActions, ...routineActions, ...exerciseActions, ...statsActions, ...meActions, ...setupActions, ...coachActions, ...intervalActions, ...dietActions };
 const $main = document.getElementById('main');
@@ -28,10 +29,14 @@ const routes = {
 };
 const tabOf = { dietadd: 'diet', cook: 'diet', build: 'diet', recipes: 'diet', pantry: 'diet', shop: 'diet', interval: 'today', routine: 'me', exercises: 'me', exercise: 'me', history: 'me', stats: 'me', coach: 'me', routines: 'me' };
 
+let drawn = null; // 마지막으로 그린 화면 (해시)
 function render() {
   const [name, arg] = location.hash.slice(1).split('/');
   const route = routes[name] ? name : 'today';
+  const same = drawn === location.hash, snap = same ? snapView($main) : null;
   $main.innerHTML = pickerOpen() ? pickerView() : routes[route](arg);
+  drawn = location.hash;
+  if (snap) { const dy = restoreView($main, snap); if (dy) window.scrollBy(0, dy); }
   document.body.dataset.route = route;
   const tab = tabOf[route] ?? route;
   document.querySelectorAll('nav a').forEach((a) => a.classList.toggle('on', a.hash === `#${tab}`));
