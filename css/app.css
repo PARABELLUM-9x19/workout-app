@@ -615,8 +615,7 @@ a.lrow { text-decoration: none; }
 .ft.bad { border-color: rgba(240,68,82,.5); background: rgba(240,68,82,.10); }
 .ft-top { display: flex; justify-content: space-between; align-items: flex-start; width: 100%; }
 .ft-ic { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; font-size: 2.1rem; line-height: 1; }
-.ft-ic .ico3d, .ft-ic .ico-img { width: 44px; height: 44px; }
-.ft-ic .ico-img { border-radius: 12px; }
+.ft-ic .ico3d { width: 44px; height: 44px; }
 .ft-ring { width: 24px; height: 24px; flex: none; }
 .ft-ring circle { fill: none; stroke-width: 3; stroke: rgba(255,255,255,.1); }
 .ft-ring circle + circle { stroke: var(--acc); stroke-linecap: round; }
@@ -751,10 +750,6 @@ details > summary.small { margin: 8px 0; cursor: pointer; }
 .benchin { width: 56px; padding: 4px 6px; text-align: center; font: inherit; color: var(--fg); background: var(--surface2); border: 1px solid var(--line); border-radius: 8px; }
 .stg-pick { display: flex; align-items: center; gap: 6px; margin: 4px 0 10px; }
 .stg-pick .chip { flex: 1; padding: 8px 4px; font-weight: 700; }
-.ico-img { width: 1.4em; height: 1.4em; border-radius: 6px; object-fit: cover; vertical-align: middle; }
-.ico-img.drawing { animation: ico-draw 1.4s ease-in-out infinite; }
-@keyframes ico-draw { 50% { opacity: .45; filter: saturate(.4); } }
-@media (prefers-reduced-motion: reduce) { .ico-img.drawing { animation: none; opacity: .6; } }
 .ico3d { width: 1.4em; height: 1.4em; vertical-align: middle; object-fit: contain; }
 .ico-pick .ico3d { width: 1.6rem; height: 1.6rem; }
 .ico-pick { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
@@ -763,12 +758,6 @@ details > summary.small { margin: 8px 0; cursor: pointer; }
 .ico-fold { margin-bottom: 10px; }
 .ico-fold summary { cursor: pointer; padding: 4px 0; }
 .ico-groups { max-height: 40vh; overflow-y: auto; }
-.ico-find { margin: 2px 0 10px; }
-.ico-find input { flex: 1; min-width: 0; }
-.ico-find .row2 { display: flex; gap: 6px; align-items: center; }
-.ico-res { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 6px; }
-.ico-r { padding: 0; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: var(--surface2); border: 0; cursor: pointer; }
-.ico-r img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .ico-pick .chip { font-size: 1.1rem; padding: 4px 9px; cursor: pointer; }
 .fridge-q { width: 100%; margin: 4px 0 8px; }
 
