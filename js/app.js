@@ -19,6 +19,7 @@ import { coachView, coachActions } from './views/coach.js';
 import { intervalView, intervalActions } from './views/interval.js';
 import { dietView, dietAddView, cookView, buildView, recipesView, pantryView, shopView, dietActions, queueImport } from './views/diet.js';
 import { snapView, restoreView, sameView } from './keepview.js';
+import * as jump from './jumplog.js';
 
 const actions = { ...pickerActions, ...exInfoActions, ...workoutActions, ...historyActions, ...routineActions, ...exerciseActions, ...statsActions, ...meActions, ...setupActions, ...coachActions, ...intervalActions, ...dietActions };
 const $main = document.getElementById('main');
@@ -37,10 +38,11 @@ function render() {
   const same = drawn === location.hash, t = document.createElement('template');
   t.innerHTML = html;
   if (!same || !sameView($main, t.content)) {
+    jump.mark('draw');
     const snap = same ? snapView($main) : null;
     $main.innerHTML = html;
     if (snap) { const dy = restoreView($main, snap); if (dy) window.scrollBy(0, dy); }
-  }
+  } else jump.mark('skip');
   drawn = location.hash;
   document.body.dataset.route = route;
   const tab = tabOf[route] ?? route;
@@ -48,6 +50,7 @@ function render() {
   afterRender();
 }
 setRender(render);
+jump.start();
 
 const run = (name, el, extra) => {
   try { actions[name]?.(el.dataset, extra ?? el); } catch (e) { console.error(e); toast(`오류: ${e.message}`); }
