@@ -74,8 +74,12 @@ test('아이콘은 이름으로 기억: 다 먹고 다시 사도 같은 아이�
   s.pantry = [{ id: 'b', name: '대파', qty: 2, unit: '개' }];
   syncLinks(s);
   assert.equal(s.pantry[0].img, 'data:image/jpeg;base64,AA');
+  setIcon(s, '대파', { img: 'data:E', alt: 'data:R' }); // 사진으로 만든 이모지 + 원본
+  s.pantry = [{ id: 'c', name: '대파', qty: 1, unit: '개' }];
+  syncLinks(s);
+  assert.equal(s.pantry[0].img, 'data:E'); assert.equal(s.pantry[0].alt, 'data:R');
   setIcon(s, '대파', { icon: '🌿' });
-  assert.equal(s.pantry[0].icon, '🌿'); assert.equal(s.pantry[0].img, undefined);
+  assert.equal(s.pantry[0].icon, '🌿'); assert.equal(s.pantry[0].img, undefined); assert.equal(s.pantry[0].alt, undefined);
   setIcon(s, '대파', {});
   assert.equal(s.pantry[0].icon, undefined);
   assert.equal((s.ingrLinks ?? []).length, 0);
