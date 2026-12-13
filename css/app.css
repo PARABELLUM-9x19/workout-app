@@ -712,6 +712,7 @@ button.danger-link { display: block; margin: 14px auto 0; color: var(--danger); 
 .musmap { flex: none; display: flex; gap: 2px; }
 .musmap svg { display: block; width: 48px; height: 96px; }
 .ex-phase { position: absolute; left: 10px; top: 8px; right: 10px; font-size: .75rem; font-weight: 700; color: var(--ok); }
+h1.hello .app-version { margin-left: 6px; font-size: .8rem; font-weight: 400; letter-spacing: 0; color: var(--muted); }
 .credit { margin: 18px 4px 0; text-align: center; } .credit a { color: inherit; }
 
 h2.sec { font-size: .8rem; font-weight: 700; color: var(--muted); margin: 18px 2px 8px; letter-spacing: 0; }

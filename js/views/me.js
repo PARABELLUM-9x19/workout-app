@@ -24,6 +24,26 @@ import { uid } from '../db.js';
 import { toJSON, parseBackup, toCSV } from '../backup.js';
 import { geminiKeys, setGeminiKeys } from '../aiplan.js';
 
+// 앱 버전: sw.js의 VERSION 한 곳에서 읽음. 지금 도는 서비스워커에 묻고, 없으면 sw.js 파일에서.
+// 새 버전이 자리 잡으면(controllerchange) 다시 읽어 바로 바뀜.
+let appVer = '';
+async function loadVer() {
+  const c = navigator.serviceWorker?.controller;
+  let v = c ? await new Promise((ok) => {
+    const ch = new MessageChannel();
+    ch.port1.onmessage = (e) => ok(e.data || '');
+    c.postMessage('version', [ch.port2]);
+    setTimeout(() => ok(''), 2000);
+  }) : '';
+  if (!v) v = (await fetch('sw.js').then((r) => r.text()).catch(() => '')).match(/const VERSION = '(v\d+)'/)?.[1] ?? '';
+  appVer = v;
+  document.querySelectorAll('.app-version').forEach((el) => { el.textContent = `핏로그 ${v}`; });
+}
+if (typeof navigator !== 'undefined') {
+  loadVer();
+  navigator.serviceWorker?.addEventListener('controllerchange', loadVer);
+}
+
 // 체중·키로 BMI·목표 체중(남자 BMI 23~27 구간)·FFMI(체지방 있을 때)·단백질·체중 변화 속도 안내
 function bodyGuide(st, b) {
   const w = b?.weight;
@@ -85,13 +105,12 @@ export function meView(sub) {
   const opts = dumbbellOptions(st.db);
   const at = syncStatus.at ? `${Math.max(0, Math.round((Date.now() - syncStatus.at) / 60000))}분 전` : '';
   const battery = isNative() && !st.batteryTipDone ? `<section class="card tip"><div class="row"><b>알림이 안 올 수 있어요</b><button class="icon" data-act="batteryTipClose" aria-label="닫기">✕</button></div><p class="small">휴식·운동 알림이 안 올 수 있어요. 휴대폰 설정 &gt; 앱 &gt; 핏로그 &gt; 배터리 &gt; 제한 없음으로 바꿔줘</p></section>` : '';
-  return `<h1 class="hello">나</h1>
+  return `<h1 class="hello">나 <span class="app-version">핏로그 ${appVer}</span></h1>
     ${battery}
     <div class="group">${row('#history', 'history', '기록', '지난 운동, 달력')}${row('#stats', 'stats', '통계', '세트, 신기록, 주간 리포트')}${row('#coach', 'coach', 'AI 코치', '물어보기, 메모 반영')}${row('#routines', 'routines', '루틴 설정', '종목 묶음, 장비·목표 바꿔 다시 추천')}${row('#exercises', 'exercises', '종목 관리', '메모, 부위, 휴식 시간')}</div>
     <div class="group">${row('#me/body', 'body', '신체 기록', esc(bodySub))}${row('#me/photo', 'photo', '눈바디', ph.list?.length ? `사진 ${ph.list.length}장` : '사진 찍어 비교')}</div>
     <div class="group">${row('#recipes', 'recipes', '레시피북', `저장한 레시피 ${s.recipes?.length ?? 0}개`)}${row('#pantry', 'fridge', '냉장고', `재료 ${s.pantry?.length ?? 0}개 · 기한 ${st.soonDays ?? 3}일 전부터 표시`)}</div>
     <div class="group">${row('#me/db', 'db', '내 덤벨', `1개 ${opts[0].w}~${opts.at(-1).w}kg · ${opts.length}단계`)}${row('#me/settings', 'settings', '운동 설정', `${st.unit} · 휴식 ${st.rest ? `${st.rest}초` : '끔'}${st.wakeLock ? ' · 화면 켜둠' : ''}`)}${row('#me/alarm', 'alarm', '알림·소리', `알림음 ${BEEP_LEVELS[st.beepVol ?? 'high']?.[0] ?? ''} · 매일 알림 ${st.remindHour == null ? '끔' : `${st.remindHour}시`}`)}${row('#me/sync', 'sync', '자동 동기화', syncOn() ? `연결됨${at ? ` · ${at}` : ''}${syncStatus.msg ? ' · 오류' : ''}` : '꺼짐', syncStatus.msg ? 'warn' : '')}${row('#me/past', 'past', '과거 기록', store.state.pastHist ? `${store.state.pastHist.from.slice(0, 7)}~${store.state.pastHist.to.slice(0, 7)} · ${store.state.pastHist.days}일치` : 'Fleek 기록 불러와 무게·루틴 추천에 쓰기')}${row('#me/backup', 'backup', '백업', `마지막 파일 백업 ${days === null ? '없음' : `${days}일 전`}`, !syncOn() && (days === null || days > 7) ? 'warn' : '')}</div>
-    <p class="muted small app-version">핏로그 0.152</p>
     <p class="muted small credit">종목 근육 그림: <a href="https://github.com/everkinetic/data" target="_blank" rel="noopener">Everkinetic</a> (CC BY-SA 4.0) · 근육 지도: react-body-highlighter (MIT)</p>`;
 }
 

@@ -1,5 +1,5 @@
 // 오프라인용 앱 셸 캐시. 파일 목록이 바뀌면 VERSION을 올리면 됨.
-const VERSION = 'v163';
+const VERSION = 'v164';
 const FILES = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/config.js', 'js/db.js', 'js/stats.js', 'js/backup.js', 'js/recommend.js', 'js/aiplan.js', 'js/nutriai.js', 'js/store.js', 'js/dumbbell.js', 'js/generator.js', 'js/gymroutine.js', 'js/rotate.js', 'js/warmup.js', 'js/cues.js', 'js/stickman.js', 'js/exanim.js', 'js/exart.js', 'js/muscles.js', 'js/views/setup.js', 'js/views/coach.js', 'js/views/interval.js', 'js/photos.js', 'js/guides.js', 'js/bench.js', 'js/sync.js', 'js/syncerr.js', 'js/merge.js', 'js/vendor/anthropic.js',
   'js/views/picker.js', 'js/views/exinfo.js', 'js/views/workout.js', 'js/views/history.js', 'js/views/routines.js', 'js/views/exercises.js', 'js/views/stats.js', 'js/views/diet.js', 'js/foods.js', 'js/nutrition.js', 'js/ingredients.js', 'js/popular-recipes.js', 'js/fridge.js', 'js/shopping.js', 'js/report.js', 'js/views/bodycard.js', 'js/views/bodymap.js', 'js/views/me.js', 'js/remind.js', 'js/share.js', 'js/cardio.js', 'js/single.js', 'js/beep.js', 'js/native.js', 'manifest.webmanifest', 'icon.svg', 'icon-180.png', 'icon-512.png', 'fonts/PretendardVariable.woff2'];
 
@@ -7,6 +7,8 @@ self.addEventListener('install', (e) => e.waitUntil(caches.open(VERSION).then((c
 self.addEventListener('activate', (e) => e.waitUntil(
   caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== ART_CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())
 ));
+// 앱이 버전 물으면 답함 (나 탭 제목 옆에 표시)
+self.addEventListener('message', (e) => { if (e.data === 'version') e.ports[0]?.postMessage(VERSION); });
 // 종목 근육 그림(img/ex/)은 안 바뀌니 한 번 받으면 버전 올라가도 계속 씀 (캐시 먼저)
 const ART_CACHE = 'exart-1';
 self.addEventListener('fetch', (e) => {
