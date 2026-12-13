@@ -431,6 +431,13 @@ export function syncLinks(state) {
     for (const a of al) if (!(l.aliases ??= []).includes(a)) l.aliases.push(a);
     if (hasCat) l.cat = x.cat;
   }
+  // 1-1) 아이콘(이모지 x.icon·작은 사진 x.img)도 이름으로 기억 (기억에 아직 없을 때만, 바꾸기·지우기는 setIcon)
+  for (const x of P) {
+    if (!x.name || !(x.icon || x.img)) continue;
+    let l = linkOf(state, x.name);
+    if (!l) L.push((l = { id: norm(x.name), name: String(x.name).trim() }));
+    if (!l.icon && !l.img) { if (x.img) l.img = x.img; else l.icon = x.icon; }
+  }
   // 2) 기억을 재고 칸에: 새로 산 칸에 다시 붙임 (같은 이름 칸끼리도 맞춤). 칸에서 직접 고른 대분류는 안 덮음
   for (const x of P) {
     const l = x.name && linkOf(state, x.name);
@@ -438,6 +445,7 @@ export function syncLinks(state) {
     for (const a of l.aliases ?? []) if (!(x.recipeAliases ??= []).includes(a)) x.recipeAliases.push(a);
     if (x.recipeAliases && !x.recipeAliases.length) delete x.recipeAliases;
     if (typeof l.cat === 'string' && typeof x.cat !== 'string') x.cat = l.cat;
+    if (!x.icon && !x.img) { if (l.img) x.img = l.img; else if (l.icon) x.icon = l.icon; }
   }
   return state;
 }
@@ -464,7 +472,19 @@ export function setCat(state, name, cat) {
   const l = linkOf(state, name);
   if (l) l.cat = cat;
 }
-const dropEmpty = (state) => { state.ingrLinks = (state.ingrLinks ?? []).filter((l) => l.aliases?.length || typeof l.cat === 'string' || l.no?.length); };
+// 아이콘 고름(이모지 icon / 사진 img, 둘 다 없으면 자동으로): 같은 이름 칸 모두·기억에 같은 값 → 다 먹고 다시 사도 그 아이콘
+export function setIcon(state, name, { icon, img } = {}) {
+  for (const x of state.pantry ?? []) if (norm(x.name) === norm(name)) {
+    delete x.icon; delete x.img;
+    if (img) x.img = img; else if (icon) x.icon = icon;
+  }
+  const L = (state.ingrLinks ??= []);
+  let l = linkOf(state, name);
+  if (!l && (icon || img)) L.push((l = { id: norm(name), name: String(name).trim() }));
+  if (l) { delete l.icon; delete l.img; if (img) l.img = img; else if (icon) l.icon = icon; }
+  dropEmpty(state);
+}
+const dropEmpty = (state) => { state.ingrLinks = (state.ingrLinks ?? []).filter((l) => l.aliases?.length || typeof l.cat === 'string' || l.no?.length || l.icon || l.img); };
 // ---------- 비슷한 이름 묻기: 레시피 재료가 재고랑 안 이어졌는데 이름이 비슷한 재고가 있으면 "○○랑 같은 거야?" ----------
 // 비슷함: 한쪽이 다른 쪽을 품음(다진 돼지고기 ⊃ 돼지고기) · 한 글자 차이(네 글자 이상) · 두 글자 차이(여섯 글자 이상) ·
 // 영양표에서 같은 재료인데 한쪽이 그 재료 이름 자체(돼지고기 ↔ 앞다리살). 영양표에 둘 다 딱 있는 다른 재료(버터 ↔ 땅콩버터)는 안 물음
