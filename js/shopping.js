@@ -1,6 +1,37 @@
 // 장보기 모드 (순수 함수): 마트에서 탭 한 번으로 담음 체크(got), 목록에 없던 거 바로 추가,
 // '다 샀어' 때 고친 이름·양·단위·기한·보관대로 한 번에 재고에 넣고 장보기에선 완료(done).
 import { changeStock } from './nutrition.js';
+import { searchNames, defUnit } from './ingredients.js';
+import { isLow } from './fridge.js';
+
+const nm = (s) => String(s ?? '').replace(/[\s()·]/g, '').toLowerCase();
+const openHas = (shop, name) => shop.some((x) => !x.done && nm(x.name) === nm(name));
+
+// 살 것 고르는 후보: 가진 재료(냉장·냉동·실온) → 내 재료(라벨) → 전에 샀던 것. 이름 같으면 하나만, 가진 재료 단위·위치 우선
+export function shopPool(state = {}) {
+  const out = new Map();
+  const put = (x, extra) => { const k = nm(x.name); if (k && !out.has(k)) out.set(k, { name: String(x.name).trim(), unit: x.unit || defUnit(x.name) || '개', ...extra }); };
+  for (const x of state.pantry ?? []) put(x, { storage: x.storage, have: true, low: isLow(x) });
+  for (const x of state.myIngr ?? []) put(x);
+  for (const x of [...(state.shop ?? [])].reverse()) if (x.done) put(x, x.storage ? { storage: x.storage } : {});
+  return [...out.values()];
+}
+// 검색어 있으면 이름 검색(초성 OK), 없으면 얼마 안 남은 것 → 전에 샀는데 지금 없는 것. 이미 살 것 목록에 있는 건 뺌
+export function shopSuggest(state = {}, q = '', n = 12) {
+  const shop = state.shop ?? [], pool = shopPool(state).filter((x) => !openHas(shop, x.name));
+  if (String(q).trim()) return searchNames(pool, q).slice(0, n);
+  return [...pool.filter((x) => x.low), ...pool.filter((x) => !x.have)].slice(0, n);
+}
+// 살 것 목록에 넣기 (가진 재료면 그 이름·단위·위치 그대로). 이미 안 산 채로 있으면 안 넣고 null. got: 장보기 모드에서 담은 채로
+export function addToShop(shop, it, newId, got = false) {
+  const name = String(it?.name ?? '').trim();
+  if (!name || openHas(shop, name)) return null;
+  const x = { id: newId(), name, qty: Number(it.qty) || 0, unit: it.unit || defUnit(name) || '개', ...(it.storage ? { storage: it.storage } : {}), ...(got ? { got: true } : {}) };
+  shop.push(x);
+  return x;
+}
+// '다 샀어'·'샀어 → 냉장고'에서 처음 고를 보관 위치: 목록에 적힌 위치 → 같은 이름 재고가 있는 위치 → null(이름으로 추정)
+export const shopStorage = (x, pantry = []) => x.storage || pantry.find((y) => nm(y.name) === nm(x.name))?.storage || null;
 
 export const shopLeft = (shop = []) => shop.filter((x) => !x.done);
 export const shopGot = (shop = []) => shopLeft(shop).filter((x) => x.got);
