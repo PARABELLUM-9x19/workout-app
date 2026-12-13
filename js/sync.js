@@ -185,19 +185,28 @@ async function syncAi() {
 // (workflow_dispatch는 토큰에 Actions 권한이 따로 필요해서, 이미 있는 Contents 쓰기 권한으로 push 트리거)
 export const aiRun = { busy: false };
 const FAST = ['photo', 'note', 'recipe', 'cardio_capture', 'ex_note', 'import']; // Gemini가 처리하는 종류 (plan은 운동 끝낼 때 앱이 제미나이를 직접 부름(js/aiplan.js), 실패하면 예약 처리. import는 캡션·댓글 글이나 스크린샷이 있을 때만)
-export async function runAiNow() {
+const kick = async () => {
+  const f = await gh(`repos/${repo()}/contents/run/now.json`);
+  await gh(`repos/${repo()}/contents/run/now.json`, { method: 'PUT', body: JSON.stringify({ message: '바로 처리', content: enc(JSON.stringify({ at: new Date().toISOString() })), ...(f?.sha ? { sha: f.sha } : {}) }) });
+};
+// auto: 보내기 직후 자동으로. requests/** 올린 것만으로 워크플로가 도니까 바로 깨우지 않고 결과만 기다림, 1분 반 지나도 안 오면 한 번 깨움
+export async function runAiNow(auto = false) {
   if (!syncOn() || aiRun.busy) return;
   aiRun.busy = true; render();
   try {
     const left = () => (store.state.aiReqs ?? []).filter((r) => r.status === 'sent' && FAST.includes(r.type) && (r.type !== 'import' || hasContent(r))).length;
-    if (!left()) { toast('바로 처리할 요청이 없어'); return; }
-    await sync();
-    if (!left()) return; // 올릴 때 이미 처리돼 있었음 (결과 도착 알림은 sync가 띄움)
-    const f = await gh(`repos/${repo()}/contents/run/now.json`);
-    await gh(`repos/${repo()}/contents/run/now.json`, { method: 'PUT', body: JSON.stringify({ message: '바로 처리', content: enc(JSON.stringify({ at: new Date().toISOString() })), ...(f?.sha ? { sha: f.sha } : {}) }) });
-    toast('처리 시작. 1~2분 걸려');
+    if (!left()) { if (!auto) toast('바로 처리할 요청이 없어'); return; }
+    if (!auto) {
+      await sync();
+      if (!left()) return; // 올릴 때 이미 처리돼 있었음 (결과 도착 알림은 sync가 띄움)
+      await kick();
+      toast('처리 시작. 1~2분 걸려');
+    }
     const n0 = left();
-    for (let i = 0; i < 12 && left(); i++) { await new Promise((ok) => setTimeout(ok, 15000)); await sync(); }
+    for (let i = 0; i < (auto ? 16 : 12) && left(); i++) {
+      await new Promise((ok) => setTimeout(ok, 15000)); await sync();
+      if (auto && i === 5 && left() === n0) await kick();
+    }
     if (left() === n0) toast('아직 안 왔어. 예약 처리(밤 10시) 때 반영될 거야');
   } catch (e) { toast(`바로 처리 실패: ${e.message}`); } finally { aiRun.busy = false; render(); }
 }
