@@ -195,6 +195,7 @@ details[open] summary::after { transform: rotate(90deg); }
 .ai-fold summary b { flex: 1; }
 .ai-fold summary::after { margin-left: 0; color: var(--muted); }
 .ai-fold .tag.new { background: var(--acc-soft); color: var(--acc); }
+.tag.warn { background: rgba(255,180,60,.18); color: #ffb43c; }
 .ai-fold > .card { background: none; border-radius: 0; padding: 14px 0 0; margin: 14px 0 0; border-top: 1px solid var(--line); }
 
 /* 달력·표·차트 */
