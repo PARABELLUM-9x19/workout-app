@@ -154,10 +154,13 @@ export function expiringSoon(pantry = [], todayStr, n = 3) {
 export const stockOf = (pantry, name) => pantry.find((x) => norm(x.name) === norm(name));
 
 // AI가 재료 목록(uses)을 줬고 양 있는 재료가 전부 재료표에 있으면 AI 추정 대신 재료 양 × 재료표로 계산 (하나라도 모르면 null → AI 값 그대로)
-function tableNutri(uses) {
+// aiKcal(AI 한 줄 추정)보다 재료표 합이 30% 넘게 낮으면 uses가 일부 재료만 적힌 것으로 보고 AI 값 유지 (라면 빼고 달걀만 적어 153kcal 된 사고)
+function tableNutri(uses, aiKcal = 0) {
   if (!Array.isArray(uses) || !uses.length) return null;
   const rows = uses.filter((u) => u?.name && +u.qty > 0).map((u) => item(u.name, u.qty, u.unit));
-  return rows.length && rows.every((x) => x.per) ? totals(rows) : null;
+  if (!rows.length || !rows.every((x) => x.per)) return null;
+  const t = totals(rows);
+  return +aiKcal > 0 && t.kcal < aiKcal * 0.7 ? null : t;
 }
 // 말로 적은 메모의 AI 결과 반영: { pantry: [{ name, qty(+/-), unit }], meals: [{ name, serving, kcal, p, c, f, slot, date }] }
 // 되돌릴 수 있게 무엇을 했는지 돌려줌. at = { slot, date }: 끼니 추가 화면에서 적은 건 그 끼니·날짜로 고정
@@ -175,7 +178,7 @@ export function applyNote(state, res, newId, at = {}, day) {
     const m = { ...m0, ...at };
     const id = newId();
     if (state.meals.some((x) => x.id === id)) { done.meals.push(id); continue; } // 이미 반영됨
-    const n = tableNutri(m.uses);
+    const n = tableNutri(m.uses, +m.kcal);
     state.meals.push({ id, date: m.date || day, slot: m.slot || '간식', qty: 1, name: m.name, serving: m.serving ?? '', kcal: n?.kcal ?? (+m.kcal || 0), p: n?.p ?? (+m.p || 0), c: n?.c ?? (+m.c || 0), f: n?.f ?? (+m.f || 0), water: estWater(m), ...brothFields(m), ...(n ? { uses: m.uses.map(({ name, qty, unit }) => ({ name, qty, unit })) } : {}), ai: true });
     done.meals.push(id);
   }
