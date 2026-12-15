@@ -276,6 +276,15 @@ nav a.on { color: var(--acc); }
 body.mini-on #timer { bottom: calc(142px + env(safe-area-inset-bottom)); }
 body.sheet-on #wobar, body.sheet-on #minibar { display: none; }
 
+/* 상단 고정: 지금 할 세트의 무게·횟수 (스크롤 내려도 보임). 휴식 끝나면 6초간 크게 */
+#wotop { position: fixed; top: calc(6px + env(safe-area-inset-top)); left: 10px; right: 10px; max-width: 540px; margin: 0 auto; z-index: 6; display: flex; flex-direction: column; align-items: center; gap: 0; padding: 10px 16px 12px; border-radius: 20px; background: rgba(30,32,39,.82); border: 1px solid rgba(255,255,255,.10); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); transition: padding .2s; }
+#wotop[hidden], body.sheet-on #wotop { display: none; }
+#wotop small { max-width: 100%; font-size: .9rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#wotop b { flex: none; font-size: 2rem; line-height: 1.15; font-weight: 800; color: var(--acc); font-variant-numeric: tabular-nums; }
+#wotop.pop { padding: 22px 16px; background: var(--acc); border-color: transparent; }
+#wotop.pop small { color: rgba(255,255,255,.85); font-size: .95rem; }
+#wotop.pop b { color: #fff; font-size: 3.4rem; line-height: 1.1; }
+body.top-on main { padding-top: calc(92px + env(safe-area-inset-top)); }
 /* 하단 고정 바: 세트 완료 / 휴식 (탭바 위, 화면 안쪽 left·right만 써서 가로로 안 넘침) */
 #wobar {
   position: fixed; left: 10px; right: 10px; bottom: calc(86px + env(safe-area-inset-bottom)); max-width: 540px; margin: 0 auto; z-index: 6;
@@ -587,6 +596,10 @@ details.more summary { padding: 4px 0 8px; }
 .warmup .wu-bar { height: 4px; border-radius: 2px; background: rgba(255,255,255,.08); overflow: hidden; margin: 4px 0 8px; }
 .warmup .wu-bar i { display: block; height: 100%; background: var(--ok); transition: width .5s linear; }
 .warmup .wu-ctrl { display: grid; grid-template-columns: 1fr 1.4fr 1fr; gap: 8px; margin-top: 10px; }
+.warmup { padding-bottom: 96px; }
+.warmup .dock { position: fixed; left: 10px; right: 10px; bottom: calc(86px + env(safe-area-inset-bottom)); max-width: 540px; margin: 0 auto; z-index: 6; padding: 8px; border-radius: 26px; background: rgba(30,32,39,.82); border: 1px solid rgba(255,255,255,.10); -webkit-backdrop-filter: blur(22px) saturate(170%); backdrop-filter: blur(22px) saturate(170%); box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+.warmup .dock button { min-height: 56px; border-radius: 18px; }
+body.sheet-on .warmup .dock { display: none; }
 .warmup .wu-dots { display: flex; gap: 4px; }
 .warmup .wu-dots i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.15); }
 .warmup .wu-dots i.cur { background: var(--acc); }
