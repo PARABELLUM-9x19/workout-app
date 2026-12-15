@@ -34,6 +34,7 @@ import { geminiRecheck, recheckDue } from '../nutriai.js';
 
 const draft = {}; // 종목별 입력 중인 값
 const workW = {}; // 본세트 전에 직접 바꾼 작업 무게 (워밍업 기록 뒤에도 계획 무게로 안 돌아가게)
+let popUntil = 0; // 휴식 끝난 직후 상단 바를 잠깐 크게
 const timer = { end: 0, total: 0, mode: 'rest', label: '', onDone: null };
 let summaryId = null;
 const focus = { on: true, i: 0, wid: null }; // 포커스 모드: 한 종목씩
@@ -466,6 +467,16 @@ function barUpdate(wo, left) {
     mini.querySelector('b').textContent = clock((Date.now() - new Date(wo.date)) / 1000);
     mini.querySelector('.mb-n').textContent = e ? exName(e.exerciseId) : '';
   }
+  const top = document.getElementById('wotop');
+  const ci = mode ? curIndex(wo) : -1, cex = ci >= 0 && exById(wo.entries[ci].exerciseId);
+  top.hidden = !cex;
+  if (cex) {
+    const e = wo.entries[ci], d = draftFor(wo, e), ws = e.sets.filter((y) => y.type !== 'w').length;
+    top.querySelector('small').textContent = `${cex.name}${e.target ? ` · ${Math.min(ws + 1, e.target.sets)}/${e.target.sets}세트` : ''}`;
+    top.querySelector('b').textContent = `${d.type === 'w' ? '웜업 ' : ''}${fmtSet(cex, d)}`;
+  }
+  top.classList.toggle('pop', !!cex && Date.now() < popUntil);
+  document.body.classList.toggle('top-on', !top.hidden);
   document.body.classList.toggle('bar-on', !!mode);
   document.body.classList.toggle('mini-on', started);
   return mode;
@@ -699,6 +710,7 @@ function tick() {
   if (timer.end && left <= 0) {
     const done = timer.onDone;
     timer.end = 0;
+    popUntil = Date.now() + 6000;
     navigator.vibrate?.([300, 150, 300]);
     beep();
     notify(done ? `${timer.label} 끝` : '휴식 끝, 다음 세트 ㄱㄱ');

@@ -276,6 +276,15 @@ nav a.on { color: var(--acc); }
 body.mini-on #timer { bottom: calc(142px + env(safe-area-inset-bottom)); }
 body.sheet-on #wobar, body.sheet-on #minibar { display: none; }
 
+/* 상단 고정: 지금 할 세트의 무게·횟수 (스크롤 내려도 보임). 휴식 끝나면 6초간 크게 */
+#wotop { position: fixed; top: calc(6px + env(safe-area-inset-top)); left: 10px; right: 10px; max-width: 540px; margin: 0 auto; z-index: 6; display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 8px 16px; border-radius: 18px; background: rgba(30,32,39,.82); border: 1px solid rgba(255,255,255,.10); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); transition: padding .2s; }
+#wotop[hidden], body.sheet-on #wotop { display: none; }
+#wotop small { min-width: 0; font-size: .8rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#wotop b { flex: none; font-size: 1.15rem; font-weight: 800; color: var(--acc); font-variant-numeric: tabular-nums; }
+#wotop.pop { flex-direction: column; align-items: center; gap: 2px; padding: 18px 16px; background: var(--acc); border-color: transparent; }
+#wotop.pop small { color: rgba(255,255,255,.85); font-size: .95rem; }
+#wotop.pop b { color: #fff; font-size: 2.6rem; line-height: 1.1; }
+body.top-on main { padding-top: calc(64px + env(safe-area-inset-top)); }
 /* 하단 고정 바: 세트 완료 / 휴식 (탭바 위, 화면 안쪽 left·right만 써서 가로로 안 넘침) */
 #wobar {
   position: fixed; left: 10px; right: 10px; bottom: calc(86px + env(safe-area-inset-bottom)); max-width: 540px; margin: 0 auto; z-index: 6;
