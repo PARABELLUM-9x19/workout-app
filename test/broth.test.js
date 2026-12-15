@@ -22,3 +22,11 @@ test('말로 적은 국물 음식은 기본 절반, 나중에 편집 가능', ()
   applyNote(st, { meals: [{ name: '닭가슴살', kcal: 200 }] }, () => 'b', {}, '2026-12-09');
   assert.equal(st.meals[1].brothEaten, undefined);
 });
+
+test('uses가 일부 재료만이면(달걀만) AI 숫자를 유지, 전부면 재료표로 계산', () => {
+  const st = { meals: [], pantry: [] };
+  applyNote(st, { meals: [{ name: '라면', kcal: 1120, c: 160, uses: [{ name: '달걀', qty: 3, unit: '개' }] }] }, () => 'x', {}, '2026-12-15');
+  assert.equal(st.meals[0].kcal, 1120);
+  applyNote(st, { meals: [{ name: '라면', kcal: 1000, uses: [{ name: '라면', qty: 2, unit: '봉' }, { name: '달걀', qty: 3, unit: '개' }] }] }, () => 'y', {}, '2026-12-15');
+  assert.ok(st.meals[1].kcal > 900 && st.meals[1].uses);
+});
