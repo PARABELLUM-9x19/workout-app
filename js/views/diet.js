@@ -7,7 +7,7 @@ import { sendAiRequest, syncOn, sync, runAiNow, aiRun } from '../sync.js';
 import { resize } from '../photos.js';
 import { geminiKeys } from '../aiplan.js';
 import { foodIcon, emojiIcon } from '../foodicon.js';
-import { geminiNutri, mergeEst, fillMeals, mealUnknowns, geminiLabel, geminiRecheck, recheckDue, LABEL_UNITS } from '../nutriai.js';
+import { geminiNutri, mergeEst, fillMeals, mealUnknowns, geminiLabel, geminiRecheck, recheckDue, LABEL_UNITS, geminiMeal, mealSuspect } from '../nutriai.js';
 import { shopLeft, toggleGot, checkout, shopPool, shopSuggest, addToShop, shopStorage } from '../shopping.js';
 import { shelvesOf, STORAGES, storageOf, warnable, guessStorage, shelfOf, lookOf, ICON_GROUPS, fillOf, isLow, expLevel } from '../fridge.js';
 import { extractUrls, newUrls, importRequests, hasContent, needsCaption, parseUses } from '../share.js';
@@ -58,7 +58,7 @@ export function dietView() {
       <div class="row"><h3>${slot} ${ms.length ? `<span class="muted small">${t.kcal}kcal</span>` : ''}</h3>
         <button class="chip" data-act="dietOpenAdd" data-slot="${slot}">+ 추가</button></div>
       ${ms.length ? `<p class="small muted meal-macros">단백질 ${Math.round(t.p)}g · 탄수 ${Math.round(t.c)}g · 지방 ${Math.round(t.f)}g</p>` : ''}
-      ${ms.map((m) => `<div class="food-row ${ui.edit === m.id ? 'open' : ''}"><button class="food-main" data-act="dietEdit" data-id="${m.id}" aria-expanded="${ui.edit === m.id}"><span class="pk-name">${esc(m.name)}${m.qty !== 1 ? ` <span class="muted">× ${m.qty}</span>` : ''}${m.unk?.length ? ' <span class="tag">영양 모름</span>' : m.est ? ' <span class="tag">추정</span>' : ''}</span><span class="pk-nut">${Math.round(m.kcal * mealEff(m))}kcal · 단백질 ${n1(m.p * mealEff(m))}g · 수분 ${Math.round(mealWater(m))}ml</span>${m.serving ? `<span class="pk-sub">${esc(m.serving)}</span>` : ''}</button>
+      ${ms.map((m) => `<div class="food-row ${ui.edit === m.id ? 'open' : ''}"><button class="food-main" data-act="dietEdit" data-id="${m.id}" aria-expanded="${ui.edit === m.id}"><span class="pk-name">${esc(m.name)}${m.qty !== 1 ? ` <span class="muted">× ${m.qty}</span>` : ''}${m.unk?.length ? ' <span class="tag">영양 모름</span>' : m.est ? ' <span class="tag">추정</span>' : ''}${mealSuspect(m, store.state.myIngr) ? ' <span class="tag warn">재분석 추천</span>' : ''}</span><span class="pk-nut">${Math.round(m.kcal * mealEff(m))}kcal · 단백질 ${n1(m.p * mealEff(m))}g · 수분 ${Math.round(mealWater(m))}ml</span>${m.serving ? `<span class="pk-sub">${esc(m.serving)}</span>` : ''}</button>
         <span class="qty"><button class="icon" data-act="dietQty" data-id="${m.id}" data-d="-0.5" aria-label="줄이기">−</button><button class="icon" data-act="dietQty" data-id="${m.id}" data-d="0.5" aria-label="늘리기">+</button><button class="icon" data-act="dietRm" data-id="${m.id}" aria-label="삭제">✕</button></span></div>${ui.edit === m.id ? mealEditor(m) : ''}`).join('')}
     </section>`; }).join('')}
     ${aiResults()}
@@ -80,8 +80,20 @@ function mealEditor(m) {
     ${isSoup(m) ? `<p class="small muted label">국물 얼마나 먹었어? (국물 몫만 줄어)</p>
     <div class="chips">${BROTH.map(([l, x]) => `<label class="chipbox"><input type="radio" name="brothEaten" value="${x}" ${Math.abs((m.brothEaten ?? 1) - x) < 0.05 ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>` : ''}
     <div class="row2"><button type="button" class="ghost" data-act="dietEdit" data-id="${m.id}">닫기</button><button class="primary">저장</button></div>
+    ${redoBox(m)}
     <button type="button" class="tint big" data-act="dietRemake" data-id="${m.id}">재료로 고치기 · 가진 재료에서 골라 바꾸기 ›</button>
   </form>`;
+}
+
+// 다시 분석: 제미나이가 이 끼니를 처음부터 새로 계산 → 이전 값과 비교 → 확인 뒤 덮어씀
+function redoBox(m) {
+  const r = ui.redo?.id === m.id ? ui.redo : null;
+  const sus = mealSuspect(m, store.state.myIngr);
+  const row = (l, a, b, u) => `<span>${l} ${Math.round(a * 10) / 10}${u} → <b>${Math.round(b * 10) / 10}${u}</b></span>`;
+  if (r?.busy) return '<p class="small muted">제미나이가 다시 계산 중…</p>';
+  if (r?.err) return `<p class="small muted">${esc(r.err)}</p><button type="button" class="ghost" data-act="dietRedo" data-id="${m.id}">다시 분석</button>`;
+  if (r?.after) return `<div class="card redo"><p class="small muted label">다시 분석 결과 (1인분 ×1 기준)</p><p class="small">${row('kcal', m.kcal, r.after.kcal, '')} · ${row('단백질', m.p, r.after.p, 'g')}<br>${row('탄수', m.c, r.after.c, 'g')} · ${row('지방', m.f, r.after.f, 'g')}</p>${r.after.note ? `<p class="small muted">${esc(r.after.note)}</p>` : ''}<div class="row2"><button type="button" class="ghost" data-act="dietRedoNo">그대로 둘래</button><button type="button" class="primary" data-act="dietRedoYes" data-id="${m.id}">덮어쓰기</button></div></div>`;
+  return `${sus ? '<p class="small muted">재료표 합이랑 기록 숫자가 많이 달라. 다시 분석해볼래?</p>' : ''}<button type="button" class="${sus ? 'primary' : 'ghost'}" data-act="dietRedo" data-id="${m.id}">다시 분석</button>`;
 }
 
 // ---------- AI: 사진 분석 결과 ----------
@@ -966,7 +978,25 @@ export const dietActions = {
     if (st) toast(`재고도 맞췄어: ${st} 씀`);
     commit();
   },
-  dietEdit({ id }) { ui.edit = ui.edit === id ? null : id; render(); },
+  async dietRedo({ id }) {
+    const s = store.state, m = (s.meals ?? []).find((x) => x.id === id);
+    if (!m) return;
+    if (!geminiKeys().length) return toast('나 탭에서 제미나이 키를 먼저 넣어줘');
+    const r = (s.aiReqs ?? []).find((x) => x.type === 'note' && x.done?.meals?.includes(id));
+    ui.redo = { id, busy: true }; render();
+    try { const after = await geminiMeal(m, r?.text ?? ''); ui.redo = { id, after }; }
+    catch (e) { ui.redo = { id, err: `분석 실패: ${e.message}` }; }
+    render();
+  },
+  dietRedoYes({ id }) {
+    const m = (store.state.meals ?? []).find((x) => x.id === id), a = ui.redo?.after;
+    if (!m || !a) return;
+    Object.assign(m, { kcal: a.kcal, p: a.p, c: a.c, f: a.f, editedAt: new Date().toISOString() });
+    delete m.est; delete m.unk;
+    ui.redo = null; ui.edit = null; toast(`${m.name} 새 값으로 덮어썼어`); commit();
+  },
+  dietRedoNo() { ui.redo = null; render(); },
+  dietEdit({ id }) { ui.redo = null; ui.edit = ui.edit === id ? null : id; render(); },
   // 기록한 끼니를 재료 조정 화면으로: 재료를 냉장고 재료로 바꾸거나 양을 고치면 영양·재고가 같이 맞춰짐
   dietRemake({ id }) {
     const s = store.state, m = (s.meals ?? []).find((x) => x.id === id);

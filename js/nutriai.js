@@ -179,3 +179,36 @@ export function recheckDue(state, now = new Date()) {
   (state.settings ??= {}).estChk = d;
   return true;
 }
+
+// ---------- 끼니 다시 분석: 이미 기록한 한 끼를 제미나이가 처음부터 다시 계산 → 이전 값과 비교하고 확인 뒤 덮어씀 ----------
+export const MEAL_PROMPT = `너는 한국 음식 영양 전문가야. 입력은 사용자가 먹은 한 끼 기록(이름·양·재료·원문 문장)이야.
+수량 ×1 기준(한 번 먹은 양) 영양을 처음부터 다시 계산해. 재료·양이 있으면 재료별로 합산하고, 시판 제품·브랜드는 아는 라벨 값 기준, 식약처 식품영양성분표 수준으로 현실적으로.
+기존 값(prev)은 틀렸을 수 있으니 참고만 하고 그대로 베끼지 마.
+출력은 JSON 하나만: {"kcal":숫자,"p":단백질g,"c":탄수g,"f":지방g,"note":"근거 한 줄(반말)"}`;
+
+// 결과 검증 → { kcal, p, c, f, note }. 말 안 되면 throw
+export function validateMeal(res) {
+  const [kcal, p, c, f] = ['kcal', 'p', 'c', 'f'].map((k) => Number(res?.[k]));
+  if (![kcal, p, c, f].every((v) => Number.isFinite(v) && v >= 0) || kcal > 4000 || kcal === 0 && p + c + f > 1) throw new Error('결과가 이상해');
+  if (Math.abs(kcal - (p * 4 + c * 4 + f * 9)) > Math.max(80, kcal * 0.3)) throw new Error('열량이랑 영양소가 안 맞아'); // 4·4·9 합과 크게 다르면 버림
+  const r1 = (x) => Math.round(x * 10) / 10;
+  return { kcal: Math.round(kcal), p: r1(p), c: r1(c), f: r1(f), note: typeof res.note === 'string' ? res.note.trim().slice(0, 120) : '' };
+}
+// 기록 → 제미나이에 보낼 입력. text = 말로 적었던 원문(있으면)
+export const mealAsk = (m, text = '') => ({ name: m.name, serving: m.serving || undefined, qty: m.qty ?? 1, uses: (m.uses ?? []).map(({ name, qty, unit }) => ({ name, qty, unit })), ...(text ? { text } : {}), prev: { kcal: m.kcal, p: m.p, c: m.c, f: m.f } });
+// 키 없으면 null, 실패는 throw
+export async function geminiMeal(m, text = '', opts = {}) {
+  const keys = opts.keys ?? geminiKeys();
+  if (!keys.length) return null;
+  const out = await askGemini(mealAsk(m, text), keys, { ...opts, prompt: MEAL_PROMPT });
+  return validateMeal(out.result);
+}
+// 재분석 추천: 재료 합(아는 재료만 다 있을 때)과 기록된 값이 크게 다르면 true
+export function mealSuspect(m, mine = []) {
+  const us = (m.uses ?? []).filter(useOk);
+  if (!us.length || !(+m.kcal > 0)) return false;
+  const its = us.map((u) => item(u.name, +u.qty, u.unit || 'g', mine));
+  if (its.some((x) => !x.per)) return false;
+  const k = totals(its).kcal;
+  return Math.abs(k - m.kcal) > Math.max(80, Math.max(k, m.kcal) * 0.25);
+}
