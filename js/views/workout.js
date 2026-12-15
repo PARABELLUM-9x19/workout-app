@@ -27,7 +27,7 @@ import { PART_COLOR } from '../target.js';
 import { muscleMap, muscleHeat, muscleRecovery } from '../muscles.js';
 import { beep } from '../beep.js';
 import { benchLine } from '../bench.js';
-import { isNative, scheduleRest, cancelRest } from '../native.js';
+import { isNative, askPermission, scheduleRest, cancelRest } from '../native.js';
 import { nutritionTargets, mealsOn, dayTotals } from '../nutrition.js';
 import { geminiKeys, geminiPlan } from '../aiplan.js';
 import { geminiRecheck, recheckDue } from '../nutriai.js';
@@ -435,7 +435,7 @@ function curIndex(wo) {
   return f >= 0 ? f : n - 1;
 }
 function barMode(wo) {
-  if (!wo || wo.orig || document.body.dataset.route !== 'today' || pickerOpen()) return null;
+  if (!wo || wo.orig || document.body.dataset.route !== 'today' || pickerOpen() || document.querySelector('.warmup .dock')) return null; // 워밍업·쿨다운 하단 버튼이 자리 차지
   if (timer.end && timer.mode === 'rest') return 'rest';
   if (timer.end || (warm.id === wo.id && warm.i >= 0)) return null; // 운동 타이머·워밍업 도는 중엔 숨김
   const i = curIndex(wo), ex = i >= 0 && exById(wo.entries[i].exerciseId);
@@ -483,13 +483,13 @@ function warmupCard(wo) {
     return `<section class="card warmup"><div class="row"><b>워밍업 <span class="muted small">약 ${Math.round(warmupSecs(plan) / 60)}분</span></b><span class="muted small">하면 덜 다치고 첫 세트부터 힘 잘 들어가</span></div>
     <ol class="wu-list">${plan.map((m) => `<li><div class="row"><span>${esc(m.name)}</span><span class="muted small">${m.secs}초</span></div><small>${esc(m.how)}</small></li>`).join('')}</ol>
     <p class="muted small">반동 주며 움직이는 스트레칭만. 오래 늘리고 버티는 건 운동 끝나고 해.${band}</p>
-    <div class="row2"><button class="ghost" data-act="warmSkip">건너뛰기</button><button class="primary" data-act="warmStart">워밍업 시작</button></div></section>`;
+    <div class="row2 dock"><button class="ghost" data-act="warmSkip">건너뛰기</button><button class="primary" data-act="warmStart">워밍업 시작</button></div></section>`;
   }
   const dots = `<span class="wu-dots">${plan.map((_, j) => `<i class="${warm.fin || j < cur ? 'ok' : j === cur ? 'cur' : ''}"></i>`).join('')}</span>`;
   if (warm.fin) {
     return `<section class="card warmup"><div class="row"><b>워밍업 끝 ✓</b>${dots}</div>
     <p class="small">몸 다 풀었어. 이제 본운동 ㄱㄱ</p>
-    <div class="row2"><button data-act="warmPrev">‹ 마지막 동작 다시</button><button class="primary" data-act="warmDone">본운동 시작</button></div></section>`;
+    <div class="row2 dock"><button data-act="warmPrev">‹ 마지막 동작 다시</button><button class="primary" data-act="warmDone">본운동 시작</button></div></section>`;
   }
   const m = plan[cur], left = warmLeft(m);
   const go = warm.end ? ['일시정지', 'pause'] : warm.left != null && warm.left < m.secs ? ['계속', 'go'] : ['시작', 'go'];
@@ -500,7 +500,7 @@ function warmupCard(wo) {
     <p class="small">${esc(m.how)}</p>
     ${m.tip ? `<p class="small muted">주의: ${esc(m.tip)}</p>` : ''}
     ${warm.end || go[0] === '계속' ? '' : '<p class="small muted">그림 보고 동작 익힌 다음 시작 눌러. 시간 끝나도 다음 동작은 시작 눌러야 넘어가.</p>'}
-    <div class="wu-ctrl"><button data-act="warmPrev" ${cur === 0 ? 'disabled' : ''}>‹ 이전</button><button class="primary" data-act="warmGo" data-v="${go[1]}">${go[0]}</button><button data-act="warmNext">다음 ›</button></div>
+    <div class="wu-ctrl dock"><button data-act="warmPrev" ${cur === 0 ? 'disabled' : ''}>‹ 이전</button><button class="primary" data-act="warmGo" data-v="${go[1]}">${go[0]}</button><button data-act="warmNext">다음 ›</button></div>
     <p class="muted small"><button class="link" data-act="warmDone">워밍업 그만하고 본운동</button></p></section>`;
 }
 // 워밍업 동작 남은 초 (시작 전이면 전체)
@@ -537,13 +537,13 @@ function coolCard(wo) {
     return `<section class="card warmup"><div class="row"><b>쿨다운 <span class="muted small">약 ${Math.round(warmupSecs(plan) / 60)}분</span></b><span class="muted small">오늘 쓴 근육 늘려서 뭉침·근육통 줄이기</span></div>
     <ol class="wu-list">${plan.map((m) => `<li><div class="row"><span>${esc(m.name)}</span><span class="muted small">${m.secs}초</span></div><small>${esc(m.how)}</small></li>`).join('')}</ol>
     <p class="muted small">반동 없이 천천히 늘리고 버티는 스트레칭. 아프기 직전까지만.</p>
-    <div class="row2"><button class="ghost" data-act="coolSkip">괜찮아</button><button class="primary" data-act="coolStart">쿨다운 시작</button></div></section>`;
+    <div class="row2 dock"><button class="ghost" data-act="coolSkip">괜찮아</button><button class="primary" data-act="coolStart">쿨다운 시작</button></div></section>`;
   }
   const dots = `<span class="wu-dots">${plan.map((_, j) => `<i class="${cool.fin || j < cur ? 'ok' : j === cur ? 'cur' : ''}"></i>`).join('')}</span>`;
   if (cool.fin) {
     return `<section class="card warmup"><div class="row"><b>쿨다운 끝 ✓</b>${dots}</div>
     <p class="small">수고했어. 물 마시고 단백질 챙기자</p>
-    <div class="row2"><button data-act="coolPrev">‹ 마지막 동작 다시</button><button class="primary" data-act="coolDone">마치기</button></div></section>`;
+    <div class="row2 dock"><button data-act="coolPrev">‹ 마지막 동작 다시</button><button class="primary" data-act="coolDone">마치기</button></div></section>`;
   }
   const m = plan[cur], left = coolLeft(m);
   const go = cool.end ? ['일시정지', 'pause'] : cool.left != null && cool.left < m.secs ? ['계속', 'go'] : ['시작', 'go'];
@@ -552,7 +552,7 @@ function coolCard(wo) {
     <div class="wu-bar"><i class="cool-bar" style="width:${(left / m.secs) * 100}%"></i></div>
     <p class="small">${esc(m.how)}</p>
     ${m.tip ? `<p class="small muted">팁: ${esc(m.tip)}</p>` : ''}
-    <div class="wu-ctrl"><button data-act="coolPrev" ${cur === 0 ? 'disabled' : ''}>‹ 이전</button><button class="primary" data-act="coolGo" data-v="${go[1]}">${go[0]}</button><button data-act="coolNext">다음 ›</button></div>
+    <div class="wu-ctrl dock"><button data-act="coolPrev" ${cur === 0 ? 'disabled' : ''}>‹ 이전</button><button class="primary" data-act="coolGo" data-v="${go[1]}">${go[0]}</button><button data-act="coolNext">다음 ›</button></div>
     <p class="muted small"><button class="link" data-act="coolDone">쿨다운 그만하기</button></p></section>`;
 }
 function coolMove(i) {
@@ -683,6 +683,7 @@ function notify(text) {
 }
 
 function startTimer(secs, mode, label, onDone) {
+  if (isNative()) askPermission(); // 알림 권한을 안 받았으면 앱 밖에서 휴식 알람이 조용히 사라짐 (매일 알림을 안 켠 사람은 한 번도 못 물어봤음)
   if (window.Notification?.permission === 'default') Notification.requestPermission().catch(() => {});
   Object.assign(timer, { end: Date.now() + secs * 1000, total: secs, mode, label, onDone });
   tick();
@@ -717,9 +718,19 @@ function tick() {
 }
 setInterval(tick, 500);
 // 앱(APK)에서 화면을 벗어나거나 꺼지면 휴식 끝을 폰 알림으로 예약, 돌아오면 취소
+// 휴식·운동 타이머뿐 아니라 워밍업·쿨다운 동작 타이머 중 가장 먼저 끝나는 것 하나를 예약
+function nextAlarm() {
+  const c = [];
+  if (timer.end > Date.now()) c.push([timer.end, timer.mode === 'work' ? `${timer.label} 끝` : '휴식 끝, 다음 세트 ㄱㄱ']);
+  const wo = active();
+  if (warm.end > Date.now() && wo && warm.id === wo.id) c.push([warm.end, `${warmPlan(wo)[warm.i]?.name ?? '워밍업'} 끝`]);
+  if (cool.end > Date.now() && cool.id) { const w = store.state.workouts.find((x) => x.id === cool.id); if (w) c.push([cool.end, `${coolPlan(w)[cool.i]?.name ?? '쿨다운'} 끝`]); }
+  return c.sort((a, b) => a[0] - b[0])[0];
+}
 document.addEventListener('visibilitychange', () => {
   if (!isNative()) return;
-  if (document.visibilityState === 'hidden' && timer.end > Date.now()) scheduleRest((timer.end - Date.now()) / 1000, timer.mode === 'work' ? `${timer.label} 끝` : '휴식 끝, 다음 세트 ㄱㄱ');
+  const a = document.visibilityState === 'hidden' && nextAlarm();
+  if (a) scheduleRest((a[0] - Date.now()) / 1000, a[1]);
   else cancelRest();
 });
 
@@ -1015,7 +1026,7 @@ export const workoutActions = {
   },
   timerAdd({ d }) { if (timer.end) { timer.end += Number(d) * 1000; timer.total += Number(d); tick(); } },
   warmStart() { const wo = active(); if (wo.pending && !wo.timed) { wo.timed = true; wo.date = new Date().toISOString(); } warm.id = wo.id; warmMove(0); document.querySelector('.warmup')?.scrollIntoView({ block: 'start' }); },
-  warmGo({ v }) {
+  warmGo({ v }) { if (isNative()) askPermission();
     const m = warmPlan(active())[warm.i];
     if (v === 'pause') Object.assign(warm, { left: warmLeft(m), end: 0 });
     else { if (window.Notification?.permission === 'default') Notification.requestPermission().catch(() => {}); Object.assign(warm, { end: Date.now() + warmLeft(m) * 1000, left: null }); }
@@ -1025,7 +1036,7 @@ export const workoutActions = {
   warmNext() { warmMove(warm.i + 1); },
   warmDone() { Object.assign(warm, { i: -1, end: 0, left: null, fin: false }); active().warmup = 'done'; commit(); window.scrollTo(0, 0); },
   coolStart() { cool.id = summaryId; coolMove(0); },
-  coolGo({ v }) {
+  coolGo({ v }) { if (isNative()) askPermission();
     const wo = store.state.workouts.find((w) => w.id === cool.id), m = coolPlan(wo)[cool.i];
     if (v === 'pause') Object.assign(cool, { left: coolLeft(m), end: 0 });
     else Object.assign(cool, { end: Date.now() + coolLeft(m) * 1000, left: null });

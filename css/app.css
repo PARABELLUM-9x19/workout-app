@@ -587,6 +587,10 @@ details.more summary { padding: 4px 0 8px; }
 .warmup .wu-bar { height: 4px; border-radius: 2px; background: rgba(255,255,255,.08); overflow: hidden; margin: 4px 0 8px; }
 .warmup .wu-bar i { display: block; height: 100%; background: var(--ok); transition: width .5s linear; }
 .warmup .wu-ctrl { display: grid; grid-template-columns: 1fr 1.4fr 1fr; gap: 8px; margin-top: 10px; }
+.warmup { padding-bottom: 96px; }
+.warmup .dock { position: fixed; left: 10px; right: 10px; bottom: calc(86px + env(safe-area-inset-bottom)); max-width: 540px; margin: 0 auto; z-index: 6; padding: 8px; border-radius: 26px; background: rgba(30,32,39,.82); border: 1px solid rgba(255,255,255,.10); -webkit-backdrop-filter: blur(22px) saturate(170%); backdrop-filter: blur(22px) saturate(170%); box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+.warmup .dock button { min-height: 56px; border-radius: 18px; }
+body.sheet-on .warmup .dock { display: none; }
 .warmup .wu-dots { display: flex; gap: 4px; }
 .warmup .wu-dots i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.15); }
 .warmup .wu-dots i.cur { background: var(--acc); }
