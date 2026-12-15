@@ -282,18 +282,18 @@ function summaryCard(wo) {
 function setupGuide(wo) {
   const opts = dbOpts();
   let prev = null;
-  const rows = [];
+  const rows = [], cur = wo.entries[curIndex(wo)]; // 지금 하는 종목만 보여줌 (앞 종목 대비 바꿀 원판은 계산)
   for (const e of wo.entries) {
     const ex = exById(e.exerciseId);
     if (!usesDb(ex)) continue;
     const d = draftFor(wo, e);
     const opt = nearest(opts, d.type === 'w' ? workWeight(wo, e) : d.w);
     const n = dbCount(ex);
-    rows.push(`<div class="dbrow"><div class="row small"><span>${esc(ex.name)} <b>${n === 2 ? `각 ${opt.w}kg ×2` : `${opt.w}kg ×1`}</b></span><span class="${prev && prev.w !== opt.w ? 'accent' : 'muted'}">${prev ? changeText(prev, opt) : sideText(opt)}</span></div>${dumbbellSvg(opt, 48, n)}</div>`);
+    if (e === cur) rows.push(`<div class="dbrow"><div class="row small"><span>${esc(ex.name)} <b>${n === 2 ? `각 ${opt.w}kg ×2` : `${opt.w}kg ×1`}</b></span><span class="${prev && prev.w !== opt.w ? 'accent' : 'muted'}">${prev ? changeText(prev, opt) : sideText(opt)}</span></div>${dumbbellSvg(opt, 48, n)}</div>`);
     prev = opt;
   }
   if (!rows.length) return '';
-  return `<details class="card" ${wo.entries.some((e) => e.sets.length) ? '' : 'open'}><summary><b>덤벨 세팅 순서</b> <span class="muted small">×2는 두 개 똑같이 · 원판은 한쪽 기준</span></summary>${plateLegend(store.state.settings.db)}${rows.join('')}</details>`;
+  return `<details class="card"><summary><b>덤벨 세팅</b> <span class="muted small">지금 종목 · 원판은 한쪽 기준</span></summary>${plateLegend(store.state.settings.db)}${rows.join('')}</details>`;
 }
 
 // 같은 동작 패턴(없으면 같은 부위)의 다른 종목. 내 장비로 되는 것만, 이번 운동에 이미 있는 건 빼고
