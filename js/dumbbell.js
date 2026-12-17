@@ -31,7 +31,7 @@ export function stepWeight(opts, w, dir) {
   return opts[Math.max(0, Math.min(opts.length - 1, i + dir))].w;
 }
 
-export const sideText = (opt) => (opt.side.length ? opt.side.map((p) => `${p.w}kg ${p.n}장`).join(' + ') : '원판 없이 (손잡이+잠금만)');
+export const sideText = (opt) => (opt.side.length ? opt.side.map((p) => `${p.w}kg ${p.n}장`).join(' + ') : opt.w === 8 ? '고정 8kg 덤벨 쓰면 됨 (퀵블럭은 원판 없이 손잡이+잠금만)' : '원판 없이 (손잡이+잠금만)');
 
 // 앞 운동 무게에서 바꿀 때 한쪽에 뭘 빼고 끼울지
 export function changeText(from, to) {
