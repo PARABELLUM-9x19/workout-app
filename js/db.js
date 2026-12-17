@@ -91,6 +91,12 @@ export function migrate(s) {
     }
     s.settings.repsV = 2;
   }
+  // 문틀 철봉 설치(2026-12-17): 기존 사용자 장비에 풀업바 한 번만 추가. 이후 끄면 그대로 둠
+  if (!s.settings.barV) {
+    if (!s.settings.equipment.includes('풀업바')) s.settings.equipment = [...s.settings.equipment, '풀업바'];
+    if (s.settings.gymHome && !s.settings.gymHome.includes('풀업바')) s.settings.gymHome = [...s.settings.gymHome, '풀업바'];
+    s.settings.barV = 1;
+  }
   return s;
 }
 
