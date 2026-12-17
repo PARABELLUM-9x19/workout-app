@@ -20,6 +20,7 @@ export function dumbbellOptions(db) {
     for (let n = 0; n <= sizes[i].max; n++) walk(i + 1, [...side, { w: sizes[i].w, n }], sum + n * sizes[i].w, count + n);
   };
   walk(0, [], 0, 0);
+  if (db.lock && !best.has(db.handle)) best.set(db.handle, { w: db.handle, side: [], count: 0, bare: true }); // 손잡이 추(잠금)를 뺀 가장 가벼운 구성
   return [...best.values()].sort((a, b) => a.w - b.w);
 }
 
@@ -31,7 +32,7 @@ export function stepWeight(opts, w, dir) {
   return opts[Math.max(0, Math.min(opts.length - 1, i + dir))].w;
 }
 
-export const sideText = (opt) => (opt.side.length ? opt.side.map((p) => `${p.w}kg ${p.n}장`).join(' + ') : '원판 없이 (손잡이+잠금만)');
+export const sideText = (opt) => (opt.bare ? '잠금 추 빼고 손잡이만' : opt.side.length ? opt.side.map((p) => `${p.w}kg ${p.n}장`).join(' + ') : opt.w === 8 ? '원판 없이 (손잡이+잠금만). 고정 8kg 덤벨도 가능' : '원판 없이 (손잡이+잠금만)');
 
 // 앞 운동 무게에서 바꿀 때 한쪽에 뭘 빼고 끼울지
 export function changeText(from, to) {
