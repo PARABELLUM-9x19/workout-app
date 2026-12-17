@@ -200,11 +200,12 @@ test('연속 일수: 오늘 안 했으면 어제부터 세고, 하루 빠지면 
   assert.equal(dayStreak({ workouts: [wo(2), wo(3)] }, now), 0);
 });
 
-test('퀵블럭 38kg 세트, 0.5kg 없음, 잠금 2.5kg: 8~38kg 2kg 단위', () => {
+test('퀵블럭 38kg 세트, 0.5kg 없음, 잠금 2.5kg: 5.5(잠금 뺌), 8~38kg 2kg 단위', () => {
   const o = dumbbellOptions({ handle: 5.5, lock: 2.5, plates: [{ w: 2, n: 14 }, { w: 1, n: 2 }] });
-  assert.equal(o[0].w, 8);
+  assert.equal(o[0].w, 5.5);
+  assert.equal(o[1].w, 8);
   assert.equal(o.at(-1).w, 38);
-  assert.equal(o.length, 16);
+  assert.equal(o.length, 17);
   assert.equal(sideText(nearest(o, 14)), '2kg 1장 + 1kg 1장');
 });
 
