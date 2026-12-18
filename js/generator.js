@@ -30,7 +30,11 @@ const COUNT = { 20: 4, 30: 5, 45: 6, 60: 7 }; // 시간당 종목 수
 const ISO = new Set(['side', 'rear', 'bi', 'tri', 'calf', 'core']);
 
 // 목표별 세트·횟수 (시간형은 초)
+// 철봉 시작 단계는 횟수 적게. 다음 단계(친업·풀업·레그레이즈)는 자동 구성에 안 넣고 종목 '더 어려운 변형'으로만
+const BAR_START = { '네거티브 풀업': 5, '행잉 니 레이즈': 10 };
+const BAR_LATER = new Set(['친업', '풀업', '행잉 레그레이즈']);
 function dose(goal, ex, pattern) {
+  if (BAR_START[ex.name]) return { sets: 3, reps: BAR_START[ex.name] };
   if (ex.kind === 't') return { sets: 3, reps: goal === '체력' ? 45 : 30 };
   if (goal === '근력') return ISO.has(pattern) ? { sets: 3, reps: 10 } : { sets: 4, reps: ex.kind === 'r' ? 8 : 6 };
   if (goal === '체력') return { sets: 3, reps: 15 };
@@ -134,7 +138,7 @@ const GOAL_NAME = { 근비대: '벌크업', 근력: '스트렝스', 체력: '커
 
 export function generateRoutines(exercises, { equipment, goal, days, minutes, split: mode = 'full', pastHist, gym = false }) {
   const gw = genWeights(pastHist); // 과거 기록: 많이 해본 종목·약했던 부위를 살짝 앞으로
-  const avail = exercises.filter((e) => e.pattern && canDo(e, equipment));
+  const avail = exercises.filter((e) => e.pattern && canDo(e, equipment) && !BAR_LATER.has(e.name));
   const full = mode === 'full';
   const split = full ? { ...FULL, days: FULL.days.slice(0, Math.min(3, Math.max(2, days))) } : SPLITS[Math.min(6, Math.max(2, days))];
   // 매일 전신을 주 4회 이상 하면 종목당 세트를 1개 줄여 회복 여유 확보
@@ -142,7 +146,7 @@ export function generateRoutines(exercises, { equipment, goal, days, minutes, sp
   const used = new Set();
   // 무게를 올릴 수 있는 덤벨 종목을 먼저, 체력 목표면 맨몸 먼저. 이미 다른 날 쓴 종목은 뒤로.
   let prev = new Set(); // 매일 전신: 바로 전날 종목은 피하고, 그 전 종목은 살짝만 뒤로
-  const rank = (e) => (full ? (prev.has(e.id) ? 10 : used.has(e.id) ? 0.8 : 0) : (used.has(e.id) ? 10 : 0)) + (goal === '체력' ? (e.kind === 'w' ? 1 : 0) : (e.kind === 'w' ? 0 : 1)) - (e.needs?.includes('벤치') && !ISO.has(e.pattern) ? 0.5 : 0) - (goal === '근비대' && STRETCH.has(e.name) ? 0.3 : 0) - (e.needs?.includes('복근롤러') ? 1.5 : 0) - (gym && e.needs?.includes('헬스장') ? 3 : 0) - (gw ? Math.min(0.4, (gw.fam[e.name] ?? 0) / 500) + (gw.weak.includes(e.part) ? 0.3 : 0) : 0); // 벤치·롤러 있으면 그 종목 우선 (가동범위·강도 큼)
+  const rank = (e) => (full ? (prev.has(e.id) ? 10 : used.has(e.id) ? 0.8 : 0) : (used.has(e.id) ? 10 : 0)) + (goal === '체력' ? (e.kind === 'w' ? 1 : 0) : (e.kind === 'w' ? 0 : 1)) - (e.needs?.includes('벤치') && !ISO.has(e.pattern) ? 0.5 : 0) - (goal === '근비대' && STRETCH.has(e.name) ? 0.3 : 0) - (e.needs?.includes('복근롤러') ? 1.5 : 0) - (BAR_START[e.name] ? 1.5 : 0) - (gym && e.needs?.includes('헬스장') ? 3 : 0) - (gw ? Math.min(0.4, (gw.fam[e.name] ?? 0) / 500) + (gw.weak.includes(e.part) ? 0.3 : 0) : 0); // 벤치·롤러 있으면 그 종목 우선 (가동범위·강도 큼)
   const routines = split.days.map(([name, key]) => {
     const n = COUNT[minutes] ?? 5;
     const items = [];

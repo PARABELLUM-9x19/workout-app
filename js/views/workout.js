@@ -214,13 +214,15 @@ function home() {
   const rotateRow = rn?.swaps.length && rn.date === s.settings.rotatedAt && left > ROTATE_DAYS - 7
     ? `<div class="group">${row('goRoutines', I.swap, 'blue', '고립 종목 바꿨어', `${rn.swaps.slice(0, 2).map(([a, b]) => `${esc(a)} → ${esc(b)}`).join(', ')}${rn.swaps.length > 2 ? ` 외 ${rn.swaps.length - 2}개` : ''}`, '루틴 ›')}</div>`
     : left !== null && left > 0 && left <= 3 ? `<div class="group">${row('goRoutines', I.swap, 'blue', `${left}일 뒤 고립 종목 바꿔`, '4주마다 같은 부위 다른 종목으로. 큰 종목은 그대로', '루틴 ›')}</div>` : '';
+  const bn = s.settings.barNote;
+  const barRow = bn && Date.now() - new Date(bn.date) < 7 * 864e5 ? `<div class="group">${row('goRoutines', I.swap, 'blue', '철봉 종목 넣었어', bn.swaps.map(([a, b]) => `${esc(a)} → ${esc(b)}`).join(', '), '루틴 ›')}</div>` : '';
   const mini = !today && s.workouts.some((w) => w.finished)
     ? `<div class="group">${row('startMini', I.flame, 'orange', days ? `${days}일 연속 지키기` : '오늘 하나라도 하자', '시간 없으면 맨몸 5분만 해도 출석', '<span class="end btn">5분 미니</span>')}</div>` : '';
   const low = rec.recovery.filter((r) => r.pct < 80);
   return `<div class="home-top"><div><p class="eyebrow">${fmtDate(new Date().toISOString())}</p><h1 class="hello">${unfinishedToday(s) ? '조금 남았어' : today ? '오늘 완료' : '오늘도 조지자'}</h1></div>${days ? `<span class="streak-badge">${I.flame.replace('<path', '<path fill="currentColor" stroke="none"')}${days}일</span>` : ''}</div>
     ${sum ? summaryCard(sum) : ''}
     ${deloadCard}
-    ${rotateRow}
+    ${rotateRow}${barRow}
     ${new Date().getDay() === 1 && s.workouts.some((w) => w.finished && Date.now() - new Date(w.date) < 8 * 864e5) ? `<div class="group">${row('goReport', I.doc, 'blue', '지난주 리포트 나왔어', '운동한 날, 세트, 신기록, 체중, 단백질', '보기 ›')}</div>` : ''}
     ${(() => {
       const u = unfinishedToday(s); // 오늘 하다 만 운동이 있으면 다음 루틴 말고 그걸 먼저
