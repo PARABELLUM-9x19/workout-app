@@ -387,13 +387,13 @@ function importCard() {
   return `<section class="card"><h3>레시피 가져오기</h3>
     <p class="small muted">인스타는 서버가 못 읽어. 링크랑 같이 <b>캡션이나 댓글을 복사해서 붙여넣거나</b> 레시피가 보이는 <b>스크린샷</b>을 올려줘. 그러면 바로 레시피북에 정리돼.</p>
     ${pending ? `<p class="small">가져오는 중 ${pending}개${syncOn() ? '' : ' · 나 탭에서 동기화를 연결해야 보내져'}</p>` : ''}
-    ${stuck.length ? `<p class="small warn">캡션이나 댓글이 필요해 ${stuck.length}개</p>${stuck.map((r) => `<form data-submit="importFix" data-id="${r.id}" class="stack"><p class="small">${link(r.urls[0] ?? '')}</p><textarea name="text" rows="3" placeholder="캡션·댓글 붙여넣기"></textarea><div class="row-in"><input type="file" name="shot" accept="image/*"><button>다시 보내기</button></div></form>`).join('')}` : ''}
+    ${stuck.length ? `<p class="small warn">캡션이나 댓글이 필요해 ${stuck.length}개</p>${stuck.map((r) => `<form data-submit="importFix" data-id="${r.id}" class="stack"><p class="small">${link(r.urls[0] ?? '')}</p><textarea name="text" rows="3" placeholder="캡션·댓글 붙여넣기"></textarea><div class="row-in"><input type="file" name="shot" accept="image/*" multiple><button>다시 보내기</button></div></form>`).join('')}` : ''}
     ${failed.length ? `<details><summary class="small warn">못 가져온 링크 ${failed.length}개</summary>${failed.slice(-10).map((f) => `<div class="imp-fail"><span class="small">${link(f.url)}</span>
       <div class="chips">${/^https?:/.test(f.url) ? `<a class="chip" href="${esc(f.url)}" target="_blank" rel="noopener">↗ 열기</a>` : ''}<button class="chip" data-act="importRetry" data-url="${esc(f.url)}">📋 캡션 붙이기</button><button class="chip" data-act="importDrop" data-url="${esc(f.url)}" aria-label="목록에서 빼기">✕</button></div></div>`).join('')}</details>` : ''}
     <form data-submit="importLink" class="stack" id="impForm">
       <input name="url" inputmode="url" placeholder="링크 (없어도 돼)">
       <textarea name="text" rows="3" placeholder="캡션·댓글 붙여넣기 (여러 번 이어 붙여도 돼)"></textarea>
-      <div class="row-in"><input type="file" name="shot" accept="image/*"><button>가져오기</button></div>
+      <div class="row-in"><input type="file" name="shot" accept="image/*" multiple><button>가져오기</button></div>
     </form>
     <label class="small">인스타 저장 목록 한 번에 (내보내기 파일 saved_posts.json) <input type="file" accept=".json,.html,application/json,text/html" data-change="importSaved"></label>
     <details><summary class="small">직접 입력해서 레시피 추가</summary>
@@ -408,14 +408,15 @@ function importCard() {
 }
 
 // 링크+캡션·댓글 글+스크린샷 하나를 요청으로. 스크린샷이 있으면 바로 올림. 같은 링크로 캡션 기다리던 옛 요청은 취소(old)
-async function sendImport(url, text, file, old) {
+async function sendImport(url, text, files, old) {
+  const file = files?.length ? files : null;
   if (!url && !file && text.length < 20) return toast('링크나 캡션·댓글, 스크린샷 중 하나는 넣어줘');
   if (url && !old && !newUrls(store.state, [url]).length) return toast('이미 넣은 링크야. 위 "캡션이 필요해"에서 붙여줘');
-  const req = importRequests(url ? [url] : [], uid, new Date(), text, !!file)[0];
+  const req = importRequests(url ? [url] : [], uid, new Date(), text, file?.length ?? 0)[0];
   if (file) {
     if (!syncOn()) return toast('나 탭에서 자동 동기화를 먼저 연결해줘 (스크린샷은 내 비공개 레포로 보내져)');
     toast('보내는 중…');
-    try { await sendAiRequest(req, await resize(file, 1600)); } catch (e) { return toast(`보내기 실패: ${e.message}`); }
+    try { await sendAiRequest(req, await Promise.all(file.map((x) => resize(x, 1600)))); } catch (e) { return toast(`보내기 실패: ${e.message}`); }
     req.status = 'sent';
   }
   if (old) old.status = 'cancel';
@@ -1192,9 +1193,9 @@ export const dietActions = {
     commit();
   },
   async importLink(_, f) {
-    const url = extractUrls(f.get('url'))[0] ?? null, text = String(f.get('text') ?? '').trim(), shot = f.get('shot');
+    const url = extractUrls(f.get('url'))[0] ?? null, text = String(f.get('text') ?? '').trim(), shots = f.getAll('shot').filter((x) => x.size);
     if (String(f.get('url')).trim() && !url) return toast('링크를 못 찾았어');
-    await sendImport(url, text, shot?.size ? shot : null);
+    await sendImport(url, text, shots);
   },
   // 못 가져온 링크: 아래 칸에 링크 채우고 캡션 칸으로 (붙여넣고 가져오기만 누르면 됨)
   importRetry({ url }) {
@@ -1212,8 +1213,8 @@ export const dietActions = {
     toast('목록에서 뺐어', () => { hit.forEach((x) => { delete x.hide; }); commit(); });
   },
   async importFix({ id }, f) {
-    const r = store.state.aiReqs.find((x) => x.id === id), shot = f.get('shot');
-    await sendImport(r?.urls?.[0] ?? null, String(f.get('text') ?? '').trim(), shot?.size ? shot : null, r);
+    const r = store.state.aiReqs.find((x) => x.id === id), shots = f.getAll('shot').filter((x) => x.size);
+    await sendImport(r?.urls?.[0] ?? null, String(f.get('text') ?? '').trim(), shots, r);
   },
   recipeAdd(_, f) {
     const uses = parseUses(f.get('uses')), steps = String(f.get('steps')).split('\n').map((x) => x.trim()).filter(Boolean);
