@@ -15,7 +15,7 @@ export function routinesView() {
   const vol = planVolume(s, s.routines, days);
   return `<h1 class="hello">루틴</h1>
     ${s.routines.length ? `<section class="card"><h3>주 ${days}회 돌리면 근육별 주간 세트</h3>
-      <p class="muted small">루틴 ${s.routines.length}개를 번갈아 할 때 예상치. 보조로 쓰이는 근육은 반 세트로 셈 (벤치프레스 → 삼두·전면어깨 0.5). 주 8~15세트 권장, 19세트부터 효율 뚝</p>
+      <p class="muted small">루틴 ${s.routines.length}개를 번갈아 할 때 예상치. 보조로 쓰이는 근육은 반 세트로 셈 (벤치프레스 → 삼두·전면어깨 0.5)</p>
       ${MUSCLES.filter((m) => vol[m]).map((m) => { const z = volumeZone(vol[m]); return `<div class="kv"><span>${m}</span>${bar((vol[m] / 20) * 100, z.cls)}<span class="small">${vol[m]} ${z.label}</span></div>`; }).join('')}
     </section>` : ''}
     ${s.routines.map((r) => { const l = routineLoad(s, r, s.settings.rest); return `<section class="card">
