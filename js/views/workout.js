@@ -614,10 +614,10 @@ const srcRoutine = (wo) => store.state.routines.find((r) => r.id === wo.routineI
 function planChooser(wo) {
   const r = srcRoutine(wo);
   if (!r || r.items.length < 3) return '<p class="muted small">첫 세트를 체크하면 그때부터 시간을 재.</p>';
-  const opts = ['5', '30', 'full', '90'].map((v) => { const p = planFor(v, r, wo.cond); return [v, `${v === 'full' ? 60 : v}분`, routineLoad(store.state, { items: p.items }, store.state.settings.rest, p.fixedRest, p.opt).minutes, `${p.items.length}종목·${p.items.reduce((n, i) => n + i.sets, 0)}세트`]; });
+  const opts = ['5', '30', 'full', '90'].map((v) => { const p = planFor(v, r, wo.cond); return [v, ({ 5: '출석', 30: '짧게', full: '기본', 90: '풀코스' })[v], routineLoad(store.state, { items: p.items }, store.state.settings.rest, p.fixedRest, p.opt).minutes, `${p.items.length}종목 ${p.items.reduce((n, i) => n + i.sets, 0)}세트`]; });
   const cur = String(wo.plan ?? 'full');
   return `<section class="card plan"><p class="small">오늘 시간 얼마나 돼? <span class="muted">첫 세트 체크하면 그때부터 시간 잼</span></p>
-    <div class="plan-opts">${opts.map(([v, l, t, n]) => `<button class="${cur === v ? 'on' : ''}" data-act="setPlan" data-v="${v}"><b>${l}</b><span class="small muted">실제 약 ${t}분</span><span class="small muted">${n}</span></button>`).join('')}</div>
+    <div class="plan-opts">${opts.map(([v, l, t, n]) => `<button class="${cur === v ? 'on' : ''}" data-act="setPlan" data-v="${v}"><b>${l}</b><span class="small muted">약 ${t}분 · ${n}</span></button>`).join('')}</div>
     <div class="row2 cond"><span class="small muted">컨디션</span>${['좋음', '보통', '피곤'].map((c) => `<button class="chip ${(wo.cond ?? '보통') === c ? 'on' : ''}" data-act="setCond" data-v="${c}">${c}</button>`).join('')}</div>
     ${cur === '5' || cur === '30' ? '<p class="small muted">준비운동·쿨다운은 따로야. 큰 종목 위주에 휴식 짧게. 그래도 오늘 출석은 그대로 인정.</p>' : ''}</section>`;
 }
