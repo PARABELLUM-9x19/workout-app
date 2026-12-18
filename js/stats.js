@@ -32,6 +32,8 @@ export function volumeDelta(cur, prev) {
 export const setsLeft = (wo) => wo.entries.reduce((n, e) => n + (e.target ? Math.max(0, e.target.sets - working(e.sets).length) : 0), 0);
 // 목표 세트를 아직 다 못 채운 종목 수
 export const exLeft = (wo) => wo.entries.filter((e) => e.target && working(e.sets).length < e.target.sets).length;
+// 모든 종목이 목표 세트를 다 채움 (하단 바를 '운동 끝내기'로). 목표 없는 종목이 있으면 아직 진행 중
+export const allTargetsDone = (wo) => !!wo && !wo.orig && !wo.pending && wo.entries.length > 0 && wo.entries.every((e) => e.target && working(e.sets).length >= e.target.sets);
 // 끝내기: 세트 없는 종목은 빼되 자리(i)와 함께 left에 보관 → 실수로 끝냈으면 resumeWorkout으로 되살림
 export function finishWorkout(wo, now = new Date()) {
   const left = wo.entries.map((e, i) => (e.sets.length ? null : { i, e })).filter(Boolean);
