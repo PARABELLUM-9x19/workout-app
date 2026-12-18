@@ -36,7 +36,7 @@ const SHAPES = {
 const BASE = new Set(['head', 'neck', 'knees']);
 // prim: 주로 쓰는 근육(진하게), sec: 보조(연하게)
 export function muscleMap(prim = [], sec = []) {
-  const color = (m) => (prim.includes(m) ? 'var(--danger)' : sec.includes(m) ? 'var(--warn)' : BASE.has(m) ? '#2c3139' : '#3b414b');
+  const color = (m) => (prim.includes(m) ? 'var(--danger)' : sec.includes(m) ? 'var(--warn)' : BASE.has(m) ? '#383e48' : '#4a5260');
   const fig = (side) => `<svg viewBox="0 0 100 200" aria-hidden="true">${SHAPES[side].map(([m, ps]) => ps.map((p) => `<polygon points="${p}" fill="${color(m)}"/>`).join('')).join('')}</svg>`;
   return `<div class="musmap" role="img" aria-label="쓰는 근육">${fig('front')}${fig('back')}</div>`;
 }
@@ -51,7 +51,7 @@ export const MUSCLE_KO = {
 export function muscleHeat(level = {}) {
   const color = (m) => {
     const v = Math.max(0, Math.min(1, level[m] ?? 0));
-    return v > 0 ? `color-mix(in srgb, var(--acc) ${Math.round(25 + v * 75)}%, #3b414b)` : BASE.has(m) ? '#2c3139' : '#3b414b';
+    return v > 0 ? `color-mix(in srgb, var(--acc) ${Math.round(25 + v * 75)}%, #4a5260)` : BASE.has(m) ? '#383e48' : '#4a5260';
   };
   const fig = (side, label) => `<figure><svg viewBox="0 0 100 200" aria-hidden="true">${SHAPES[side].map(([m, ps]) => ps.map((p) => `<polygon points="${p}" style="fill:${color(m)}"/>`).join('')).join('')}</svg><figcaption>${label}</figcaption></figure>`;
   return `<div class="bodymap heat-map" role="img" aria-label="이번 주 근육별 세트">${fig('front', '앞')}${fig('back', '뒤')}</div>`;
@@ -64,8 +64,8 @@ export function muscleRecovery(recovery = []) {
   for (const r of recovery) for (const m of REC_PART[r.part] ?? []) pct[m] = r.pct;
   const color = (m) => {
     const v = pct[m];
-    if (v == null) return BASE.has(m) ? '#2c3139' : '#3b414b';
-    return v >= 80 ? 'color-mix(in srgb, var(--acc) 38%, #3b414b)' : v >= 50 ? 'var(--warn)' : 'var(--danger)';
+    if (v == null) return BASE.has(m) ? '#383e48' : '#4a5260';
+    return v >= 80 ? 'color-mix(in srgb, var(--acc) 38%, #4a5260)' : v >= 50 ? 'var(--warn)' : 'var(--danger)';
   };
   const fig = (side, label) => `<figure><svg viewBox="0 0 100 200" aria-hidden="true">${SHAPES[side].map(([m, ps]) => ps.map((q) => `<polygon points="${q}" style="fill:${color(m)}"/>`).join('')).join('')}</svg><figcaption>${label}</figcaption></figure>`;
   return `<div class="bodymap heat-map" role="img" aria-label="근육 회복">${fig('front', '앞')}${fig('back', '뒤')}</div>`;
