@@ -45,7 +45,7 @@ export function statsView() {
       ${c0.elev ? `<div class="row"><span>상승 고도</span><span><b>${c0.elev}m</b></span></div>` : ''}
       ${c0.kcal ? `<div class="row"><span>소모 칼로리(추정)</span><span><b>${c0.kcal.toLocaleString()}kcal</b></span></div>` : ''}</section>`; })()}
     ${prs.length ? `<section class="card"><h3>최고 기록</h3><p class="muted small">최근 갱신 순</p>${prList(prs.slice(0, 5))}${prs.length > 5 ? `<details class="more"><summary class="small muted">나머지 ${prs.length - 5}개 보기</summary>${prList(prs.slice(5))}</details>` : ''}</section>` : ''}
-    <section class="card"><h3>최근 7일 부위 균형</h3><p class="muted small">주 8~15세트 권장, 19세트부터 효율 뚝. 보조 근육은 반 세트로 셈</p>
+    <section class="card"><h3>최근 7일 부위 균형</h3><p class="muted small">보조 근육은 반 세트로 셈</p>
       ${MUSCLES.map((m) => { const z = volumeZone(mus[m]); return `<div class="kv"><span>${m}</span>${bar((mus[m] / 20) * 100, z.cls)}<span class="small">${mus[m]} ${z.label}</span></div>`; }).join('')}
       ${done.length && lacking.length ? `<p class="warn small">부족: ${lacking.join(', ')}</p>` : ''}</section>
     <section class="card"><h3>주간 세트</h3>
