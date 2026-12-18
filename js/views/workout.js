@@ -2,8 +2,8 @@
 import { DEFAULT_SET, SET_TYPES, BARBELL, START_WEIGHT, restFor } from '../config.js';
 import { store, commit, removeWorkout, render, esc, exById, exName, active, unit, fmtDate, fmtDur, clock, toast, bar, go, foldOpen, fmtSet, fmtTarget, today as todayKey } from '../store.js';
 import { uid, canDo, setGym } from '../db.js';
-import { e1rm, working, planSummary, volumeDelta, editSet, setsLeft, exLeft, finishWorkout, resumeWorkout, unfinishedToday, lastSets, lastNote, exerciseNotes, checkPR, progression, plates, weeklySummary, workoutVolume, workoutSets, dayStreak, doneToday, plateaus, deloadAdvice, dropAdvice } from '../stats.js';
-import { dumbbellOptions, dbCount, nearest, stepWeight, sideText, changeText, dumbbellSvg, plateLegend } from '../dumbbell.js';
+import { e1rm, working, volumeDelta, editSet, setsLeft, exLeft, finishWorkout, resumeWorkout, unfinishedToday, lastSets, lastNote, exerciseNotes, checkPR, progression, plates, weeklySummary, workoutVolume, workoutSets, dayStreak, doneToday, plateaus, deloadAdvice, dropAdvice } from '../stats.js';
+import { dumbbellOptions, dbCount, nearest, stepWeight, sideText, changeText, dumbbellSvg } from '../dumbbell.js';
 import { recommendToday, aiPlanFor } from '../recommend.js';
 import { openPicker, pickerOpen } from './picker.js';
 import { openExInfo } from './exinfo.js';
@@ -22,8 +22,7 @@ import { warmupPlan, warmupSecs, canWarm, warmSet, cooldownPlan, daySeed } from 
 import { moveFrame, moveSvg } from '../stickman.js';
 import { hasExAnim, exFrame, exSvg, exPhase } from '../exanim.js';
 import { hasArt, artHtml, musclesOf } from '../exart.js';
-import { PART_COLOR } from '../target.js';
-import { muscleMap, muscleHeat } from '../muscles.js';
+import { muscleMap, muscleHeat, muscleRecovery } from '../muscles.js';
 import { beep } from '../beep.js';
 import { benchLine } from '../bench.js';
 import { isNative, askPermission, scheduleRest, cancelRest } from '../native.js';
@@ -249,7 +248,7 @@ function home() {
       const t = (val, max, label) => `<div><b>${val}<small>/${max}</small></b><span>${label}</span></div>`;
       return `<section class="card sum3"><div class="sum3-row">${t(Math.min(week.count, 7), perWeek, '운동한 날')}${t(week.sets, Math.round(avgSets * perWeek), '이번 주 세트')}${tg ? t(pr, `${tg.p}g`, '오늘 단백질') : ''}</div>${c ? `<div class="sum3-vol"><span>이번 달 볼륨 ${c.pct}%</span>${bar(c.pct, '')}</div>` : ''}</section>`;
     })()}
-    ${low.length ? `<p class="recov-line">${low.map((r) => r.part).join('·')} 회복 중</p>` : ''}
+    <section class="card map-card recov"><h3>근육 회복</h3>${muscleRecovery(rec.recovery)}<p class="recov-line${low.length ? '' : ' ok'}">${low.length ? `${low.map((r) => r.part).join('·')} 회복 중` : '전부 회복 완료'}</p></section>
     <details class="card more" data-fold="homeMore" ${foldOpen.has('homeMore') ? 'open' : ''}><summary>더보기</summary>${weekHeatCard(s)}
     <div class="group">${row('toggleGym', I.bolt, s.settings.gymHome ? 'green' : 'gray', s.settings.gymHome ? '헬스장 모드 켜짐' : '헬스장 모드', s.settings.gymHome ? '바벨·머신·케이블 종목 켜짐. 홈트 장비는 그대로 저장돼 있어' : '가는 날 바벨·머신·케이블을 한 번에 켜기', `<span class="end btn">${s.settings.gymHome ? '끄기' : '켜기'}</span>`)}${row('startEmpty', I.plus, 'gray', '빈 운동 시작', '종목을 직접 골라서', '›')}${row('goInterval', I.timer, 'gray', '인터벌 타이머', '타바타·서킷', '›')}
       ${(() => { const n = (s.aiReqs ?? []).filter((r) => r.type === 'cardio_capture' && r.status === 'sent').length;
@@ -275,26 +274,6 @@ function summaryCard(wo) {
 }
 
 // ---------- 운동 중 화면 ----------
-// 운동 시작 전 덤벨 세팅 안내: 종목별 첫 무게와 앞 종목에서 바꿀 원판
-function setupGuide(wo) {
-  const opts = dbOpts();
-  let prev = null;
-  const rows = [], cur = wo.entries[curIndex(wo)]; // 지금 하는 종목만 보여줌 (앞 종목 대비 바꿀 원판은 계산)
-  for (const e of wo.entries) {
-    const ex = exById(e.exerciseId);
-    if (!usesDb(ex)) continue;
-    const d = draftFor(wo, e);
-    const opt = nearest(opts, d.type === 'w' ? workWeight(wo, e) : d.w);
-    const n = dbCount(ex);
-    if (e === cur) rows.push(`<div class="dbrow"><div class="row small"><span>${esc(ex.name)} <b>${n === 2 ? `각 ${opt.w}kg ×2` : `${opt.w}kg ×1`}</b></span><span class="${prev && prev.w !== opt.w ? 'accent' : 'muted'}">${prev ? changeText(prev, opt) : sideText(opt)}</span></div>${dumbbellSvg(opt, 48, n)}</div>`);
-    prev = opt;
-  }
-  if (!rows.length) return '';
-  const lastSet = [...(cur?.sets ?? [])].reverse().find((x) => x.type !== 'w'), now = cur && nearest(opts, cur && draftFor(wo, cur).type === 'w' ? workWeight(wo, cur) : draftFor(wo, cur).w);
-  if (lastSet && now && nearest(opts, lastSet.w).w === now.w) return ''; // 같은 무게로 이어지는 세트엔 원판 안내 안 보임
-  return `<details class="card"><summary><b>덤벨 세팅</b> <span class="muted small">지금 종목 · 원판은 한쪽 기준</span></summary>${plateLegend(store.state.settings.db)}${rows.join('')}</details>`;
-}
-
 // 같은 동작 패턴(없으면 같은 부위)의 다른 종목. 내 장비로 되는 것만, 이번 운동에 이미 있는 건 빼고
 function swapList(wo, e, i) {
   const ex = exById(e.exerciseId);
@@ -406,15 +385,6 @@ function liveUpdate(exId) {
   if (e && el && draft[exId]) el.innerHTML = liveText(wo, e, exById(exId) ?? { kind: 'w' }, draft[exId]);
 }
 
-// 시작 전 요약: 총 예상 볼륨(계획 무게×횟수×세트)·종목 수·부위 태그·오늘 쓸 근육 앞뒤 그림
-function preSummary(wo) {
-  if (!wo.entries.length) return '';
-  const items = wo.entries.map((e) => { const ex = exById(e.exerciseId), p = plannedSet(wo.id, e); return { kind: ex?.kind, w: p.w, r: p.r, sets: e.target?.sets ?? 0, part: ex?.part }; });
-  const sum = planSummary(items);
-  const parts = [...new Set(items.map((x) => x.part).filter(Boolean))];
-  return `<p class="pre-line">${sum.exercises}종목${sum.sets ? ` · ${sum.sets}세트` : ''}${parts.length ? ` · ${parts.map(esc).join('·')}` : ''}</p>`;
-}
-
 // ---------- 하단 고정 바: 세트 완료 큰 버튼 / 휴식 타이머, 다른 탭에서는 진행 중 운동 미니바 ----------
 const workN = (x) => x.sets.filter((y) => y.type !== 'w').length;
 // 바가 기록할 종목: 한 종목씩 보기면 보이는 종목, 전체 보기면 마지막으로 만진 종목(다 했으면 처음 덜 한 종목)
@@ -484,9 +454,8 @@ function warmupCard(wo) {
   const plan = warmPlan(wo), cur = warm.id === wo.id ? warm.i : -1;
   const band = store.state.settings.equipment.includes('밴드') ? '' : ' <button class="link" data-act="warmBand">고무 밴드(풀업 밴드) 있으면 밴드 동작으로</button>';
   if (cur < 0) {
-    return `<section class="card warmup"><div class="row"><b>워밍업 <span class="muted small">약 ${Math.round(warmupSecs(plan) / 60)}분</span></b><span class="muted small">하면 덜 다치고 첫 세트부터 힘 잘 들어가</span></div>
-    <ol class="wu-list">${plan.map((m) => `<li><div class="row"><span>${esc(m.name)}</span><span class="muted small">${m.secs}초</span></div><small>${esc(m.how)}</small></li>`).join('')}</ol>
-    <p class="muted small">반동 주며 움직이는 스트레칭만. 오래 늘리고 버티는 건 운동 끝나고 해.${band}</p>
+    return `<section class="card warmup"><div class="row"><b>워밍업 <span class="muted small">약 ${Math.round(warmupSecs(plan) / 60)}분</span></b></div>
+    <details class="wu-fold"><summary>목록 보기</summary><ol class="wu-list">${plan.map((m) => `<li><div class="row"><span>${esc(m.name)}</span><span class="muted small">${m.secs}초</span></div><small>${esc(m.how)}</small></li>`).join('')}</ol>${band ? `<p class="muted small">${band}</p>` : ''}</details>
     <div class="row2 dock"><button class="ghost" data-act="warmSkip">건너뛰기</button><button class="primary" data-act="warmStart">워밍업 시작</button></div></section>`;
   }
   const dots = `<span class="wu-dots">${plan.map((_, j) => `<i class="${warm.fin || j < cur ? 'ok' : j === cur ? 'cur' : ''}"></i>`).join('')}</span>`;
@@ -642,8 +611,7 @@ function rampCard() {
   if (!s.pastHist) return '';
   const r = rampInfo(s);
   if (r.done) return '';
-  return `<section class="card ramp"><div class="row"><div><span class="small muted">복귀 램프</span><p class="hero">${r.weeks}<small>/${r.total}주</small></p></div><div class="ramp-r"><span class="small muted">시작 비율</span><b>${Math.round(r.factor * 100)}%</b></div></div>
-    ${bar((r.weeks / r.total) * 100)}<p class="small muted">과거 기록 무게의 ${Math.round(r.factor * 100)}%에서 시작. 앱에서 운동한 주마다 +7%, 최대 90%</p></section>`;
+  return `<p class="ramp-line">복귀 램프 ${r.weeks}/${r.total}주 · 과거 무게의 ${Math.round(r.factor * 100)}%에서 시작</p>`;
 }
 
 function workoutView(wo) {
@@ -665,13 +633,11 @@ function workoutView(wo) {
   const title = wo.orig ? '기록 수정' : wo.pending ? '오늘 운동' : '운동 중';
   return `<div class="row"><div><p class="eyebrow">${fmtDate(wo.date)}</p><h1 class="hello">${title}</h1></div>${wo.orig ? '' : `<span class="pill" id="elapsed">${wo.pending && !wo.timed ? '시작 전' : ''}</span>`}</div>
     ${live ? cards : ''}
-    ${wo.pending && !wo.orig ? preSummary(wo) : ''}
     ${(() => { const r = !wo.orig && srcRoutine(wo); return r && !inMode(store.state, r) && !untouched(wo) ? `<section class="card"><p class="small">${store.state.settings.gymHome ? '헬스장' : '홈트'} 모드로 바뀌었어. 남은 종목을 새 루틴으로 바꿀까?</p><p class="muted small">한 세트라도 한 종목은 그대로 둬</p><button class="big primary" data-act="swapToMode">새 루틴으로 바꾸기</button></section>` : ''; })()}
     ${live ? '' : rampCard()}
     ${warmupCard(wo)}
     ${wo.pending ? planChooser(wo) : ''}
     <div class="row2 modebar"><button class="chip ${focus.on ? '' : 'on'}" data-act="setFocus" data-v="0">전체 보기</button><button class="chip ${focus.on ? 'on' : ''}" data-act="setFocus" data-v="1">한 종목씩</button></div>
-    ${setupGuide(wo)}
     ${workoutLeft(wo)}
     ${live ? '' : cards}${one}
     <button class="big ghost" data-act="addEntry">+ 종목 추가</button>

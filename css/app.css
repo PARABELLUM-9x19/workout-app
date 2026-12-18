@@ -878,3 +878,15 @@ details.more .lrow .tx small:not(.warn) { display: none; }
 .credit { margin: 18px 4px 0; font-size: .75rem; color: var(--faint); }
 .credit a { color: inherit; }
 .water-btns { margin-top: 10px; }
+/* 홈 근육 회복: 작은 그림 + 한 줄 */
+.recov { display: flex; flex-direction: column; align-items: center; text-align: center; }
+.recov h3 { align-self: flex-start; }
+.recov .bodymap svg { width: 64px; height: 128px; }
+.recov .bodymap { margin: 6px 0; }
+.recov .recov-line { margin: 4px 0 0; }
+.recov .recov-line.ok { color: var(--muted); }
+/* 운동 시작 전 화면 줄이기 */
+.ramp-line { margin: 0 4px 10px; font-size: .88rem; color: var(--muted); font-weight: 600; }
+.wu-fold > summary { cursor: pointer; padding: 6px 0; color: var(--acc); font-weight: 600; font-size: .92rem; }
+.hero-card .reason { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+.warmup:has(.dock) { padding-bottom: 22px; }
