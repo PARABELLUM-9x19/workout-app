@@ -3,6 +3,7 @@
 import { PARTS, RECOVERY_HOURS, SECONDARY, MUSCLES, WEEKLY_SET_TARGET, muscleLoad } from './config.js';
 import { dumbbellOptions, stepWeight } from './dumbbell.js';
 import { layoffFactor } from './pasthist.js';
+import { canWarm } from './warmup.js';
 
 const HOUR = 36e5;
 
@@ -269,10 +270,16 @@ function addSets(out, ex, n) {
   for (const [p, f] of Object.entries(SECONDARY[ex.pattern] ?? {})) if (p !== ex.part && p in out) out[p] += n * f;
 }
 
-// 루틴 1회 세트 수와 예상 시간(분): 세트당 40초 + 휴식 (최소 2분: 질 높은 세트 기준)
+// 루틴 1회 세트 수와 예상 시간(분). 실제 기록(80~84분 vs 옛 식 45~51분)에 맞춰 보정:
+// 세트 = 25초 + 횟수×2.5초 + 휴식(최소 2분), 종목 전환(원판·벤치 세팅) 90초, 웜업 세트 90초, 준비·쿨다운 9분
 export function routineLoad(state, r, rest = 120) {
-  const sets = r.items.reduce((n, i) => n + i.sets, 0);
-  return { sets, minutes: Math.round((sets * (40 + Math.max(120, rest))) / 60) };
+  const ex = exMap(state);
+  const warm = state.settings?.warmSets === false ? 0 : 1;
+  let sec = 9 * 60;
+  for (const i of r.items) {
+    sec += i.sets * (25 + (i.reps ?? 10) * 2.5 + Math.max(120, rest)) + 90 + (warm && canWarm(ex[i.exerciseId]) ? 90 : 0);
+  }
+  return { sets: r.items.reduce((n, i) => n + i.sets, 0), minutes: Math.round(sec / 60) };
 }
 
 const addMuscles = (out, ex, n) => { for (const [m, f] of Object.entries(muscleLoad(ex))) out[m] += n * f; };
