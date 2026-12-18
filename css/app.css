@@ -302,11 +302,11 @@ body.top-on main { padding-top: calc(92px + env(safe-area-inset-top)); }
 #wobar .wb-next { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; background: var(--acc); }
 #wobar .wb-next b { font-size: 1.25rem; font-weight: 800; }
 #wobar .wb-next small { max-width: 100%; font-size: .78rem; font-weight: 600; opacity: .75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#wobar .wb-time { flex: 1; min-width: 0; padding-left: 10px; display: flex; flex-direction: column; }
-#wobar .wb-time span { font-size: .78rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#wobar .wb-time b { font-size: 2.2rem; line-height: 1.05; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-#wobar button[data-d] { width: 66px; padding: 0; font-size: 1.1rem; font-weight: 700; }
-#wobar button.skip { padding: 0 14px; background: var(--acc-soft); color: var(--acc); white-space: nowrap; }
+#wobar .wb-time { flex: 1 0 auto; padding-left: 10px; display: flex; flex-direction: column; } /* 시간 칸은 숫자 폭 밑으로 안 줄어듦, 남는 자리는 다 가짐 */
+#wobar .wb-time span { width: 0; min-width: 100%; font-size: .78rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#wobar .wb-time b { white-space: nowrap; font-size: clamp(1.7rem, 9vw, 2.2rem); line-height: 1.05; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+#wobar button[data-d] { width: 60px; min-width: 48px; padding: 0; font-size: 1.1rem; font-weight: 700; }
+#wobar button.skip { padding: 0 12px; background: var(--acc-soft); color: var(--acc); white-space: nowrap; }
 
 /* 진행 중인 운동 미니바 (다른 탭에서, 탭바 바로 위) */
 #minibar {
