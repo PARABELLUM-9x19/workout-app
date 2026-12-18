@@ -42,13 +42,12 @@ export function dietView() {
     ? `<div class="row"><span class="small muted">${left >= 0 ? '남은 칼로리' : '목표 초과'}</span><span class="small muted">목표 ${tg.kcal.toLocaleString()}kcal</span></div>
        <p class="hero">${Math.abs(left).toLocaleString()}<small> kcal</small></p>
        <div class="bar"><i style="width:${Math.min(100, (tot.kcal / tg.kcal) * 100)}%"></i></div>
-       <p class="small muted">먹은 ${tot.kcal.toLocaleString()}kcal · ${esc(tg.why)}</p>`
+       <p class="small muted">먹은 ${tot.kcal.toLocaleString()}kcal</p>`
     : `<p class="hero">${tot.kcal.toLocaleString()}<small> kcal</small></p><p class="small muted">나 탭에서 체중을 적으면 하루 목표를 계산해줘.</p>`;
   return `${cookAsk()}<div class="row"><h1 class="hello">식단</h1>
       <div class="daynav"><button class="icon" data-act="dietDay" data-d="-1" aria-label="전날"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
       <span class="small">${d === today() ? '오늘' : fmtDate(`${d}T12:00:00`)}</span>
       <button class="icon" data-act="dietDay" data-d="1" aria-label="다음날" ${d >= today() ? 'disabled' : ''}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button></div></div>
-    <h2 class="sec">오늘 목표·수분·비타민</h2>
     <section class="card pace">${hero}
       <div class="macros">${macro('단백질', tot.p, tg?.p)}${macro('탄수화물', tot.c, tg?.c)}${macro('지방', tot.f, tg?.f)}</div></section>
     ${waterCard(d)}
@@ -58,13 +57,12 @@ export function dietView() {
       <div class="row"><h3>${slot} ${ms.length ? `<span class="muted small">${t.kcal}kcal</span>` : ''}</h3>
         <button class="chip" data-act="dietOpenAdd" data-slot="${slot}">+ 추가</button></div>
       ${ms.length && tg ? `<div class="bar mbar"><i style="width:${Math.min(100, (t.kcal / tg.kcal) * 100)}%"></i></div>` : ''}
-      ${ms.length ? `<p class="small muted meal-macros">단백질 ${Math.round(t.p)}g · 탄수 ${Math.round(t.c)}g · 지방 ${Math.round(t.f)}g</p>` : ''}
-      ${ms.map((m) => `<div class="food-row ${ui.edit === m.id ? 'open' : ''}"><button class="food-main" data-act="dietEdit" data-id="${m.id}" aria-expanded="${ui.edit === m.id}"><span class="pk-name">${esc(m.name)}${m.qty !== 1 ? ` <span class="muted">× ${m.qty}</span>` : ''}${m.unk?.length ? ' <span class="tag">영양 모름</span>' : m.est ? ' <span class="tag">추정</span>' : ''}${mealSuspect(m, store.state.myIngr) ? ' <span class="tag warn">재분석 추천</span>' : ''}</span><span class="pk-nut">${Math.round(m.kcal * mealEff(m))}kcal · 단백질 ${n1(m.p * mealEff(m))}g · 수분 ${Math.round(mealWater(m))}ml</span>${m.serving ? `<span class="pk-sub">${esc(m.serving)}</span>` : ''}</button>
+      ${ms.map((m) => `<div class="food-row ${ui.edit === m.id ? 'open' : ''}"><button class="food-main" data-act="dietEdit" data-id="${m.id}" aria-expanded="${ui.edit === m.id}"><span class="pk-name">${esc(m.name)}${m.qty !== 1 ? ` <span class="muted">× ${m.qty}</span>` : ''}${m.unk?.length ? ' <span class="tag">영양 모름</span>' : m.est ? ' <span class="tag">추정</span>' : ''}${mealSuspect(m, store.state.myIngr) ? ' <span class="tag warn">재분석 추천</span>' : ''}</span><span class="pk-nut">${Math.round(m.kcal * mealEff(m))}kcal</span>${m.serving ? `<span class="pk-sub">${esc(m.serving)}</span>` : ''}</button>
         <span class="qty"><button class="icon" data-act="dietQty" data-id="${m.id}" data-d="-0.5" aria-label="줄이기">−</button><button class="icon" data-act="dietQty" data-id="${m.id}" data-d="0.5" aria-label="늘리기">+</button><button class="icon" data-act="dietRm" data-id="${m.id}" aria-label="삭제">✕</button></span></div>${ui.edit === m.id ? mealEditor(m) : ''}`).join('')}
     </section>`; }).join('')}
     ${aiResults()}
     ${talkCard()}
-    <p class="muted small">기본 음식표는 평균 근사값이야. 포장 제품은 라벨 값을 직접 넣으면 정확해.</p>${mealFillLater(meals)}`;
+${mealFillLater(meals)}`;
 }
 
 // 항목 눌러서 고치기: 끼니 옮기기 + 이름·영양·양. AI가 넣은 것도 똑같이
@@ -179,14 +177,13 @@ function waterCard(d) {
     <div class="row"><p class="hero">${got.toLocaleString()}<small> / ${total.toLocaleString()}ml</small></p>
       <span class="drops" aria-label="${cups}/8">${Array.from({ length: 8 }, (_, i) => `<i class="${i < fc ? 'food' : i < cups ? 'on' : ''}"></i>`).join('')}</span></div>
     <div class="bar water-bar"><i class="food" style="width:${fp}%"></i><i style="width:${dp}%"></i></div>
-    <div class="water-legend small"><span><i class="food"></i>음식 ${food.toLocaleString()}ml</span><span><i></i>마신 물 ${ml.toLocaleString()}ml</span></div>
     <div class="water-btns">${[150, 250, 500].map((v) => `<button class="tint" data-act="water" data-ml="${v}">+${v}</button>`).join('')}<button class="icon" data-act="waterUndo" aria-label="마지막 기록 취소" ${ml ? '' : 'disabled'}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button></div>
-    <p class="small muted">총 목표(체중×33ml)는 음식 수분까지 친 양이야. 먹은 음식마다 든 수분(국물·과일은 많고 고기·견과는 적음)이 먼저 차고, 마신 물이 그 위로 채워져.</p>
   </section>`;
 }
 
 function vitaminCard(d) {
   const s = store.state, on = vitaminOn(s, d), st = vitaminStreak(s, d);
+  if (!on && d === today() && new Date().getHours() < 18) return ''; // 저녁부터만 물어봄
   const dots = Array.from({ length: 7 }, (_, i) => { const x = shift(d, i - 6); return `<i class="${vitaminOn(s, x) ? 'on' : ''}" title="${x}"></i>`; }).join('');
   return `<section class="card vit"><div class="vit-info"><span class="small muted">비타민</span><span class="vit-dots" aria-label="최근 7일">${dots}</span><span class="small muted">${st ? `연속 ${st}일` : '아직 연속 없음'}</span></div>
     <button class="${on ? 'tint done' : 'tint'}" data-act="vitamin" aria-pressed="${on}">${on ? '먹었어 ✓' : '먹었어?'}</button></section>`;

@@ -18,13 +18,12 @@ import { ROTATE_DAYS } from '../rotate.js';
 import { reportUi } from './stats.js';
 import { routineLoad, fitToMinutes, adjustSets, volumeChallenge, weekHeat } from '../stats.js';
 import { MUSCLES } from '../config.js';
-import { rings, recColor } from './bodymap.js';
 import { warmupPlan, warmupSecs, canWarm, warmSet, cooldownPlan, daySeed } from '../warmup.js';
 import { moveFrame, moveSvg } from '../stickman.js';
 import { hasExAnim, exFrame, exSvg, exPhase } from '../exanim.js';
 import { hasArt, artHtml, musclesOf } from '../exart.js';
 import { PART_COLOR } from '../target.js';
-import { muscleMap, muscleHeat, muscleRecovery } from '../muscles.js';
+import { muscleMap, muscleHeat } from '../muscles.js';
 import { beep } from '../beep.js';
 import { benchLine } from '../bench.js';
 import { isNative, askPermission, scheduleRest, cancelRest } from '../native.js';
@@ -244,26 +243,15 @@ function home() {
       const perWeek = Math.min(7, s.settings.days || 7);
       const avgSets = s.routines.length ? s.routines.reduce((n, r) => n + r.items.reduce((m, x) => m + x.sets, 0), 0) / s.routines.length : 15;
       const tg = nutritionTargets(s); const pr = Math.round(dayTotals(mealsOn(s, todayKey())).p);
-      const list = [{ v: Math.min(week.count, 7), max: perWeek, color: 'var(--acc)', label: '운동한 날', val: `${Math.min(week.count, 7)}<small>/${perWeek}일</small>` },
-        { v: week.sets, max: Math.round(avgSets * perWeek), color: 'var(--blue)', label: '이번 주 세트', val: `${week.sets}<small>/${Math.round(avgSets * perWeek)}</small>` },
-        ...(tg ? [{ v: pr, max: tg.p, color: 'var(--warn)', label: '오늘 단백질', val: `${pr}<small>/${tg.p}g</small>` }] : [])];
-      return `<section class="card ring-card">${rings(list)}<div class="ring-legend">${list.map((r) => `<div><i style="background:${r.color}"></i><span>${r.label}</span><b>${r.val}</b></div>`).join('')}</div></section>`;
-    })()}
-    ${(() => {
       const c = volumeChallenge(s);
-      if (!c) return '';
-      return `<section class="card vol-card"><div class="row"><h3>이번 달 볼륨 챌린지</h3><button class="link small" data-act="volGoal">목표 수정</button></div>
-        <div class="row"><b>${Math.round(c.cur).toLocaleString()}<small class="muted"> / ${Math.round(c.target).toLocaleString()}${unit()}</small></b><span class="small muted">${c.cur >= c.target ? '달성!' : `${c.pct}% · ${c.left}일 남음`}</span></div>
-        ${bar(c.pct, '')}
-        <p class="small muted">${c.auto ? `목표는 지난달 ${c.prev.toLocaleString()}${unit()}의 105%` : '직접 정한 목표'}${c.cur >= c.target ? ` · 남은 ${c.left}일` : ''}</p></section>`;
+      const t = (val, max, label) => `<div><b>${val}<small>/${max}</small></b><span>${label}</span></div>`;
+      return `<section class="card sum3"><div class="sum3-row">${t(Math.min(week.count, 7), perWeek, '운동한 날')}${t(week.sets, Math.round(avgSets * perWeek), '이번 주 세트')}${tg ? t(pr, `${tg.p}g`, '오늘 단백질') : ''}</div>${c ? `<div class="sum3-vol"><span>이번 달 볼륨 ${c.pct}%</span>${bar(c.pct, '')}</div>` : ''}</section>`;
     })()}
-    <section class="card map-card"><div class="row"><h3>근육 회복</h3><span class="small muted">${low.length ? `${low.map((r) => r.part).join('·')} 회복 중` : '전부 회복 완료'}</span></div>
-      ${muscleRecovery(rec.recovery)}
-      <div class="chips wrap">${rec.recovery.map((r) => `<span class="rchip"><i style="background:${recColor(r.pct)}"></i>${r.part} ${r.pct}%</span>`).join('')}</div></section>
-    ${weekHeatCard(s)}
+    ${low.length ? `<p class="recov-line">${low.map((r) => r.part).join('·')} 회복 중</p>` : ''}
+    <details class="card more" data-fold="homeMore" ${foldOpen.has('homeMore') ? 'open' : ''}><summary>더보기</summary>${weekHeatCard(s)}
     <div class="group">${row('toggleGym', I.bolt, s.settings.gymHome ? 'green' : 'gray', s.settings.gymHome ? '헬스장 모드 켜짐' : '헬스장 모드', s.settings.gymHome ? '바벨·머신·케이블 종목 켜짐. 홈트 장비는 그대로 저장돼 있어' : '가는 날 바벨·머신·케이블을 한 번에 켜기', `<span class="end btn">${s.settings.gymHome ? '끄기' : '켜기'}</span>`)}${row('startEmpty', I.plus, 'gray', '빈 운동 시작', '종목을 직접 골라서', '›')}${row('goInterval', I.timer, 'gray', '인터벌 타이머', '타바타·서킷', '›')}
       ${(() => { const n = (s.aiReqs ?? []).filter((r) => r.type === 'cardio_capture' && r.status === 'sent').length;
-        return `<label class="lrow"><span class="ic gray">${I.pulse}</span><span class="tx">자전거·러닝 캡처로 기록<small>${n ? `캡처 ${n}개 읽는 중` : '운동 앱 화면 캡처 올리면 거리·시간 읽어서 저장'}</small></span><span class="end">›</span><input type="file" accept="image/*" data-change="cardioShot" hidden></label>`; })()}</div>`;
+        return `<label class="lrow"><span class="ic gray">${I.pulse}</span><span class="tx">자전거·러닝 캡처로 기록<small>${n ? `캡처 ${n}개 읽는 중` : '운동 앱 화면 캡처 올리면 거리·시간 읽어서 저장'}</small></span><span class="end">›</span><input type="file" accept="image/*" data-change="cardioShot" hidden></label>`; })()}</div></details>`;
 }
 
 // 이번 주 근육 히트맵: 접어 두고, 펼치면 앞·뒤 몸 그림(세트 많을수록 진하게) + 근육별 세트 칩
@@ -300,6 +288,8 @@ function setupGuide(wo) {
     prev = opt;
   }
   if (!rows.length) return '';
+  const lastSet = [...(cur?.sets ?? [])].reverse().find((x) => x.type !== 'w'), now = cur && nearest(opts, cur && draftFor(wo, cur).type === 'w' ? workWeight(wo, cur) : draftFor(wo, cur).w);
+  if (lastSet && now && nearest(opts, lastSet.w).w === now.w) return ''; // 같은 무게로 이어지는 세트엔 원판 안내 안 보임
   return `<details class="card"><summary><b>덤벨 세팅</b> <span class="muted small">지금 종목 · 원판은 한쪽 기준</span></summary>${plateLegend(store.state.settings.db)}${rows.join('')}</details>`;
 }
 
@@ -420,13 +410,7 @@ function preSummary(wo) {
   const items = wo.entries.map((e) => { const ex = exById(e.exerciseId), p = plannedSet(wo.id, e); return { kind: ex?.kind, w: p.w, r: p.r, sets: e.target?.sets ?? 0, part: ex?.part }; });
   const sum = planSummary(items);
   const parts = [...new Set(items.map((x) => x.part).filter(Boolean))];
-  const prim = new Set(), sec = new Set();
-  for (const e of wo.entries) { const m = musclesOf(exById(e.exerciseId)); (m?.[0] ?? []).forEach((x) => prim.add(x)); (m?.[1] ?? []).forEach((x) => sec.add(x)); }
-  prim.forEach((x) => sec.delete(x));
-  const stat = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
-  return `<section class="card presum"><div class="presum-top"><div class="stats3 presum-stats">${sum.showVolume ? stat(sum.volume.toLocaleString(), `예상 볼륨 ${unit()}`) : ''}${stat(sum.exercises, '종목')}${sum.sets ? stat(sum.sets, '세트') : ''}</div>
-    ${prim.size || sec.size ? muscleMap([...prim], [...sec]) : ''}</div>
-    <div class="tgt">${parts.map((p) => `<span class="main" style="--c:${PART_COLOR[p] ?? '#8b95a1'}"><i></i>${esc(p)}</span>`).join('')}</div></section>`;
+  return `<p class="pre-line">${sum.exercises}종목${sum.sets ? ` · ${sum.sets}세트` : ''}${parts.length ? ` · ${parts.map(esc).join('·')}` : ''}</p>`;
 }
 
 // ---------- 하단 고정 바: 세트 완료 큰 버튼 / 휴식 타이머, 다른 탭에서는 진행 중 운동 미니바 ----------
