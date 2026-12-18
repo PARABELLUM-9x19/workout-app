@@ -68,10 +68,10 @@ test('progression: 목표 다 채웠을 때만 제안, 덤벨은 실제 무게, 
   assert.equal(pu.r, 17);
   assert.equal(pu.harder, '디클라인 푸시업');
   s.workouts.push({ id: '10', date: '2026-12-04T12:00:00Z', finished: true, entries: [{ exerciseId: 'r', sets: [{ w: 35.5, r: 10, type: 'n' }] }] });
-  assert.equal(progression(s, ex('r'), 8, s.settings).r, 12); // 최대 무게면 횟수
+  assert.match(progression(s, ex('r'), 8, s.settings).reason, /최대 무게/); // 최대 무게면 방식(템포·정지 등)으로
   s.workouts.push({ id: '11', date: '2026-12-05T10:00:00Z', finished: true, entries: [
     { exerciseId: 'r', sets: [{ w: 35.5, r: 14, type: 'n' }, { w: 35.5, r: 13, type: 'n' }] }, { exerciseId: 'p', sets: [{ w: 0, r: 25, type: 'n' }, { w: 0, r: 22, type: 'n' }] }] });
-  assert.equal(progression(s, ex('r'), 10, s.settings).r, 15); // 최대 무게: 실제 한 횟수(13)에서 +2
+  assert.match(progression(s, ex('r'), 10, s.settings).reason, /최대 무게/); // 최대 무게: 방식으로
   const cap = progression(s, ex('p'), 15, s.settings);
   assert.equal(cap.r, undefined); // 20회 넘었으면 횟수 대신 어려운 변형으로
   assert.equal(cap.harder, '디클라인 푸시업');

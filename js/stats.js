@@ -166,6 +166,8 @@ function recentSessions(state, exerciseId, n) {
   return out;
 }
 
+const MAX_TECH = ['내릴 때 3초 천천히', '맨 아래에서 1초 정지', '1.5회(내려가서 반만 올렸다 끝까지)', '한 팔씩'];
+
 // 다음 무게/횟수 제안 (더블 프로그레션 + 실패 세트·RPE·연속 미달 반영)
 // - 목표 다 채움: 올리기 (RPE 7 이하로 여유 있었으면 두 단계)
 // - 다 채웠지만 실패 세트나 RPE 9.5 이상: 유지
@@ -200,7 +202,11 @@ export function progression(state, ex, targetReps, settings) {
       if (!easy && minR < ceil) return { w: top, r: Math.max(targetReps, minR) + 1, reason: `${top}kg ${targetReps}회 채움. 무게는 그대로 두고 ${ceil}회까지 늘린 뒤에 올리자` };
       const two = step(step(top, 1), 1);
       const next = easy && (two - top) / top <= 0.15 ? two : step(top, 1); // 여유 있어도 한 번에 15% 넘게는 안 올림
-      if (next <= top) { const r = Math.max(targetReps, Math.min(...atTop.map((s) => s.r))) + 2; return { r, reason: `덤벨 최대 무게라 횟수를 ${r}회로 늘려봐` }; }
+      if (next <= top) { // 최대 무게: 무게 대신 방식으로 난이도 올림. 최대 무게에서 목표 채운 세션 수만큼 한 단계씩
+        const n = recentSessions(state, ex.id, 4).filter((ss) => Math.max(...ss.map((x) => x.w)) === top && ss.filter((x) => x.w === top).every((x) => x.r >= targetReps)).length;
+        const tech = MAX_TECH[(Math.max(1, n) - 1) % MAX_TECH.length];
+        return { r: targetReps, reason: `최대 무게라 이번엔 ${tech}로 해봐 (횟수는 ${targetReps}회 그대로)` };
+      }
       return { w: next, r: targetReps, reason: easy ? `지난번 ${top}kg ${targetReps}회가 여유 있었어(RPE 7 이하)` : `지난번 ${top}kg로 ${targetReps}회 다 채움` };
     }
     const missedBefore = before && before.some((s) => s.w === top) && !before.filter((s) => s.w === top).every((s) => s.r >= targetReps);
@@ -285,8 +291,12 @@ export function routineLoad(state, r, rest = 120, fixedRest = null, { prep = tru
   const ex = exMap(state);
   const warm = wantWarm && state.settings?.warmSets !== false;
   let sec = prep ? 9 * 60 : 0;
+  let prev = null;
   for (const i of r.items) {
-    sec += i.sets * (25 + (i.reps ?? 10) * 2.5 + (fixedRest ?? restFor(ex[i.exerciseId], rest))) + 90 + (warm && canWarm(ex[i.exerciseId]) ? 90 : 0);
+    const rs = fixedRest ?? restFor(ex[i.exerciseId], rest);
+    sec += i.sets * (25 + (i.reps ?? 10) * 2.5 + rs) + 90 + (warm && canWarm(ex[i.exerciseId]) ? 90 : 0);
+    if (i.ss && prev) sec -= Math.min(i.sets, prev.sets) * rs; // 슈퍼세트: 짝이면 앞 종목 세트 뒤 휴식 한 번만
+    prev = i;
   }
   return { sets: r.items.reduce((n, i) => n + i.sets, 0), minutes: Math.round(sec / 60), seconds: Math.round(sec) };
 }
@@ -562,4 +572,24 @@ export function adjustSets(state, items, now = new Date()) {
     if (week[p] > 20 && it.sets > 1) return { ...it, sets: it.sets - 1, adj: -1 };
     return it;
   });
+}
+
+// 월 1회 성장 한 줄: 최근 30일 vs 그 전 30일. 종목별 추정 1RM 증가 상위 2개 + 체중 변화
+export function growthLine(state, now = new Date()) {
+  const A = now - 30 * 24 * HOUR, B = now - 60 * 24 * HOUR;
+  const best = {};
+  for (const wo of state.workouts) {
+    if (!wo.finished) continue;
+    const t = new Date(wo.date), k = t >= A ? 'a' : t >= B ? 'b' : null;
+    if (!k) continue;
+    for (const e of wo.entries) for (const x of working(e.sets)) if (x.w > 0) { const o = (best[e.exerciseId] ??= { a: 0, b: 0 }); o[k] = Math.max(o[k], e1rm(x.w, x.r)); }
+  }
+  const nm = Object.fromEntries(state.exercises.map((e) => [e.id, e.name]));
+  const ups = Object.entries(best).filter(([, o]) => o.a && o.b && o.a > o.b).map(([id, o]) => ({ n: nm[id], from: Math.round(o.b), to: Math.round(o.a), pct: o.a / o.b }))
+    .sort((x, y) => y.pct - x.pct).slice(0, 2);
+  const wts = state.body.filter((b) => b.weight).sort((x, y) => x.date.localeCompare(y.date));
+  const last = wts.filter((b) => new Date(b.date) <= now).at(-1), prev = wts.filter((b) => new Date(b.date) < A).at(-1);
+  const parts = ups.map((u) => `${u.n} 추정 1RM ${u.from}→${u.to}kg`);
+  if (last && prev && last !== prev) { const d = round1(last.weight - prev.weight); if (d) parts.push(`체중 ${d > 0 ? '+' : ''}${d}kg`); }
+  return parts.length ? parts.join(' · ') : null;
 }

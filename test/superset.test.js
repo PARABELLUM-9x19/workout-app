@@ -1,0 +1,50 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { pairUp, condMinutes } from '../js/superset.js';
+import { routineLoad, growthLine, progression } from '../js/stats.js';
+
+const pat = { a: 'push_h', b: 'pull_h', c: 'bi', d: 'tri', e: 'squat', f: 'push_v' };
+const L = (...ids) => ids.map((exerciseId) => ({ exerciseId, sets: 3 }));
+const P = (xs) => pairUp(xs, (i) => pat[i.exerciseId], (i) => i.sets);
+
+test('밀기↔당기기, 이두↔삼두를 붙임', () => {
+  const r = P(L('a', 'e', 'c', 'b', 'd'));
+  assert.deepEqual(r.map((x) => x.exerciseId), ['a', 'b', 'e', 'c', 'd']);
+  assert.deepEqual(r.map((x) => x.ss), [false, true, false, false, true]);
+});
+test('세트 수가 2 이상 차이나면 안 붙임, 짝 없으면 그대로', () => {
+  const r = P([{ exerciseId: 'a', sets: 5 }, { exerciseId: 'b', sets: 3 }, { exerciseId: 'e', sets: 3 }]);
+  assert.ok(r.every((x) => !x.ss));
+  assert.deepEqual(P(L('a', 'f')).map((x) => x.ss), [false, false]);
+});
+test('컨디션: 피곤은 시간 줄이고 좋음은 늘림, 5분은 그대로', () => {
+  assert.equal(condMinutes(60, '피곤'), 48);
+  assert.equal(condMinutes(60, '좋음'), 69);
+  assert.equal(condMinutes(60, '보통'), 60);
+  assert.equal(condMinutes(5, '피곤'), 5);
+});
+const st = {
+  exercises: [{ id: 'a', name: '벤치', kind: 'w', pattern: 'push_h', part: '가슴' }, { id: 'b', name: '로우', kind: 'w', pattern: 'pull_h', part: '등' }],
+  settings: { warmSets: false }, body: [{ date: '2026-10-20', weight: 62 }, { date: '2026-12-10', weight: 63 }],
+  workouts: [
+    { finished: true, date: '2026-10-20T10:00:00Z', entries: [{ exerciseId: 'a', sets: [{ w: 50, r: 8 }] }] },
+    { finished: true, date: '2026-12-10T10:00:00Z', entries: [{ exerciseId: 'a', sets: [{ w: 55, r: 8 }] }] },
+  ],
+};
+test('슈퍼세트 짝은 휴식 한 번만 계산해서 시간이 줄어듦', () => {
+  const items = [{ exerciseId: 'a', sets: 3, reps: 10 }, { exerciseId: 'b', sets: 3, reps: 10 }];
+  const t1 = routineLoad(st, { items }, 90).seconds;
+  const t2 = routineLoad(st, { items: [items[0], { ...items[1], ss: true }] }, 90).seconds;
+  assert.ok(t2 < t1);
+});
+test('월 성장 한 줄', () => {
+  const g = growthLine(st, new Date('2026-12-18T00:00:00Z'));
+  assert.match(g, /벤치 추정 1RM 63→70kg/);
+  assert.match(g, /체중 \+1kg/);
+});
+test('덤벨 최대 무게면 방식으로 진행', () => {
+  const s = { exercises: [{ id: 'x', kind: 'w', needs: ['덤벨'], name: '컬' }], settings: { db: { handle: 5.5, plates: [{ w: 2, n: 2 }] }, step: 2.5 },
+    workouts: [{ finished: true, date: '2026-12-10T10:00:00Z', entries: [{ exerciseId: 'x', sets: [{ w: 99, r: 12 }, { w: 99, r: 12 }] }] }] };
+  const p = progression(s, s.exercises[0], 10, s.settings);
+  assert.ok(p && /천천히|정지|1\.5|한 팔/.test(p.reason), p?.reason);
+});
