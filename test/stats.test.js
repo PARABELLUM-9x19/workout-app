@@ -63,6 +63,10 @@ test('progression: 목표 다 채웠을 때만 제안, 덤벨은 실제 무게, 
   assert.equal(pu.harder, '디클라인 푸시업');
   s.workouts.push({ id: '10', date: '2026-12-04T12:00:00Z', finished: true, entries: [{ exerciseId: 'r', sets: [{ w: 35.5, r: 10, type: 'n' }] }] });
   assert.equal(progression(s, ex('r'), 10, s.settings).r, 12); // 최대 무게면 횟수
+  s.workouts.push({ id: '11', date: '2026-12-05T10:00:00Z', finished: true, entries: [
+    { exerciseId: 'r', sets: [{ w: 35.5, r: 14, type: 'n' }, { w: 35.5, r: 13, type: 'n' }] }, { exerciseId: 'p', sets: [{ w: 0, r: 25, type: 'n' }, { w: 0, r: 22, type: 'n' }] }] });
+  assert.equal(progression(s, ex('r'), 10, s.settings).r, 15); // 최대 무게: 실제 한 횟수(13)에서 +2
+  assert.equal(progression(s, ex('p'), 15, s.settings).r, 24); // 목표보다 더 했으면 한 만큼(22)에서 +2, 17에서 안 멈춤
 });
 
 test('plates: 한쪽 원판 계산', () => {
@@ -266,6 +270,10 @@ test('정체 감지와 디로드 제안', async () => {
   const workouts = Array.from({ length: 42 }, (_, i) => wo(41 - i, Math.min(20, 10 + i * 2)));
   const state = { exercises: ex, workouts, settings: {} };
   assert.deepEqual(plateaus(state, now).map((x) => x.ex.id), ['a', 'b']);
+  // 같은 배열을 그대로 고쳐도(기록 수정) 다시 계산
+  workouts.at(-1).entries[1].sets[0].w = 30;
+  assert.deepEqual(plateaus(state, now).map((x) => x.ex.id), ['a']);
+  workouts.at(-1).entries[1].sets[0].w = 20;
   const d = deloadAdvice(state, now);
   assert.equal(d.weeks, 5); assert.equal(d.stuck.length, 2);
   // 오르는 중이면 정체 아님

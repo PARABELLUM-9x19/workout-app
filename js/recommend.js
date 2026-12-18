@@ -81,3 +81,14 @@ function pickExercises(state, parts) {
   return parts.flatMap((p) => state.exercises.filter((e) => e.part === p && canDo(e, eq))
     .sort((a, b) => (count[b.id] ?? 0) - (count[a.id] ?? 0)).slice(0, 2).map((e) => e.id));
 }
+
+// 다음날 계획에 AI가 손본 값(무게·횟수·세트)을 그날 쓸지: 날짜가 그날이면 그대로.
+// 못 해서 다음날로 넘어온 루틴이면(아직 안 한 계획 날짜와 같고, 지금 모드 루틴이면) 오늘도 그 값을 씀
+export function aiPlanFor(state, day, today) {
+  const p = state.settings?.aiPlan;
+  if (!p) return null;
+  if (p.date === day) return p;
+  if (day !== today || !(p.date < day)) return null;
+  const pend = pendingPlan(state);
+  return pend?.date === p.date && state.routines.some((r) => r.id === pend.routineId && !!r.gym === !!state.settings?.gymHome) ? p : null;
+}

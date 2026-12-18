@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { recommendToday, pendingPlan } from '../js/recommend.js';
+import { recommendToday, pendingPlan, aiPlanFor } from '../js/recommend.js';
 
 // 가슴날(A)·등날(B). 12/10에 A 하고 끝낼 때 12/11 루틴으로 B를 계획. 12/11엔 5분 미니(등 세트 포함)만 함
 const mk = () => ({
@@ -60,4 +60,18 @@ test('지운 루틴이나 다른 장비 모드 루틴은 무시', () => {
   assert.notEqual(recommendToday(s, now).routine.id, 'B');
   s.routines = s.routines.filter((r) => r.id !== 'B');
   assert.equal(pendingPlan(s), null);
+});
+
+test('aiPlanFor: 그날 계획은 그대로, 못 해서 넘어온 루틴이면 다음날도 AI 값 유지, 한 뒤엔 안 씀', () => {
+  const st = { settings: { aiPlan: { date: '2026-12-10', items: { a: { w: 20 } } } }, routines: [{ id: 'r1', items: [] }],
+    aiReqs: [{ type: 'plan', routineId: 'r1', for: '2026-12-10', createdAt: '2026-12-09T20:00:00Z' }],
+    workouts: [{ id: 'w1', date: '2026-12-09T10:00:00Z', finished: true, routineId: 'r0', entries: [{ exerciseId: 'a', sets: [{ w: 18, r: 10 }] }] }] };
+  assert.equal(aiPlanFor(st, '2026-12-10', '2026-12-10').date, '2026-12-10');
+  assert.equal(aiPlanFor(st, '2026-12-11', '2026-12-11')?.date, '2026-12-10'); // 하루 건너뜀 → 넘어온 루틴에 그대로
+  assert.equal(aiPlanFor(st, '2026-12-12', '2026-12-11'), null); // 오늘이 아닌 날 미리보기엔 안 씀
+  st.settings.gymHome = true;
+  assert.equal(aiPlanFor(st, '2026-12-11', '2026-12-11'), null); // 헬스장 모드면 그 루틴이 안 나옴
+  st.settings.gymHome = false;
+  st.workouts.push({ id: 'w2', date: '2026-12-11T10:00:00Z', finished: true, routineId: 'r1', entries: [{ exerciseId: 'a', sets: [{ w: 20, r: 10 }] }] });
+  assert.equal(aiPlanFor(st, '2026-12-12', '2026-12-12'), null); // 이미 함
 });

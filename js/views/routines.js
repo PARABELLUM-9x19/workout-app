@@ -30,6 +30,11 @@ export function routinesView() {
     ${setupForm('장비·목표로 루틴 추천받기', '가진 장비로 할 수 있는 운동만 골라서 짜줘.', false)}`;
 }
 
+// 세트·목표 횟수: 운동 화면처럼 −/+ (가운데 숫자는 직접 입력도 됨)
+const itemStepper = (id, i, k, label, suffix, v) => `<div class="stepper"><button data-act="itemStep" data-id="${id}" data-i="${i}" data-k="${k}" data-d="-1" aria-label="${label} 줄이기">−</button>
+  <div class="num"><input type="number" inputmode="numeric" min="1" data-change="itemField" data-id="${id}" data-i="${i}" data-k="${k}" value="${v}" aria-label="${label}"><span>${suffix}</span></div>
+  <button data-act="itemStep" data-id="${id}" data-i="${i}" data-k="${k}" data-d="1" aria-label="${label} 늘리기">+</button></div>`;
+
 export function routineEditView(id) {
   const r = find(id);
   if (!r) return '<p>루틴을 못 찾았어.</p>';
@@ -40,8 +45,7 @@ export function routineEditView(id) {
         <button class="icon" data-act="moveItem" data-id="${r.id}" data-i="${i}" data-d="-1" aria-label="위로">↑</button>
         <button class="icon" data-act="moveItem" data-id="${r.id}" data-i="${i}" data-d="1" aria-label="아래로">↓</button>
         <button class="icon" data-act="rmItem" data-id="${r.id}" data-i="${i}" aria-label="빼기">✕</button></span></div>
-      <div class="row2"><label>세트 <input type="number" inputmode="numeric" min="1" data-change="itemField" data-id="${r.id}" data-i="${i}" data-k="sets" value="${it.sets}"></label>
-        <label>목표 ${exById(it.exerciseId)?.kind === 't' ? '초' : '횟수'} <input type="number" inputmode="numeric" min="1" data-change="itemField" data-id="${r.id}" data-i="${i}" data-k="reps" value="${it.reps}"></label></div>
+      <div class="input two">${itemStepper(r.id, i, 'sets', '세트', '세트', it.sets)}${itemStepper(r.id, i, 'reps', '목표', exById(it.exerciseId)?.kind === 't' ? '초' : '회', it.reps)}</div>
     </section>`).join('')}
     <button class="big" data-act="addItem" data-id="${r.id}">+ 종목 추가</button>
     <button class="big primary" data-act="back">완료</button>`;
@@ -69,6 +73,11 @@ export const routineActions = {
   startRoutine({ id }) { startWorkout(find(id)); },
   routineName({ id }, el) { find(id).name = el.value.trim() || find(id).name; commit(); },
   itemField({ id, i, k }, el) { find(id).items[i][k] = Math.max(1, Number(el.value) || 1); commit(); },
+  itemStep({ id, i, k, d }) {
+    const it = find(id).items[i], t = k === 'reps' && exById(it.exerciseId)?.kind === 't';
+    it[k] = Math.max(1, it[k] + Number(d) * (t ? 5 : 1));
+    commit();
+  },
   moveItem({ id, i, d }) {
     const it = find(id).items, a = Number(i), b = a + Number(d);
     if (b < 0 || b >= it.length) return;
@@ -77,6 +86,6 @@ export const routineActions = {
   rmItem({ id, i }) { find(id).items.splice(i, 1); commit(); },
   addItem({ id }) {
     const r = find(id);
-    openPicker((exerciseId) => { r.items.push({ exerciseId, sets: 3, reps: 10 }); commit(); }, r.items.map((i) => i.exerciseId));
+    openPicker((exerciseId) => { r.items.push({ exerciseId, sets: 3, reps: exById(exerciseId)?.kind === 't' ? 30 : 10 }); commit(); }, r.items.map((i) => i.exerciseId));
   },
 };

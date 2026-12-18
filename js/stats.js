@@ -196,7 +196,7 @@ export function progression(state, ex, targetReps, settings) {
     if (hit) {
       const two = step(step(top, 1), 1);
       const next = easy && (two - top) / top <= 0.15 ? two : step(top, 1); // 여유 있어도 한 번에 15% 넘게는 안 올림
-      if (next <= top) return { r: targetReps + 2, reason: `덤벨 최대 무게라 횟수를 ${targetReps + 2}회로 늘려봐` };
+      if (next <= top) { const r = Math.max(targetReps, Math.min(...atTop.map((s) => s.r))) + 2; return { r, reason: `덤벨 최대 무게라 횟수를 ${r}회로 늘려봐` }; }
       return { w: next, reason: easy ? `지난번 ${top}kg ${targetReps}회가 여유 있었어(RPE 7 이하)` : `지난번 ${top}kg로 ${targetReps}회 다 채움` };
     }
     const missedBefore = before && before.some((s) => s.w === top) && !before.filter((s) => s.w === top).every((s) => s.r >= targetReps);
@@ -207,8 +207,9 @@ export function progression(state, ex, targetReps, settings) {
     return null;
   }
   if (!hit) return null;
-  const inc = ex.kind === 't' ? 10 : 2;
-  return { r: targetReps + inc, harder: ex.harder, reason: `지난번 ${targetReps}${u} 다 채움` };
+  // 목표보다 더 했으면 실제로 한 횟수(세트 중 가장 적은 값)에서 올림: 목표+2에서 멈추지 않게
+  const inc = ex.kind === 't' ? 10 : 2, got = Math.max(targetReps, Math.min(...last.map((s) => s.r)));
+  return { r: got + inc, harder: ex.harder, reason: `지난번 ${got}${u} 다 채움` };
 }
 
 // 바벨 한쪽에 끼울 원판
@@ -439,7 +440,25 @@ export const trendText = (t, goal) => {
 };
 
 // 정체 종목: 최근 3번 세션 최고 기록이 그 전 최고를 못 넘음 (최근 6주 안에 4번 이상 한 종목만)
+// 화면 그릴 때마다(+/− 한 번에도) 불려서, 기록이 그대로면 같은 날 안에서는 지난 결과를 다시 씀
+let plCache = null;
+const recordSig = (state) => {
+  let n = 0, sets = 0, sum = 0;
+  for (const w of state.workouts) {
+    if (!w.finished) continue;
+    n++;
+    for (const e of w.entries) for (const x of e.sets) { sets++; sum += (Number(x.w) || 0) * 31 + (Number(x.r) || 0) + (x.type === 'w' ? 7 : 0); }
+  }
+  return `${n}|${sets}|${sum}|${state.exercises.length}`;
+};
 export function plateaus(state, now = new Date()) {
+  const sig = recordSig(state), day = dayKey(now);
+  if (plCache && plCache.ws === state.workouts && plCache.ex === state.exercises && plCache.sig === sig && plCache.day === day) return plCache.out;
+  const out = plateausOf(state, now);
+  plCache = { ws: state.workouts, ex: state.exercises, sig, day, out };
+  return out;
+}
+function plateausOf(state, now) {
   const since = now - 42 * 24 * HOUR;
   return state.exercises.flatMap((ex) => {
     const h = exerciseHistory(state, ex.id).filter((x) => new Date(x.date) >= since);

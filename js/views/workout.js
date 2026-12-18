@@ -4,7 +4,7 @@ import { store, commit, removeWorkout, render, esc, exById, exName, active, unit
 import { uid, canDo, setGym } from '../db.js';
 import { e1rm, working, planSummary, volumeDelta, editSet, setsLeft, exLeft, finishWorkout, resumeWorkout, unfinishedToday, lastSets, lastNote, exerciseNotes, checkPR, progression, plates, weeklySummary, workoutVolume, workoutSets, dayStreak, doneToday, plateaus, deloadAdvice } from '../stats.js';
 import { dumbbellOptions, dbCount, nearest, stepWeight, sideText, changeText, dumbbellSvg, plateLegend } from '../dumbbell.js';
-import { recommendToday } from '../recommend.js';
+import { recommendToday, aiPlanFor } from '../recommend.js';
 import { openPicker, pickerOpen } from './picker.js';
 import { openExInfo } from './exinfo.js';
 import { GUIDES, videoLink } from '../guides.js';
@@ -45,28 +45,30 @@ const cool = { id: null, i: -1, end: 0, left: null, fin: false }; // 운동 뒤 
 const warm = { id: null, i: -1, end: 0, left: null, fin: false }; // 운동 전 워밍업: 지금 동작, 도는 중이면 끝 시각, 멈췄으면 남은 초
 
 let curEx = null; // 전체 보기에서 마지막으로 만진 종목 (하단 바가 이 종목 세트를 기록)
-const RPES = ['', 6, 7, 7.5, 8, 8.5, 9, 9.5, 10];
 // RPE 뜻: 그 세트 끝나고 몇 개 더 할 수 있었나
 const RPE_TXT = { 6: '4개 이상 더 가능', 7: '3개 더 가능', 7.5: '2~3개 더', 8: '2개 더 가능', 8.5: '1~2개 더', 9: '1개 더 가능', 9.5: '겨우 끝냄', 10: '한계, 더 못 함' };
+// 힘든 정도: 드롭다운 대신 "몇 개 더 가능?" 버튼 한 줄 (값은 RPE). 다시 누르면 해제
+const RPE_CHIPS = [[6, '4+'], [7, '3'], [8, '2'], [9, '1'], [10, '0']];
+const rpeChips = (cur, act, attrs = '') => `<div class="rpe" role="group" aria-label="몇 개 더 할 수 있었나"><small>더 가능</small>${RPE_CHIPS.map(([v, l]) => `<button class="chip ${String(v) === String(cur ?? '') ? 'on' : ''}" data-act="${act}" data-v="${v}" ${attrs} aria-label="${RPE_TXT[v]}">${l}</button>`).join('')}</div>`;
 const usesDb = (ex) => ex?.kind === 'w' && ex.needs?.includes('덤벨');
 const dbOpts = () => dumbbellOptions(store.state.settings.db);
 const deloadOn = () => !!deloadAdvice(store.state)?.active; // 디로드 주간엔 무게 안 올림
 
 // 운동 끝낼 때 Claude에 보낸 다음날 계획 요청의 결과 (적용 날짜가 오늘일 때만) (날짜가 오늘일 때만)
 const tomorrowKey = () => { const d = new Date(); d.setDate(d.getDate() + 1); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
-const aiPlan = (day = todayKey()) => { const p = store.state.settings.aiPlan; return p?.date === day ? p : null; };
+const aiPlan = (day = todayKey()) => aiPlanFor(store.state, day, todayKey()); // 못 해서 넘어온 루틴이면 그 계획 값도 같이
 const aiFor = (id, day) => aiPlan(day)?.items?.[id] ?? null;
 const aiWho = (p) => (String(p?.by).startsWith('gemini') ? '<b>제미나이</b> ' : ''); // 누가 짰는지
 
 // 이번 종목 계획 무게·횟수: 지난 기록 기반 추천(점진적 과부하), 기록이 없으면 시작값
-function plannedSet(woId, entry, day) {
+function plannedSet(woId, entry, day, useAi = true) {
   const ex = exById(entry.exerciseId);
   const prev = (lastSets(store.state, entry.exerciseId, woId) ?? []).filter((x) => x.type !== 'w');
   const hs = !prev.length ? historyStart(store.state, ex) : null; // 처음 하는 종목은 과거 기록 기반 시작값
   const fallback = { w: ex?.kind === 'w' ? hs?.w ?? START_WEIGHT[ex.pattern] ?? DEFAULT_SET.w : 0, r: entry.target?.reps ?? (ex?.kind === 't' ? 30 : DEFAULT_SET.r) };
   const prog = prev.length && !deloadOn() ? progression(store.state, ex, entry.target?.reps, store.state.settings) : null;
   const rule = (prog ? { w: prog.w ?? prev[0].w, r: prog.r ?? prev[0].r } : prev[0]) || fallback;
-  const ai = aiFor(entry.exerciseId, day); // Claude가 손본 값이 있으면 그걸로
+  const ai = useAi && aiFor(entry.exerciseId, day); // AI가 손본 값이 있으면 그걸로
   const base = ai ? { w: ai.w ?? rule.w, r: ai.r ?? rule.r } : rule;
   return { w: usesDb(ex) ? nearest(dbOpts(), base.w).w : base.w, r: base.r };
 }
@@ -90,7 +92,12 @@ export const planAi = { busy: false };
 function planRequest(s) {
   const rec = recommendToday(s), r = rec.routine;
   if (!r || r.id === 'mini') return;
-  const plan = adjustSets(s, r.items).map((it) => { const p = plannedSet(null, { exerciseId: it.exerciseId, target: { sets: it.sets, reps: it.reps } }); return { exerciseId: it.exerciseId, name: exName(it.exerciseId), w: p.w, r: p.r, sets: it.sets }; });
+  // 기본 계획은 방금 한 기록 기준 앱 규칙값(오늘 AI 목표값은 안 씀). last = 마지막으로 실제 든 본세트 최고 무게 → 제미나이 증량 상한 기준
+  const plan = adjustSets(s, r.items).map((it) => {
+    const p = plannedSet(null, { exerciseId: it.exerciseId, target: { sets: it.sets, reps: it.reps } }, undefined, false);
+    const prev = (lastSets(s, it.exerciseId) ?? []).filter((x) => x.type !== 'w'), last = prev.length ? Math.max(...prev.map((x) => x.w)) : null;
+    return { exerciseId: it.exerciseId, name: exName(it.exerciseId), w: p.w, r: p.r, sets: it.sets, ...(last ? { last } : {}) };
+  });
   const req = { id: uid(), type: 'plan', for: tomorrowKey(), routineId: r.id, gym: !!s.settings.gymHome, plan, createdAt: new Date().toISOString(), status: geminiKeys().length ? 'gemini' : 'queued' };
   (s.aiReqs ??= []).push(req);
   if (req.status !== 'gemini') return;
@@ -383,9 +390,9 @@ function entryCard(wo, e, i) {
     </div>
     <p class="live" data-ex="${e.exerciseId}">${liveText(wo, e, ex, d)}</p>
     ${setup}
-    <div class="row2 opts">
-      <button class="chip t-${d.type}" data-act="cycleType" ${k}>${SET_TYPES[d.type]} 세트</button>
-      <select data-change="draftRpe" ${k} aria-label="RPE">${RPES.map((v) => `<option value="${v}" ${String(v) === String(d.rpe) ? 'selected' : ''}>${v ? `${v} · ${RPE_TXT[v]}` : '힘든 정도 (몇 개 더 가능?)'}</option>`).join('')}</select>
+    <div class="opts rpe-row">
+      <button class="chip t-${d.type}" data-act="cycleType" ${k}>${SET_TYPES[d.type]}</button>
+      ${rpeChips(d.rpe, 'rpePick', k)}
     </div>
     ${ex.kind === 't'
       ? `<div class="row2"><button data-act="addSet" data-i="${i}">✓ 기록만</button><button class="primary" data-act="runTimed" data-i="${i}">${d.r}초 시작</button></div>`
@@ -778,8 +785,11 @@ function openNoteSheet(exId) {
   box.hidden = false;
   document.body.classList.add('sheet-on');
 }
-// 끝낸 세트 고치기 시트: 같은 #sheet 자리 사용
+// 끝낸 세트 고치기 시트: 같은 #sheet 자리 사용. 숫자는 운동 화면처럼 −/+ (직접 입력도 됨)
 let sheetSet = null;
+const sheetStepper = (id, label, suffix, v) => `<div class="stepper"><button data-act="sheetStep" data-id="${id}" data-d="-1" aria-label="${label} 줄이기">−</button>
+  <div class="num"><input id="${id}" inputmode="decimal" value="${v}" aria-label="${label}"><span>${suffix}</span></div>
+  <button data-act="sheetStep" data-id="${id}" data-d="1" aria-label="${label} 늘리기">+</button></div>`;
 function openSetSheet(i, j) {
   const e = active()?.entries[i], x = e?.sets[j];
   if (!x) return;
@@ -789,12 +799,12 @@ function openSetSheet(i, j) {
   box.innerHTML = `<button class="sheet-bg" data-act="noteClose" aria-label="닫기"></button>
     <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetT">
       <div class="row"><h3 id="sheetT">${esc(ex.name)} ${j + 1}세트 고치기</h3><button class="icon" data-act="noteClose" aria-label="닫기">✕</button></div>
-      <div class="row2">
-        ${ex.kind === 'w' ? `<label>무게 (${unit()}) <input id="seW" inputmode="decimal" value="${x.w}"></label>` : ''}
-        <label>${ex.kind === 't' ? '시간 (초)' : '횟수'} <input id="seR" inputmode="decimal" value="${x.r}"></label>
+      <div class="input ${ex.kind}">
+        ${ex.kind === 'w' ? sheetStepper('seW', '무게', unit(), x.w) : ''}
+        ${sheetStepper('seR', ex.kind === 't' ? '시간' : '횟수', ex.kind === 't' ? '초' : '회', x.r)}
       </div>
-      <label class="small muted" for="seRpe">RPE</label>
-      <select id="seRpe">${RPES.map((v) => `<option value="${v}" ${String(v) === String(x.rpe ?? '') ? 'selected' : ''}>${v ? `${v} · ${RPE_TXT[v]}` : '안 적음'}</option>`).join('')}</select>
+      <input type="hidden" id="seRpe" value="${x.rpe ?? ''}">
+      ${rpeChips(x.rpe, 'sheetRpe')}
       <button class="primary" data-act="setEditSave">저장</button>
     </div>`;
   box.hidden = false;
@@ -827,7 +837,7 @@ function logSet(i, override = {}) {
   if (wo.pending) { delete wo.pending; if (!wo.timed) wo.date = new Date().toISOString(); } // 첫 세트 = 운동 시작 (워밍업을 했으면 워밍업 시작부터 잼)
   e.sets.push(set);
   delete draft[e.exerciseId];
-  const secs = wo.rest || ex?.rest || store.state.settings.rest; // 짧은 버전이면 그 휴식이 우선
+  const secs = wo.orig ? 0 : wo.rest || ex?.rest || store.state.settings.rest; // 짧은 버전이면 그 휴식이 우선, 지난 기록 고칠 땐 휴식 없음
   const routineDone = !wo.orig && set.type !== 'w' && wo.entries.some((x) => x.target) && setsLeft(wo) === 0; // 마지막 세트까지 다 함
   const allDone = e.target && e.sets.filter((x) => x.type !== 'w').length >= e.target.sets;
   // 슈퍼세트: 묶음 안에 아직 덜 한 종목이 있으면 쉬지 않고 바로 다음 종목
@@ -964,7 +974,20 @@ export const workoutActions = {
     render();
   },
   draft({ ex, k }, el) { draft[ex][k] = el.value; noteWork(ex, k); curEx = ex; liveUpdate(ex); },
-  draftRpe({ ex }, el) { draft[ex].rpe = el.value; },
+  rpePick({ ex, v }) { draft[ex].rpe = String(draft[ex].rpe) === v ? '' : v; render(); },
+  sheetRpe({ v }) { // 시트는 다시 안 그리고 버튼·값만 바꿈
+    const inp = document.getElementById('seRpe');
+    if (!inp) return;
+    inp.value = inp.value === v ? '' : v;
+    document.querySelectorAll('#sheet .rpe .chip').forEach((b) => b.classList.toggle('on', b.dataset.v === inp.value));
+  },
+  sheetStep({ id, d }) {
+    const inp = document.getElementById(id), e = sheetSet && active()?.entries[sheetSet.i], ex = e && exById(e.exerciseId);
+    if (!inp || !ex) return;
+    const cur = Number(String(inp.value).replace(',', '.')) || 0, dir = Number(d);
+    if (id === 'seW' && usesDb(ex)) inp.value = stepWeight(dbOpts(), cur, dir);
+    else inp.value = Math.max(0, Math.round((cur + dir * (id === 'seW' ? store.state.settings.step : ex.kind === 't' ? 5 : 1)) * 100) / 100);
+  },
   cycleType({ ex }) {
     const keys = Object.keys(SET_TYPES);
     draft[ex].type = keys[(keys.indexOf(draft[ex].type) + 1) % keys.length];
@@ -1098,6 +1121,10 @@ export const workoutActions = {
     if (!wo.entries.some((e) => e.sets.length)) {
       if (!confirm(wo.orig ? '세트를 다 지웠어. 이 기록을 삭제할까?' : '기록한 세트가 없어. 이 운동을 지울까?')) return;
       s.workouts = s.workouts.filter((w) => w !== wo);
+    } else if (wo.orig) { // 지난 기록 고치기: 완료 카드·쿨다운·내일 계획 요청 없이 저장만 하고 기록 탭으로
+      finishWorkout(wo);
+      timer.end = 0; clearDrafts(); toast('기록 고쳤어'); go('#history'); commit();
+      return;
     } else {
       finishWorkout(wo);
       summaryId = wo.id;
