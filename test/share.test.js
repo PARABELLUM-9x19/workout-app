@@ -54,3 +54,9 @@ test('스크린샷만(링크 없이)도 요청, 직접 입력 재료 파싱', ()
   assert.deepEqual(importRequests([], uid), []);
   assert.deepEqual(parseUses('닭가슴살 150 g\n계란 2개\n소금'), [{ name: '닭가슴살', qty: 150, unit: 'g' }, { name: '계란', qty: 2, unit: '개' }, { name: '소금', qty: 0, unit: '개' }]);
 });
+
+test('importRequests: 스크린샷 여러 장이면 photos 개수', () => {
+  const [r] = importRequests([], () => 'x', new Date(), '', 3);
+  assert.equal(r.photo, true);
+  assert.equal(r.photos, 3);
+});

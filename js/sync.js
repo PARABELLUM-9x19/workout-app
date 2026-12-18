@@ -132,7 +132,8 @@ async function syncPhotos() {
 // 형식: docs/ai-requests.md
 export async function sendAiRequest(req, photo) {
   if (!syncOn()) throw new Error('나 탭에서 자동 동기화를 먼저 연결해줘');
-  if (photo) await gh(`repos/${repo()}/contents/requests/${req.id}.jpg`, { method: 'PUT', body: JSON.stringify({ message: `요청 사진 ${req.id}`, content: await blobB64(photo) }) });
+  // 사진이 여러 장이면(레시피 스크린샷) 첫 장은 <id>.jpg, 나머지는 <id>-2.jpg …
+  for (const [i, b] of [photo].flat().filter(Boolean).entries()) await gh(`repos/${repo()}/contents/requests/${req.id}${i ? `-${i + 1}` : ''}.jpg`, { method: 'PUT', body: JSON.stringify({ message: `요청 사진 ${req.id}`, content: await blobB64(b) }) });
   const { status, result, ...body } = req;
   await gh(`repos/${repo()}/contents/requests/${req.id}.json`, { method: 'PUT', body: JSON.stringify({ message: `요청 ${req.type} ${req.id}`, content: enc(JSON.stringify(body, null, 2)) }) });
 }

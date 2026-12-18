@@ -12,7 +12,7 @@ const URL = (m) => `https://generativelanguage.googleapis.com/v1beta/models/${m}
 export const geminiKeys = () => { try { return JSON.parse(localStorage.getItem(KEYS) || '[]').filter(Boolean); } catch { return []; } };
 export const setGeminiKeys = (ks) => { const v = ks.map((k) => String(k).trim()).filter(Boolean).slice(0, 5); if (v.length) localStorage.setItem(KEYS, JSON.stringify(v)); else localStorage.removeItem(KEYS); };
 
-const RANGE = { 8: '6~10', 12: '10~15', 15: '12~20' };
+const RANGE = { 8: '6~10', 12: '10~15', 15: '12~20', 20: '15~25' };
 const dayOf = (d) => { const x = new Date(d); x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0, 10); };
 const setTxt = (x) => `${x.w ? `${x.w}x` : ''}${x.r}${x.type === 'f' ? '(실패)' : ''}${x.rpe ? `@${x.rpe}` : ''}`;
 

@@ -97,6 +97,27 @@ export function migrate(s) {
     if (s.settings.gymHome && !s.settings.gymHome.includes('풀업바')) s.settings.gymHome = [...s.settings.gymHome, '풀업바'];
     s.settings.barV = 1;
   }
+  // 횟수 고반복 15→20 (2026-12-18): 측면·후면 어깨·종아리 기본 15였던 것만 20으로
+  if (s.settings.repsV === 2 && s.settings.goal === '근비대') {
+    const ex = Object.fromEntries(s.exercises.map((e) => [e.id, e]));
+    for (const r of s.routines) for (const it of r.items ?? []) if (ex[it.exerciseId]?.kind === 'w' && it.reps === 15 && hyperReps(ex[it.exerciseId]) === 20) it.reps = 20;
+    s.settings.repsV = 3;
+  }
+  // 철봉 단계 반영 (2026-12-18): 덤벨 풀오버 → 네거티브 풀업, 디클라인 싯업 → 행잉 니 레이즈. 기록·무게 이력은 그대로, 루틴 종목만 바꿈
+  if (!s.settings.barRoutineV && s.settings.equipment.includes('풀업바')) {
+    s.settings.barRoutineV = 1;
+    const by = Object.fromEntries(s.exercises.map((e) => [e.name, e]));
+    const swaps = [];
+    for (const [a, b] of [['덤벨 풀오버', '네거티브 풀업'], ['디클라인 싯업', '행잉 니 레이즈']]) {
+      if (!by[a] || !s.routines.some((r) => r.items?.some((it) => it.exerciseId === by[a].id))) continue;
+      if (!by[b]) { const t = DEFAULT_EXERCISES.find((x) => x[0] === b); by[b] = makeExercise(t); s.exercises.push(by[b]); }
+      for (const r of s.routines) for (const it of r.items ?? []) if (it.exerciseId === by[a].id) {
+        it.exerciseId = by[b].id; it.reps = b === '네거티브 풀업' ? 5 : 10;
+        if (!swaps.some((x) => x[0] === a)) swaps.push([a, b]);
+      }
+    }
+    if (swaps.length) s.settings.barNote = { date: new Date().toISOString().slice(0, 10), swaps };
+  }
   return s;
 }
 

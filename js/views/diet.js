@@ -42,13 +42,12 @@ export function dietView() {
     ? `<div class="row"><span class="small muted">${left >= 0 ? '남은 칼로리' : '목표 초과'}</span><span class="small muted">목표 ${tg.kcal.toLocaleString()}kcal</span></div>
        <p class="hero">${Math.abs(left).toLocaleString()}<small> kcal</small></p>
        <div class="bar"><i style="width:${Math.min(100, (tot.kcal / tg.kcal) * 100)}%"></i></div>
-       <p class="small muted">먹은 ${tot.kcal.toLocaleString()}kcal · ${esc(tg.why)}</p>`
+       <p class="small muted">먹은 ${tot.kcal.toLocaleString()}kcal</p>`
     : `<p class="hero">${tot.kcal.toLocaleString()}<small> kcal</small></p><p class="small muted">나 탭에서 체중을 적으면 하루 목표를 계산해줘.</p>`;
   return `${cookAsk()}<div class="row"><h1 class="hello">식단</h1>
       <div class="daynav"><button class="icon" data-act="dietDay" data-d="-1" aria-label="전날"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
       <span class="small">${d === today() ? '오늘' : fmtDate(`${d}T12:00:00`)}</span>
       <button class="icon" data-act="dietDay" data-d="1" aria-label="다음날" ${d >= today() ? 'disabled' : ''}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button></div></div>
-    <h2 class="sec">오늘 목표·수분·비타민</h2>
     <section class="card pace">${hero}
       <div class="macros">${macro('단백질', tot.p, tg?.p)}${macro('탄수화물', tot.c, tg?.c)}${macro('지방', tot.f, tg?.f)}</div></section>
     ${waterCard(d)}
@@ -58,13 +57,12 @@ export function dietView() {
       <div class="row"><h3>${slot} ${ms.length ? `<span class="muted small">${t.kcal}kcal</span>` : ''}</h3>
         <button class="chip" data-act="dietOpenAdd" data-slot="${slot}">+ 추가</button></div>
       ${ms.length && tg ? `<div class="bar mbar"><i style="width:${Math.min(100, (t.kcal / tg.kcal) * 100)}%"></i></div>` : ''}
-      ${ms.length ? `<p class="small muted meal-macros">단백질 ${Math.round(t.p)}g · 탄수 ${Math.round(t.c)}g · 지방 ${Math.round(t.f)}g</p>` : ''}
-      ${ms.map((m) => `<div class="food-row ${ui.edit === m.id ? 'open' : ''}"><button class="food-main" data-act="dietEdit" data-id="${m.id}" aria-expanded="${ui.edit === m.id}"><span class="pk-name">${esc(m.name)}${m.qty !== 1 ? ` <span class="muted">× ${m.qty}</span>` : ''}${m.unk?.length ? ' <span class="tag">영양 모름</span>' : m.est ? ' <span class="tag">추정</span>' : ''}${mealSuspect(m, store.state.myIngr) ? ' <span class="tag warn">재분석 추천</span>' : ''}</span><span class="pk-nut">${Math.round(m.kcal * mealEff(m))}kcal · 단백질 ${n1(m.p * mealEff(m))}g · 수분 ${Math.round(mealWater(m))}ml</span>${m.serving ? `<span class="pk-sub">${esc(m.serving)}</span>` : ''}</button>
+      ${ms.map((m) => `<div class="food-row ${ui.edit === m.id ? 'open' : ''}"><button class="food-main" data-act="dietEdit" data-id="${m.id}" aria-expanded="${ui.edit === m.id}"><span class="pk-name">${esc(m.name)}${m.qty !== 1 ? ` <span class="muted">× ${m.qty}</span>` : ''}${m.unk?.length ? ' <span class="tag">영양 모름</span>' : m.est ? ' <span class="tag">추정</span>' : ''}${mealSuspect(m, store.state.myIngr) ? ' <span class="tag warn">재분석 추천</span>' : ''}</span><span class="pk-nut">${Math.round(m.kcal * mealEff(m))}kcal</span>${m.serving ? `<span class="pk-sub">${esc(m.serving)}</span>` : ''}</button>
         <span class="qty"><button class="icon" data-act="dietQty" data-id="${m.id}" data-d="-0.5" aria-label="줄이기">−</button><button class="icon" data-act="dietQty" data-id="${m.id}" data-d="0.5" aria-label="늘리기">+</button><button class="icon" data-act="dietRm" data-id="${m.id}" aria-label="삭제">✕</button></span></div>${ui.edit === m.id ? mealEditor(m) : ''}`).join('')}
     </section>`; }).join('')}
     ${aiResults()}
     ${talkCard()}
-    <p class="muted small">기본 음식표는 평균 근사값이야. 포장 제품은 라벨 값을 직접 넣으면 정확해.</p>${mealFillLater(meals)}`;
+${mealFillLater(meals)}`;
 }
 
 // 항목 눌러서 고치기: 끼니 옮기기 + 이름·영양·양. AI가 넣은 것도 똑같이
@@ -179,14 +177,13 @@ function waterCard(d) {
     <div class="row"><p class="hero">${got.toLocaleString()}<small> / ${total.toLocaleString()}ml</small></p>
       <span class="drops" aria-label="${cups}/8">${Array.from({ length: 8 }, (_, i) => `<i class="${i < fc ? 'food' : i < cups ? 'on' : ''}"></i>`).join('')}</span></div>
     <div class="bar water-bar"><i class="food" style="width:${fp}%"></i><i style="width:${dp}%"></i></div>
-    <div class="water-legend small"><span><i class="food"></i>음식 ${food.toLocaleString()}ml</span><span><i></i>마신 물 ${ml.toLocaleString()}ml</span></div>
     <div class="water-btns">${[150, 250, 500].map((v) => `<button class="tint" data-act="water" data-ml="${v}">+${v}</button>`).join('')}<button class="icon" data-act="waterUndo" aria-label="마지막 기록 취소" ${ml ? '' : 'disabled'}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button></div>
-    <p class="small muted">총 목표(체중×33ml)는 음식 수분까지 친 양이야. 먹은 음식마다 든 수분(국물·과일은 많고 고기·견과는 적음)이 먼저 차고, 마신 물이 그 위로 채워져.</p>
   </section>`;
 }
 
 function vitaminCard(d) {
   const s = store.state, on = vitaminOn(s, d), st = vitaminStreak(s, d);
+  if (!on && d === today() && new Date().getHours() < 18) return ''; // 저녁부터만 물어봄
   const dots = Array.from({ length: 7 }, (_, i) => { const x = shift(d, i - 6); return `<i class="${vitaminOn(s, x) ? 'on' : ''}" title="${x}"></i>`; }).join('');
   return `<section class="card vit"><div class="vit-info"><span class="small muted">비타민</span><span class="vit-dots" aria-label="최근 7일">${dots}</span><span class="small muted">${st ? `연속 ${st}일` : '아직 연속 없음'}</span></div>
     <button class="${on ? 'tint done' : 'tint'}" data-act="vitamin" aria-pressed="${on}">${on ? '먹었어 ✓' : '먹었어?'}</button></section>`;
@@ -387,13 +384,13 @@ function importCard() {
   return `<section class="card"><h3>레시피 가져오기</h3>
     <p class="small muted">인스타는 서버가 못 읽어. 링크랑 같이 <b>캡션이나 댓글을 복사해서 붙여넣거나</b> 레시피가 보이는 <b>스크린샷</b>을 올려줘. 그러면 바로 레시피북에 정리돼.</p>
     ${pending ? `<p class="small">가져오는 중 ${pending}개${syncOn() ? '' : ' · 나 탭에서 동기화를 연결해야 보내져'}</p>` : ''}
-    ${stuck.length ? `<p class="small warn">캡션이나 댓글이 필요해 ${stuck.length}개</p>${stuck.map((r) => `<form data-submit="importFix" data-id="${r.id}" class="stack"><p class="small">${link(r.urls[0] ?? '')}</p><textarea name="text" rows="3" placeholder="캡션·댓글 붙여넣기"></textarea><div class="row-in"><input type="file" name="shot" accept="image/*"><button>다시 보내기</button></div></form>`).join('')}` : ''}
+    ${stuck.length ? `<p class="small warn">캡션이나 댓글이 필요해 ${stuck.length}개</p>${stuck.map((r) => `<form data-submit="importFix" data-id="${r.id}" class="stack"><p class="small">${link(r.urls[0] ?? '')}</p><textarea name="text" rows="3" placeholder="캡션·댓글 붙여넣기"></textarea><div class="row-in"><input type="file" name="shot" accept="image/*" multiple><button>다시 보내기</button></div></form>`).join('')}` : ''}
     ${failed.length ? `<details><summary class="small warn">못 가져온 링크 ${failed.length}개</summary>${failed.slice(-10).map((f) => `<div class="imp-fail"><span class="small">${link(f.url)}</span>
       <div class="chips">${/^https?:/.test(f.url) ? `<a class="chip" href="${esc(f.url)}" target="_blank" rel="noopener">↗ 열기</a>` : ''}<button class="chip" data-act="importRetry" data-url="${esc(f.url)}">📋 캡션 붙이기</button><button class="chip" data-act="importDrop" data-url="${esc(f.url)}" aria-label="목록에서 빼기">✕</button></div></div>`).join('')}</details>` : ''}
     <form data-submit="importLink" class="stack" id="impForm">
       <input name="url" inputmode="url" placeholder="링크 (없어도 돼)">
       <textarea name="text" rows="3" placeholder="캡션·댓글 붙여넣기 (여러 번 이어 붙여도 돼)"></textarea>
-      <div class="row-in"><input type="file" name="shot" accept="image/*"><button>가져오기</button></div>
+      <div class="row-in"><input type="file" name="shot" accept="image/*" multiple><button>가져오기</button></div>
     </form>
     <label class="small">인스타 저장 목록 한 번에 (내보내기 파일 saved_posts.json) <input type="file" accept=".json,.html,application/json,text/html" data-change="importSaved"></label>
     <details><summary class="small">직접 입력해서 레시피 추가</summary>
@@ -408,14 +405,15 @@ function importCard() {
 }
 
 // 링크+캡션·댓글 글+스크린샷 하나를 요청으로. 스크린샷이 있으면 바로 올림. 같은 링크로 캡션 기다리던 옛 요청은 취소(old)
-async function sendImport(url, text, file, old) {
+async function sendImport(url, text, files, old) {
+  const file = files?.length ? files : null;
   if (!url && !file && text.length < 20) return toast('링크나 캡션·댓글, 스크린샷 중 하나는 넣어줘');
   if (url && !old && !newUrls(store.state, [url]).length) return toast('이미 넣은 링크야. 위 "캡션이 필요해"에서 붙여줘');
-  const req = importRequests(url ? [url] : [], uid, new Date(), text, !!file)[0];
+  const req = importRequests(url ? [url] : [], uid, new Date(), text, file?.length ?? 0)[0];
   if (file) {
     if (!syncOn()) return toast('나 탭에서 자동 동기화를 먼저 연결해줘 (스크린샷은 내 비공개 레포로 보내져)');
     toast('보내는 중…');
-    try { await sendAiRequest(req, await resize(file, 1600)); } catch (e) { return toast(`보내기 실패: ${e.message}`); }
+    try { await sendAiRequest(req, await Promise.all(file.map((x) => resize(x, 1600)))); } catch (e) { return toast(`보내기 실패: ${e.message}`); }
     req.status = 'sent';
   }
   if (old) old.status = 'cancel';
@@ -1192,9 +1190,9 @@ export const dietActions = {
     commit();
   },
   async importLink(_, f) {
-    const url = extractUrls(f.get('url'))[0] ?? null, text = String(f.get('text') ?? '').trim(), shot = f.get('shot');
+    const url = extractUrls(f.get('url'))[0] ?? null, text = String(f.get('text') ?? '').trim(), shots = f.getAll('shot').filter((x) => x.size);
     if (String(f.get('url')).trim() && !url) return toast('링크를 못 찾았어');
-    await sendImport(url, text, shot?.size ? shot : null);
+    await sendImport(url, text, shots);
   },
   // 못 가져온 링크: 아래 칸에 링크 채우고 캡션 칸으로 (붙여넣고 가져오기만 누르면 됨)
   importRetry({ url }) {
@@ -1212,8 +1210,8 @@ export const dietActions = {
     toast('목록에서 뺐어', () => { hit.forEach((x) => { delete x.hide; }); commit(); });
   },
   async importFix({ id }, f) {
-    const r = store.state.aiReqs.find((x) => x.id === id), shot = f.get('shot');
-    await sendImport(r?.urls?.[0] ?? null, String(f.get('text') ?? '').trim(), shot?.size ? shot : null, r);
+    const r = store.state.aiReqs.find((x) => x.id === id), shots = f.getAll('shot').filter((x) => x.size);
+    await sendImport(r?.urls?.[0] ?? null, String(f.get('text') ?? '').trim(), shots, r);
   },
   recipeAdd(_, f) {
     const uses = parseUses(f.get('uses')), steps = String(f.get('steps')).split('\n').map((x) => x.trim()).filter(Boolean);

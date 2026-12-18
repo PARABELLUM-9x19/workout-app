@@ -37,10 +37,10 @@ export function newUrls(state, urls) {
 }
 
 // 요청 하나에 링크 10개까지. photo=스크린샷도 같이 보냄(링크 없어도 됨)
-export function importRequests(urls, uid, now = new Date(), text = '', photo = false) {
+export function importRequests(urls, uid, now = new Date(), text = '', photo = 0) {
   const out = [];
   const one = urls.length <= 1;
-  for (let i = 0; i < Math.max(urls.length, photo || (text && !urls.length) ? 1 : 0); i += 10) out.push({ id: uid(), type: 'import', urls: urls.slice(i, i + 10), ...(text && one ? { text: String(text).slice(0, 6000) } : {}), ...(photo && one ? { photo: true } : {}), createdAt: now.toISOString(), status: 'queued' });
+  for (let i = 0; i < Math.max(urls.length, photo || (text && !urls.length) ? 1 : 0); i += 10) out.push({ id: uid(), type: 'import', urls: urls.slice(i, i + 10), ...(text && one ? { text: String(text).slice(0, 6000) } : {}), ...(photo && one ? { photo: true, ...(photo > 1 ? { photos: photo } : {}) } : {}), createdAt: now.toISOString(), status: 'queued' });
   return out;
 }
 
