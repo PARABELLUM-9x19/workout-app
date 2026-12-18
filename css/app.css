@@ -885,3 +885,8 @@ details.more .lrow .tx small:not(.warn) { display: none; }
 .recov .bodymap { margin: 6px 0; }
 .recov .recov-line { margin: 4px 0 0; }
 .recov .recov-line.ok { color: var(--muted); }
+/* 운동 시작 전 화면 줄이기 */
+.ramp-line { margin: 0 4px 10px; font-size: .88rem; color: var(--muted); font-weight: 600; }
+.wu-fold > summary { cursor: pointer; padding: 6px 0; color: var(--acc); font-weight: 600; font-size: .92rem; }
+.hero-card .reason { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+.warmup:has(.dock) { padding-bottom: 22px; }
