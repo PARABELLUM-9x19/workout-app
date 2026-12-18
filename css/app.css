@@ -890,3 +890,5 @@ details.more .lrow .tx small:not(.warn) { display: none; }
 .wu-fold > summary { cursor: pointer; padding: 6px 0; color: var(--acc); font-weight: 600; font-size: .92rem; }
 .hero-card .reason { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
 .warmup:has(.dock) { padding-bottom: 22px; }
+.plan .cond { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
+.plan .cond .chip { flex: 1; }

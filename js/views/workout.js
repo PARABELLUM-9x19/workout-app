@@ -2,7 +2,7 @@
 import { DEFAULT_SET, SET_TYPES, BARBELL, START_WEIGHT, restFor } from '../config.js';
 import { store, commit, removeWorkout, render, esc, exById, exName, active, unit, fmtDate, fmtDur, clock, toast, bar, go, foldOpen, fmtSet, fmtTarget, today as todayKey } from '../store.js';
 import { uid, canDo, setGym } from '../db.js';
-import { e1rm, working, volumeDelta, editSet, setsLeft, exLeft, finishWorkout, resumeWorkout, unfinishedToday, lastSets, lastNote, exerciseNotes, checkPR, progression, plates, weeklySummary, workoutVolume, workoutSets, dayStreak, doneToday, plateaus, deloadAdvice, dropAdvice } from '../stats.js';
+import { e1rm, working, volumeDelta, editSet, setsLeft, exLeft, finishWorkout, resumeWorkout, unfinishedToday, lastSets, lastNote, exerciseNotes, checkPR, progression, plates, weeklySummary, workoutVolume, workoutSets, dayStreak, doneToday, plateaus, deloadAdvice, dropAdvice, growthLine } from '../stats.js';
 import { dumbbellOptions, dbCount, nearest, stepWeight, sideText, changeText, dumbbellSvg } from '../dumbbell.js';
 import { recommendToday, aiPlanFor } from '../recommend.js';
 import { openPicker, pickerOpen } from './picker.js';
@@ -13,6 +13,7 @@ import { targetTags, countNote } from '../target.js';
 import { historyStart, rampInfo } from '../pasthist.js';
 import { setupForm } from './setup.js';
 import { quickPlan } from '../generator.js';
+import { pairUp, condMinutes } from '../superset.js';
 import { buildGymRoutines, untouched, inMode } from '../gymroutine.js';
 import { ROTATE_DAYS } from '../rotate.js';
 import { reportUi } from './stats.js';
@@ -148,13 +149,23 @@ const autoWarm = (wo, e) => (e.sets.length || wo.routineId === 'mini' || wo.plan
 const warmPending = (wo, e) => !e.sets.length && draft[e.exerciseId]?.type === 'w' && canWarm(exById(e.exerciseId));
 
 // 오늘 세트: 루틴 세트를 최근 7일 부위별 세트로 ±1 조절 (5분 미니 제외)
+const pairItems = (items) => pairUp(items, (i) => exById(i.exerciseId)?.pattern, (i) => i.sets);
 const todayItems = (routine) => (routine.id === 'mini' ? routine.items
-  : adjustSets(store.state, routine.items).map((it) => { const a = aiFor(it.exerciseId); return a ? { ...it, sets: a.sets ?? it.sets, ai: true, adj: a.sets ? 0 : it.adj } : it; }));
+  : pairItems(adjustSets(store.state, routine.items).map((it) => { const a = aiFor(it.exerciseId); return a ? { ...it, sets: a.sets ?? it.sets, ai: true, adj: a.sets ? 0 : it.adj } : it; })));
 
 // 루틴 항목 → 오늘 할 종목 (디로드 주간이면 세트 반)
 function entriesFor(id, routine, items = todayItems(routine)) {
   const light = routine.id !== 'mini' && deloadAdvice(store.state)?.active; // 5분 미니 제외
-  return orderForPlates(id, items.map((i) => ({ exerciseId: i.exerciseId, target: { sets: light ? Math.max(1, Math.ceil(i.sets / 2)) : i.sets, reps: i.reps }, sets: [] })));
+  const es = orderForPlates(id, items.map((i) => ({ exerciseId: i.exerciseId, target: { sets: light ? Math.max(1, Math.ceil(i.sets / 2)) : i.sets, reps: i.reps }, sets: [] })));
+  if (routine.id === 'mini') return es;
+  // 슈퍼세트 자동: 안 겹치는 짝(밀기↔당기기, 이두↔삼두)을 붙여서 번갈아. 수동으로 끄고 켜는 건 그대로
+  const paired = pairUp(es, (e) => exById(e.exerciseId)?.pattern, (e) => e.target.sets);
+  const out = [];
+  for (const { ss, ...e } of paired) {
+    if (ss) { const g = out.at(-1).group ?? uid(); out.at(-1).group = g; e.group = g; }
+    out.push(e);
+  }
+  return out;
 }
 
 // 누르면 바로 시작하지 않고 미리보기(pending). 첫 세트를 체크하는 순간부터 시간이 감
@@ -214,13 +225,15 @@ function home() {
     : left !== null && left > 0 && left <= 3 ? `<div class="group">${row('goRoutines', I.swap, 'blue', `${left}일 뒤 고립 종목 바꿔`, '4주마다 같은 부위 다른 종목으로. 큰 종목은 그대로', '루틴 ›')}</div>` : '';
   const bn = s.settings.barNote;
   const barRow = bn && Date.now() - new Date(bn.date) < 7 * 864e5 ? `<div class="group">${row('goRoutines', I.swap, 'blue', '철봉 종목 넣었어', bn.swaps.map(([a, b]) => `${esc(a)} → ${esc(b)}`).join(', '), '루틴 ›')}</div>` : '';
+  const gl = s.settings.growthSeen !== todayKey().slice(0, 7) && new Date().getDate() <= 7 ? growthLine(s) : null;
+  const growthRow = gl ? `<div class="group">${row('growthSeen', I.pulse, 'green', '지난 한 달 성장', esc(gl), '<span class="end btn">확인</span>')}</div>` : '';
   const mini = !today && s.workouts.some((w) => w.finished)
     ? `<div class="group">${row('startMini', I.flame, 'orange', days ? `${days}일 연속 지키기` : '오늘 하나라도 하자', '시간 없으면 맨몸 5분만 해도 출석', '<span class="end btn">5분 미니</span>')}</div>` : '';
   const low = rec.recovery.filter((r) => r.pct < 80);
   return `<div class="home-top"><div><p class="eyebrow">${fmtDate(new Date().toISOString())}</p><h1 class="hello">${unfinishedToday(s) ? '조금 남았어' : today ? '오늘 완료' : '오늘도 조지자'}</h1></div>${days ? `<span class="streak-badge">${I.flame.replace('<path', '<path fill="currentColor" stroke="none"')}${days}일</span>` : ''}</div>
     ${sum ? summaryCard(sum) : ''}
     ${deloadCard}
-    ${rotateRow}${barRow}
+    ${growthRow}${rotateRow}${barRow}
     ${new Date().getDay() === 1 && s.workouts.some((w) => w.finished && Date.now() - new Date(w.date) < 8 * 864e5) ? `<div class="group">${row('goReport', I.doc, 'blue', '지난주 리포트 나왔어', '운동한 날, 세트, 신기록, 체중, 단백질', '보기 ›')}</div>` : ''}
     ${(() => {
       const u = unfinishedToday(s); // 오늘 하다 만 운동이 있으면 다음 루틴 말고 그걸 먼저
@@ -585,23 +598,24 @@ function animate() {
 
 // 시작 전: 원래 루틴대로 할지, 시간 없으면 20·10분 짧은 버전으로 할지
 // 시작 전 시간 선택: 실제 예상 시간이 그 분에 맞도록 오늘 종목·세트를 구성. 5·30분은 큰 종목 위주+짧은 휴식, 준비·쿨다운은 따로(5분은 웜업 세트도 생략)
-function planFor(v, r) {
+function planFor(v, r, cond) {
   const st = store.state;
   if (v === '5' || v === '30') {
     const m = Number(v), q = quickPlan(r.items, st.exercises, m), opt = { prep: false, warm: m !== 5 };
-    return { items: fitToMinutes(st, q.items, m, { fixedRest: q.rest, minSets: 1, maxSets: 3, ...opt }), fixedRest: q.rest, opt };
+    return { items: fitToMinutes(st, pairItems(q.items), condMinutes(m, cond), { fixedRest: q.rest, minSets: 1, maxSets: 3, ...opt }), fixedRest: q.rest, opt };
   }
   const m = v === '90' ? 90 : 60;
-  return { items: fitToMinutes(st, todayItems(r), m), fixedRest: null, opt: {} };
+  return { items: fitToMinutes(st, todayItems(r), condMinutes(m, cond)), fixedRest: null, opt: {} };
 }
 const srcRoutine = (wo) => store.state.routines.find((r) => r.id === wo.routineId);
 function planChooser(wo) {
   const r = srcRoutine(wo);
   if (!r || r.items.length < 3) return '<p class="muted small">첫 세트를 체크하면 그때부터 시간을 재.</p>';
-  const opts = ['5', '30', 'full', '90'].map((v) => { const p = planFor(v, r); return [v, `${v === 'full' ? 60 : v}분`, routineLoad(store.state, { items: p.items }, store.state.settings.rest, p.fixedRest, p.opt).minutes, `${p.items.length}종목·${p.items.reduce((n, i) => n + i.sets, 0)}세트`]; });
+  const opts = ['5', '30', 'full', '90'].map((v) => { const p = planFor(v, r, wo.cond); return [v, `${v === 'full' ? 60 : v}분`, routineLoad(store.state, { items: p.items }, store.state.settings.rest, p.fixedRest, p.opt).minutes, `${p.items.length}종목·${p.items.reduce((n, i) => n + i.sets, 0)}세트`]; });
   const cur = String(wo.plan ?? 'full');
   return `<section class="card plan"><p class="small">오늘 시간 얼마나 돼? <span class="muted">첫 세트 체크하면 그때부터 시간 잼</span></p>
     <div class="plan-opts">${opts.map(([v, l, t, n]) => `<button class="${cur === v ? 'on' : ''}" data-act="setPlan" data-v="${v}"><b>${l}</b><span class="small muted">실제 약 ${t}분</span><span class="small muted">${n}</span></button>`).join('')}</div>
+    <div class="row2 cond"><span class="small muted">컨디션</span>${['좋음', '보통', '피곤'].map((c) => `<button class="chip ${(wo.cond ?? '보통') === c ? 'on' : ''}" data-act="setCond" data-v="${c}">${c}</button>`).join('')}</div>
     ${cur === '5' || cur === '30' ? '<p class="small muted">준비운동·쿨다운은 따로야. 큰 종목 위주에 휴식 짧게. 그래도 오늘 출석은 그대로 인정.</p>' : ''}</section>`;
 }
 
@@ -988,13 +1002,20 @@ export const workoutActions = {
     const wo = active(), r = srcRoutine(wo);
     if (!wo.pending || !r) return;
     clearDrafts();
-    const p = planFor(v, r);
+    const p = planFor(v, r, wo.cond);
     wo.entries = entriesFor(wo.id, r, p.items);
     if (v === 'full') delete wo.plan; else wo.plan = Number(v);
     if (p.fixedRest) wo.rest = p.fixedRest; else delete wo.rest;
     focus.i = 0; swapI = -1;
     commit();
   },
+  setCond({ v }) {
+    const wo = active(), r = srcRoutine(wo);
+    if (!wo.pending || !r) return;
+    if (v === '보통') delete wo.cond; else wo.cond = v;
+    workoutActions.setPlan({ v: String(wo.plan ?? 'full') });
+  },
+  growthSeen() { store.state.settings.growthSeen = todayKey().slice(0, 7); commit(); },
   swapOpen({ i }) { swapI = swapI === Number(i) ? -1 : Number(i); render(); },
   swapTo({ i, id }) { swapEntry(Number(i), id); },
   swapPick({ i }) { const wo = active(); openPicker((id) => swapEntry(Number(i), id), wo.entries.map((x) => x.exerciseId)); },
