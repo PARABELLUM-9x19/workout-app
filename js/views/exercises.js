@@ -8,11 +8,10 @@ import { searchNames } from '../ingredients.js';
 const f = { part: '', mine: true, q: '' };
 const metric = (x) => (x.kind === 'w' ? `추정 1RM ${unit()}` : x.kind === 't' ? '최고 시간(초)' : '최고 횟수');
 
-// 검색해서 고름: 치거나(초성 OK) 부위를 골라야 목록이 뜸
+// 종목 목록: 검색(초성 OK)하면 20개까지, 안 치면 전부
 function exList() {
   const eq = store.state.settings.equipment, q = f.q.trim();
   const list = store.state.exercises.filter((x) => (!f.part || x.part === f.part) && (!f.mine || canDo(x, eq)));
-  if (!q && !f.part) return `<p class="small muted">${list.length}개 중에서 이름을 쳐서 찾아. 초성도 돼 (예: ㅅㅋㅌ). 부위를 골라도 돼.</p>`;
   const xs = q ? searchNames(list, q).slice(0, 20) : list;
   return xs.map((x) => `<button class="pick" data-act="openEx" data-id="${x.id}">${esc(x.name)}<span class="muted small">${esc(x.part)} · ${esc(equipLabel(x))}${x.note ? ' · 메모' : ''}</span></button>`).join('') || '<p class="small muted">없어. 아래에서 새로 만들 수 있어.</p>';
 }
