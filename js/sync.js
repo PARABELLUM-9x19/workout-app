@@ -11,6 +11,7 @@ import { allPhotos, putPhoto, delPhoto } from './photos.js';
 import { cardioWorkout, latestWeight } from './cardio.js';
 import { explain, NET_MSG } from './syncerr.js';
 import { noteRequests, applyNoteReply } from './notes.js';
+import { qtyRequests, applyQty, qtyRetry } from './qtyfill.js';
 
 const TOKEN = 'workout-app/ghtoken';
 const META = 'workout-app/sync'; // { lastSync, sha }
@@ -155,7 +156,7 @@ async function dropReqPhoto(id) {
   } catch (e) { console.warn('캡처 삭제 실패', e); }
 }
 async function syncAi() {
-  const asks = noteRequests(store.state); // 종목 메모 질문 → AI 답변 요청
+  const asks = [...noteRequests(store.state), ...qtyRequests(store.state)]; // 종목 메모 질문·양 없는 레시피 → AI 요청
   if (asks.length) { (store.state.aiReqs ??= []).push(...asks); save(store.state); }
   await sendQueued();
   const waiting = (store.state.aiReqs ?? []).filter((r) => r.status === 'sent');
@@ -165,7 +166,8 @@ async function syncAi() {
   for (const r of waiting) {
     if (!files.has(`${r.id}.json`)) continue;
     const f = await gh(`repos/${repo()}/contents/responses/${r.id}.json`);
-    try { r.result = JSON.parse(dec(f.content)); r.status = 'done'; got++; } catch { r.status = 'error'; continue; }
+    try { r.result = JSON.parse(dec(f.content)); r.status = 'done'; got++; } catch { r.status = 'error'; if (r.type === 'recipe_qty') qtyRetry(store.state, r.id); continue; }
+    if (r.type === 'recipe_qty') { applyQty(store.state, r.id, r.result); continue; }
     // 새 항목 id는 요청 id에서 만듦: 두 기기(창)가 같은 결과를 각자 반영해도 합칠 때 하나로 겹침
     let n = 0; const rid = () => `${r.id}-${n++}`;
     if (r.type === 'note') r.done = applyNote(store.state, r.result, rid, r.slot ? { slot: r.slot, date: r.date } : {}, r.date); // 말로 적은 건 바로 반영 (화면에서 되돌리기 가능)
@@ -185,7 +187,7 @@ async function syncAi() {
 // "바로 처리": run/now.json을 올려서 workout-data의 Gemini 워크플로를 깨우고, 결과 올 때까지 잠깐씩 확인
 // (workflow_dispatch는 토큰에 Actions 권한이 따로 필요해서, 이미 있는 Contents 쓰기 권한으로 push 트리거)
 export const aiRun = { busy: false };
-const FAST = ['photo', 'note', 'recipe', 'cardio_capture', 'ex_note', 'import']; // Gemini가 처리하는 종류 (plan은 운동 끝낼 때 앱이 제미나이를 직접 부름(js/aiplan.js), 실패하면 예약 처리. import는 캡션·댓글 글이나 스크린샷이 있을 때만)
+const FAST = ['photo', 'note', 'recipe', 'cardio_capture', 'ex_note', 'import', 'recipe_qty']; // Gemini가 처리하는 종류 (plan은 운동 끝낼 때 앱이 제미나이를 직접 부름(js/aiplan.js), 실패하면 예약 처리. import는 캡션·댓글 글이나 스크린샷이 있을 때만)
 const kick = async () => {
   const f = await gh(`repos/${repo()}/contents/run/now.json`);
   await gh(`repos/${repo()}/contents/run/now.json`, { method: 'PUT', body: JSON.stringify({ message: '바로 처리', content: enc(JSON.stringify({ at: new Date().toISOString() })), ...(f?.sha ? { sha: f.sha } : {}) }) });
