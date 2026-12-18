@@ -606,8 +606,8 @@ export function swapItem(x, name, mine = []) {
   return y.per || !x.per ? y : { ...y, per: { ...x.per }, est: true };
 }
 // have: 고른 재료 이름들, soon: 그중 기한 급한 것. 반환 [{ r, i, got, miss, total, soonHit }]
-// 순서: 부족한 재료 적은 것(바로 만들 수 있는 것) → 고른 재료 많이 쓰는 것 → 급한 재료 쓰는 것 → 단백질. 고른 재료를 하나도 안 쓰면 뺌
-export function cookable(book, have, soon = []) {
+// 순서: 부족한 재료 적은 것(바로 만들 수 있는 것) → 이 끼니 목표 단백질을 잘 채우는 것(goalP, 5단계) → 고른 재료 많이 쓰는 것 → 급한 재료 쓰는 것 → 단백질. 고른 재료를 하나도 안 쓰면 뺌
+export function cookable(book, have, soon = [], goalP = 0) {
   return book.map((r, i) => {
     if (r.linkOnly) return null;
     const seen = new Set();
@@ -616,9 +616,9 @@ export function cookable(book, have, soon = []) {
     const got = uses.filter((u) => have.some((h) => sameIngr(h, u.name) || (h && typeof h === 'object' && pantryMatch(h, u.name))));
     if (!got.length) return null;
     const soonHit = got.filter((u) => soon.some((h) => sameIngr(h, u.name) || (h && typeof h === 'object' && pantryMatch(h, u.name)))).length;
-    return { r, i, got, miss: uses.filter((u) => !got.includes(u)), total: uses.length, soonHit };
+    return { r, i, got, miss: uses.filter((u) => !got.includes(u)), total: uses.length, soonHit, fit: goalP > 0 ? Math.round((Math.min(r.p ?? 0, goalP) / goalP) * 5) : 0 };
   }).filter(Boolean)
-    .sort((a, b) => a.miss.length - b.miss.length || b.got.length - a.got.length || b.soonHit - a.soonHit || (b.r.p ?? 0) - (a.r.p ?? 0));
+      .sort((a, b) => a.miss.length - b.miss.length || b.fit - a.fit || b.got.length - a.got.length || b.soonHit - a.soonHit || (b.r.p ?? 0) - (a.r.p ?? 0));
 }
 // 레시피북에 자주 나오는 주재료 (양념 빼고) — 냉장고가 비었을 때 골라 보라고 보여줌
 export function bookIngrs(book, n = 12) {
