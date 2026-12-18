@@ -1,5 +1,5 @@
 // 나 탭: 메뉴 행 목록 + 하위 화면(신체 기록, 눈바디, 덤벨, 설정, 알림, 동기화, 백업)
-import { store, commit, render, esc, today, download, toast } from '../store.js';
+import { store, commit, render, esc, today, download, toast, foldOpen } from '../store.js';
 import { syncOn, status as syncStatus, sync, connect, disconnect, scheduleSync } from '../sync.js';
 import { allPhotos, putPhoto, delPhoto, resize } from '../photos.js';
 import { weightTrend, trendText, dayStreak, monthSummary } from '../stats.js';
@@ -108,14 +108,14 @@ export function meView(sub) {
   const at = syncStatus.at ? `${Math.max(0, Math.round((Date.now() - syncStatus.at) / 60000))}분 전` : '';
   const battery = isNative() && !st.batteryTipDone ? `<section class="card tip"><div class="row"><b>알림이 안 올 수 있어요</b><button class="icon" data-act="batteryTipClose" aria-label="닫기">✕</button></div><p class="small">휴식·운동 알림이 안 올 수 있어요. 휴대폰 설정 &gt; 앱 &gt; 핏로그 &gt; 배터리 &gt; 제한 없음으로 바꿔줘</p></section>` : '';
   const sum = `<div class="me-sum"><div><b>${dayStreak(s)}<small>일</small></b><span>연속 운동</span></div><div><b>${monthSummary(s).days}<small>일</small></b><span>이번 달</span></div><div><b>${last ? last.weight : '-'}<small>kg</small></b><span>체중</span></div></div>`;
+  const alert = syncStatus.msg ? `<a class="alert" href="#me/sync">동기화 오류가 있어. 눌러서 확인</a>` : !syncOn() && (days === null || days > 7) ? `<a class="alert" href="#me/backup">백업한 지 오래됐어. 눌러서 백업</a>` : '';
   return `<h1 class="hello">나 <span class="app-version">핏로그 ${appVer}</span></h1>
     ${battery}
     ${sum}
-    <div class="group">${row('#history', 'history', '기록', '지난 운동, 달력')}${row('#stats', 'stats', '통계', '세트, 신기록, 주간 리포트')}${row('#coach', 'coach', 'AI 코치', '물어보기, 메모 반영')}${row('#routines', 'routines', '루틴 설정', '종목 묶음, 장비·목표 바꿔 다시 추천')}${row('#exercises', 'exercises', '종목 관리', '메모, 부위, 휴식 시간')}</div>
-    <div class="group">${row('#me/body', 'body', '신체 기록', esc(bodySub))}${row('#me/photo', 'photo', '눈바디', ph.list?.length ? `사진 ${ph.list.length}장` : '사진 찍어 비교')}</div>
-    <div class="group">${row('#recipes', 'recipes', '레시피북', `저장한 레시피 ${s.recipes?.length ?? 0}개`)}${row('#pantry', 'fridge', '식재료', `재료 ${s.pantry?.length ?? 0}개 · 기한 ${st.soonDays ?? 3}일 전부터 표시`)}${row('#shop/list', 'shop', '장보기', esc(shopLine(s.shop)))}</div>
-    <div class="group">${row('#me/db', 'db', '내 덤벨', `1개 ${opts[0].w}~${opts.at(-1).w}kg · ${opts.length}단계`)}${row('#me/settings', 'settings', '운동 설정', `${st.unit} · 휴식 ${st.rest ? `${st.rest}초` : '끔'}${st.wakeLock ? ' · 화면 켜둠' : ''}`)}${row('#me/alarm', 'alarm', '알림·소리', `알림음 ${BEEP_LEVELS[st.beepVol ?? 'high']?.[0] ?? ''} · 매일 알림 ${st.remindHour == null ? '끔' : `${st.remindHour}시`}`)}${row('#me/sync', 'sync', '자동 동기화', syncOn() ? `연결됨${at ? ` · ${at}` : ''}${syncStatus.msg ? ' · 오류' : ''}` : '꺼짐', syncStatus.msg ? 'warn' : '')}${row('#me/past', 'past', '과거 기록', store.state.pastHist ? `${store.state.pastHist.from.slice(0, 7)}~${store.state.pastHist.to.slice(0, 7)} · ${store.state.pastHist.days}일치` : 'Fleek 기록 불러와 무게·루틴 추천에 쓰기')}${row('#me/backup', 'backup', '백업', `마지막 파일 백업 ${days === null ? '없음' : `${days}일 전`}`, !syncOn() && (days === null || days > 7) ? 'warn' : '')}</div>
-    <p class="muted small credit">종목 근육 그림: <a href="https://github.com/everkinetic/data" target="_blank" rel="noopener">Everkinetic</a> (CC BY-SA 4.0) · 근육 지도: react-body-highlighter (MIT)</p>`;
+    ${alert}
+    <div class="group">${row('#history', 'history', '기록', '지난 운동, 달력')}${row('#stats', 'stats', '통계', '세트, 신기록, 주간 리포트')}${row('#exercises', 'exercises', '종목 관리', '메모, 부위, 휴식 시간')}${row('#me/body', 'body', '신체 기록', esc(bodySub))}${row('#pantry', 'fridge', '식재료', `재료 ${s.pantry?.length ?? 0}개 · 기한 ${st.soonDays ?? 3}일 전부터 표시`)}</div>
+    <details class="card more" data-fold="meMore" ${foldOpen.has('meMore') ? 'open' : ''}><summary>더보기</summary><div class="group">${row('#coach', 'coach', 'AI 코치', '물어보기, 메모 반영')}${row('#me/photo', 'photo', '눈바디', ph.list?.length ? `사진 ${ph.list.length}장` : '사진 찍어 비교')}${row('#recipes', 'recipes', '레시피북', `저장한 레시피 ${s.recipes?.length ?? 0}개`)}${row('#shop/list', 'shop', '장보기', esc(shopLine(s.shop)))}${row('#me/db', 'db', '내 덤벨', `1개 ${opts[0].w}~${opts.at(-1).w}kg · ${opts.length}단계`)}${row('#me/settings', 'settings', '운동 설정', `${st.unit} · 휴식 ${st.rest ? `${st.rest}초` : '끔'}${st.wakeLock ? ' · 화면 켜둠' : ''}`)}${row('#me/alarm', 'alarm', '알림·소리', `알림음 ${BEEP_LEVELS[st.beepVol ?? 'high']?.[0] ?? ''} · 매일 알림 ${st.remindHour == null ? '끔' : `${st.remindHour}시`}`)}${row('#me/sync', 'sync', '자동 동기화', syncOn() ? `연결됨${at ? ` · ${at}` : ''}${syncStatus.msg ? ' · 오류' : ''}` : '꺼짐', syncStatus.msg ? 'warn' : '')}${row('#me/past', 'past', '과거 기록', store.state.pastHist ? `${store.state.pastHist.from.slice(0, 7)}~${store.state.pastHist.to.slice(0, 7)} · ${store.state.pastHist.days}일치` : 'Fleek 기록 불러와 무게·루틴 추천에 쓰기')}${row('#me/backup', 'backup', '백업', `마지막 파일 백업 ${days === null ? '없음' : `${days}일 전`}`, !syncOn() && (days === null || days > 7) ? 'warn' : '')}${row('#routines', 'routines', '고급 설정', '루틴 편집, 장비·목표 바꿔 다시 추천')}</div></details>
+    <p class="credit">종목 근육 그림: <a href="https://github.com/everkinetic/data" target="_blank" rel="noopener">Everkinetic</a> (CC BY-SA 4.0) · 근육 지도: react-body-highlighter (MIT)</p>`;
 }
 
 function bodyPage() {

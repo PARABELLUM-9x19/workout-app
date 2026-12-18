@@ -852,3 +852,25 @@ main.enter { animation: rise .22s ease-out; }
 details.card > summary { list-style: none; }
 body[data-route="today"] details.card:not(.heat-card):not([open]) { padding: 12px 16px; margin-bottom: 8px; }
 .focusnav { margin-bottom: 6px; }
+
+/* ===== 화면 정리: 정보량 줄이기 (2026-12-18) ===== */
+.sum3-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; }
+.sum3-row b { display: block; font-size: 1.6rem; font-weight: 800; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.sum3-row b small { font-size: .8rem; color: var(--muted); font-weight: 600; }
+.sum3-row span { font-size: .85rem; color: var(--muted); font-weight: 600; }
+.sum3-vol { margin-top: 14px; display: flex; align-items: center; gap: 12px; }
+.sum3-vol span { font-size: .85rem; color: var(--muted); font-weight: 600; white-space: nowrap; }
+.sum3-vol .bar { flex: 1; }
+.recov-line { margin: 0 4px 12px; font-size: .92rem; color: var(--warn); font-weight: 600; }
+.pre-line { margin: 4px 4px 12px; font-size: .95rem; color: var(--sub); font-weight: 600; }
+details.more { padding: 0; }
+details.more > summary { padding: 16px 20px; font-weight: 700; color: var(--sub); cursor: pointer; list-style: none; }
+details.more > summary::after { content: "›"; float: right; transition: transform .2s; }
+details.more[open] > summary::after { transform: rotate(90deg); }
+details.more > .group, details.more > .heat-card { margin: 0 8px 8px; }
+details.more .heat-card { background: var(--surface2); }
+details.more .lrow .tx small:not(.warn) { display: none; }
+.alert { display: block; margin-bottom: 12px; padding: 12px 16px; border-radius: var(--r-sm); background: rgba(240,68,82,.14); color: #ff8d96; font-weight: 700; font-size: .92rem; text-decoration: none; }
+.credit { margin: 18px 4px 0; font-size: .75rem; color: var(--faint); }
+.credit a { color: inherit; }
+.water-btns { margin-top: 10px; }

@@ -28,7 +28,7 @@ test('보내는 요약에 메모·세트·회복도·덤벨이 들어가고 계�
   assert.deepEqual(i.dumbbell, [4, 6, 8, 20, 22.5, 25]);
   assert.equal(i.bodyweight, 72);
   assert.equal(i.plan[0].reps, '6~10');
-  assert.equal(i.plan[1].reps, '12~20');
+  assert.equal(i.plan[1].reps, '15~25');
 });
 
 const v1 = { dbOpts: opts, step: 2.5, isDb: (id) => id !== 'm' };
