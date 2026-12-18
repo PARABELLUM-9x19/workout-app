@@ -892,3 +892,4 @@ details.more .lrow .tx small:not(.warn) { display: none; }
 .warmup:has(.dock) { padding-bottom: 22px; }
 .plan .cond { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
 .plan .cond .chip { flex: 1; }
+.soon-line { display: block; margin: 8px 0 0; padding: 8px 12px; border-radius: 10px; background: color-mix(in srgb, var(--warn, #e8a33d) 16%, transparent); color: inherit; text-decoration: none; }

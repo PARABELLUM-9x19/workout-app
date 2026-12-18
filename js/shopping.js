@@ -74,3 +74,23 @@ export function checkout(shop, pantry, rows, newId) {
   }
   return added;
 }
+
+// 상비 재료: state.keep = [{ name, unit, keep(평소 양), storage }]. 재고가 평소 양의 30% 아래로 떨어지면 살 것 목록에 자동으로 넣음 (이미 있으면 그대로)
+// 새로 넣은 이름 목록을 돌려줌 (알림 한 줄용)
+export function restock(state, newId) {
+  const out = [];
+  for (const k of state.keep ?? []) {
+    const have = (state.pantry ?? []).filter((x) => nm(x.name) === nm(k.name) && x.unit === k.unit).reduce((a, x) => a + (Number(x.qty) || 0), 0);
+    if (have >= k.keep * 0.3) continue;
+    const added = addToShop((state.shop ??= []), { name: k.name, unit: k.unit, qty: Math.round((k.keep - have) * 100) / 100, storage: k.storage }, newId);
+    if (added) out.push(k.name);
+  }
+  return out;
+}
+export function toggleKeep(state, x) {
+  const ks = (state.keep ??= []), i = ks.findIndex((k) => nm(k.name) === nm(x.name));
+  if (i >= 0) { ks.splice(i, 1); return false; }
+  ks.push({ name: x.name, unit: x.unit, keep: Number(x.qty) || 0, ...(x.storage ? { storage: x.storage } : {}) });
+  return true;
+}
+export const isKept = (state, x) => (state.keep ?? []).some((k) => nm(k.name) === nm(x.name));
