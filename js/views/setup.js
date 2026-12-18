@@ -2,15 +2,19 @@
 import { EQUIPMENT, GOALS } from '../config.js';
 import { store, commit, render, esc, exName, fmtTarget, exById, toast, go, today as todayKey } from '../store.js';
 import { uid } from '../db.js';
+import { fitToMinutes, FIT_OPTS } from '../stats.js';
 import { generateRoutines, presetEquipment, EQ_PRESET } from '../generator.js';
 
 let preview = null;
 // 빠른 선택: 목표·장비·시간 칩만 고르면 기존 자동 생성(generator.js)으로 뽑음. 설정은 안 바꿈
-const MIN_PRESET = [20, 30, 45, 60];
+const MIN_PRESET = [5, 30, 60, 90];
+// 뽑은 루틴을 실제 예상 시간(준비·웜업·전환·휴식 포함)이 그 분에 맞도록 종목·세트 조정
+const fitAll = (routines, minutes) => routines.map((r) => ({ ...r, items: fitToMinutes(store.state, r.items, minutes, FIT_OPTS[minutes]) }));
+const genFit = (opts) => { const g = generateRoutines(store.state.exercises, { ...opts, minutes: opts.minutes === 5 ? 20 : opts.minutes === 90 ? 60 : opts.minutes }); return { ...g, routines: fitAll(g.routines, opts.minutes) }; };
 const pre = { goal: null, eq: null, minutes: null };
 const presetNow = () => {
   const st = store.state.settings;
-  return { goal: pre.goal ?? st.goal, eq: pre.eq ?? (st.equipment.includes('덤벨') ? '덤벨' : '맨몸'), minutes: pre.minutes ?? (MIN_PRESET.includes(st.minutes) ? st.minutes : 30) };
+  return { goal: pre.goal ?? st.goal, eq: pre.eq ?? (st.equipment.includes('덤벨') ? '덤벨' : '맨몸'), minutes: pre.minutes ?? (MIN_PRESET.includes(st.minutes) ? st.minutes : 60) };
 };
 
 export function presetCard() {
@@ -33,7 +37,7 @@ export function setupForm(title, intro, withPreview = true) {
     <p class="label">목표 <span class="muted">(벌크업 = 근육 크게, 스트렝스 = 중량 올리기, 커팅 = 지방 빼기)</span></p>${radio('goal', Object.entries(GOALS).map(([k, v]) => [k, v]), st.goal)}
     <p class="label">구성</p>${radio('split', [['full', '매일 전신 (종목 돌려가며)'], ['split', '부위별 분할']], st.split)}
     <p class="label">주 몇 회</p>${radio('days', [2, 3, 4, 5, 6, 7].map((d) => [d, `${d}회`]), st.days)}
-    <p class="label">한 번에</p>${radio('minutes', [20, 30, 45, 60].map((m) => [m, `${m}분`]), st.minutes)}
+    <p class="label">한 번에</p>${radio('minutes', MIN_PRESET.map((m) => [m, `${m}분`]), MIN_PRESET.includes(st.minutes) ? st.minutes : 60)}
     <button class="primary big">루틴 뽑기</button></form>
     ${withPreview && preview ? previewCard() : ''}`;
 }
@@ -49,7 +53,7 @@ export const setupActions = {
   genRoutines(_, f) {
     const st = store.state.settings;
     Object.assign(st, { equipment: f.getAll('eq'), goal: f.get('goal'), days: Number(f.get('days')), minutes: Number(f.get('minutes')), split: f.get('split') || 'full' });
-    preview = { ...generateRoutines(store.state.exercises, { ...st, pastHist: store.state.pastHist }), goal: st.goal };
+    preview = { ...genFit({ ...st, pastHist: store.state.pastHist }), goal: st.goal };
     if (!preview.routines.some((r) => r.items.length)) { preview = null; toast('이 장비로 만들 수 있는 루틴이 없어'); }
     commit();
     setTimeout(() => document.querySelector('.glow')?.scrollIntoView({ behavior: 'smooth' }), 50);
@@ -57,7 +61,7 @@ export const setupActions = {
   presetSet({ k, v }) { pre[k] = k === 'minutes' ? Number(v) : v; render(); },
   presetGen() {
     const st = store.state.settings, v = presetNow();
-    preview = { ...generateRoutines(store.state.exercises, { ...st, pastHist: store.state.pastHist, goal: v.goal, minutes: v.minutes, equipment: presetEquipment(v.eq, st.equipment) }), goal: v.goal };
+    preview = { ...genFit({ ...st, pastHist: store.state.pastHist, goal: v.goal, minutes: v.minutes, equipment: presetEquipment(v.eq, st.equipment) }), goal: v.goal };
     if (!preview.routines.some((r) => r.items.length)) { preview = null; toast('이 장비로 만들 수 있는 루틴이 없어'); }
     render();
     setTimeout(() => document.querySelector('.glow')?.scrollIntoView({ behavior: 'smooth' }), 50);
