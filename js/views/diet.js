@@ -2,7 +2,7 @@
 import { store, commit, render, esc, toast, go, today, fmtDate, aiFold, foldOpen } from '../store.js';
 import { uid } from '../db.js';
 import { FOODS, foodFromRow } from '../foods.js';
-import { renameStock, nutritionTargets, mealMenus, mealAt, mealProtein, mealsOn, dayTotals, waterTarget, waterOn, vitaminOn, vitaminStreak, foodWaterOn, estWater, mealWater, mealEff, isSoup, brothFields, workedOn, frequentFoods, aiShownOn, changeStock, undoNote, swapText, expDays, expiringSoon, editMeal, removeMeal, scaleMealStock, mealUses, remakeMeal } from '../nutrition.js';
+import { renameStock, nutritionTargets, mealMenus, mealAt, mealProtein, mealsOn, dayTotals, waterTarget, waterOn, vitaminOn, vitaminStreak, foodWaterOn, estWater, mealWater, mealEff, isSoup, brothFields, workedOn, frequentFoods, eatenFoods, aiShownOn, changeStock, undoNote, swapText, expDays, expiringSoon, editMeal, removeMeal, scaleMealStock, mealUses, remakeMeal } from '../nutrition.js';
 import { sendAiRequest, syncOn, sync, runAiNow, aiRun } from '../sync.js';
 import { resize } from '../photos.js';
 import { geminiKeys } from '../aiplan.js';
@@ -681,8 +681,11 @@ function results() {
   const hit = matcher(q);
   const a = mine.filter((f) => hit(f.name)).map((f) => row(f, true));
   const r = searchRecipes(book, q, s.pantry ?? []).slice(0, 8).map(recipeRow);
-  const b = FOODS.map(foodFromRow).filter((f) => hit(f.name) && !mine.some((m) => m.name === f.name)).map((f) => row(f));
-  return [...a, ...r, ...b].join('') || '<p class="muted small">없어. ‘재료로 만들기’에서 레시피를 찾거나 재료를 직접 조합하거나, 포장 제품은 라벨 값으로 넣어줘.</p>';
+  const foods = FOODS.map(foodFromRow);
+  const shown = new Set([...mine.map((m) => m.name), ...book.map((x) => x.title), ...foods.map((x) => x.name)]);
+  const ate = eatenFoods(s).filter((f) => hit(f.name) && !shown.has(f.name)).map((f) => row(f)); // 한 번이라도 먹었던 것
+  const b = foods.filter((f) => hit(f.name) && !mine.some((m) => m.name === f.name)).map((f) => row(f));
+  return [...a, ...ate, ...r, ...b].join('') || '<p class="muted small">없어. ‘재료로 만들기’에서 레시피를 찾거나 재료를 직접 조합하거나, 포장 제품은 라벨 값으로 넣어줘.</p>';
 }
 
 export function dietAddView(slot) {

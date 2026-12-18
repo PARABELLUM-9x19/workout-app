@@ -325,6 +325,20 @@ test('식단: 목표·합계·자주 먹은 것', async () => {
   assert.deepEqual(frequentFoods({ meals }, 2, now).map((f) => f.name), ['닭', '밥']);
 });
 
+test('식단: 먹었던 음식 전체(오래된 것도), 이름별 최근 기록', async () => {
+  const { eatenFoods } = await import('../js/nutrition.js');
+  const meals = [
+    { name: '김치찌개', date: '2025-01-03', serving: '1그릇', kcal: 300, p: 20, c: 10, f: 15 },
+    { name: '김치찌개', date: '2025-03-01', serving: '1그릇', kcal: 350, p: 22, c: 12, f: 18 },
+    { name: '오트밀', date: '2026-12-01', kcal: 150, p: 5, c: 27, f: 3 },
+    { date: '2026-12-01', kcal: 10 },
+  ];
+  const r = eatenFoods({ meals });
+  assert.deepEqual(r.map((f) => f.name), ['김치찌개', '오트밀']); // 많이 먹은 순, 1년 넘은 것도
+  assert.equal(r[0].kcal, 350); // 최근 기록 값
+  assert.deepEqual(eatenFoods({}), []);
+});
+
 test('냉장고 재고: 더하기·빼기·단위·메모 반영·되돌리기·요리', async () => {
   const { changeStock, applyNote, undoNote, cookRecipe } = await import('../js/nutrition.js');
   let n = 0; const id = () => `i${++n}`;
