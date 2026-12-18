@@ -26,7 +26,7 @@ const SPLITS = {
 // 매일 전신 벌크업: 종목 수와 상관없이 그날 꼭 넣는 종목 [패턴, 우선 종목]. 전신 A 이두는 전신 C 인클라인 컬과 그립을 바꿔 해머컬
 const EXTRA = { F1: [['bi', '해머컬'], ['calf', '덤벨 카프 레이즈']] };
 const FULL = { name: '매일 전신 (종목 로테이션)', days: [['전신 A', 'F1'], ['전신 B', 'F2'], ['전신 C', 'F3']] };
-const COUNT = { 20: 4, 30: 5, 45: 6, 60: 7 }; // 시간당 종목 수
+const COUNT = { 5: 4, 20: 4, 30: 5, 45: 6, 60: 7, 90: 7 }; // 시간당 종목 수
 const ISO = new Set(['side', 'rear', 'bi', 'tri', 'calf', 'core']);
 
 // 목표별 세트·횟수 (시간형은 초)
@@ -51,7 +51,7 @@ export const VOLUME_TARGET = {
 };
 VOLUME_TARGET.체력 = VOLUME_TARGET.근력;
 // 한 번에 쓸 시간이 길면 상한을 올림 (최대 18 = 비효율 직전)
-const MINUTE_BONUS = { 20: -3, 30: 0, 45: 3, 60: 3 };
+const MINUTE_BONUS = { 5: -3, 20: -3, 30: 0, 45: 3, 60: 3, 90: 3 };
 const range = (goal, m, minutes = 30) => {
   const [lo, hi] = (VOLUME_TARGET[goal] ?? VOLUME_TARGET.근비대)[m];
   return [lo, Math.min(18, Math.max(lo + 2, hi + (MINUTE_BONUS[minutes] ?? 0)))];
@@ -131,7 +131,7 @@ function balance(routines, byId, days, goal, minutes, avail, rank) {
 }
 
 // 빠른 선택 장비 칩 → 장비 목록. 덤벨은 내가 가진 다른 장비(벤치 등)도 같이 씀
-export const EQ_PRESET = { 맨몸: ['매트'], 덤벨: ['매트', '덤벨'], 밴드: ['매트', '밴드'] };
+export const EQ_PRESET = { 맨몸: ['매트'], 철봉: ['매트', '풀업바'], 덤벨: ['매트', '덤벨'], 밴드: ['매트', '밴드'] };
 export const presetEquipment = (eq, mine = []) => (eq === '덤벨' ? [...new Set([...mine, ...EQ_PRESET.덤벨])] : EQ_PRESET[eq] ?? EQ_PRESET.맨몸);
 
 const GOAL_NAME = { 근비대: '벌크업', 근력: '스트렝스', 체력: '커팅' };
