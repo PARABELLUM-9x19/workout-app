@@ -524,3 +524,11 @@ test('restFor: 복합 길게, 고립 짧게, 직접 정하면 그대로, 끔(0)�
   assert.equal(restFor({ pattern: 'push_h', rest: 200 }, 120), 200);
   assert.equal(restFor({ kind: 'w', pattern: 'push_h' }, 0), 0);
 });
+
+test('quickPlan: 5분(1세트)·30분(6종목)', async () => {
+  const { quickPlan } = await import('../js/generator.js');
+  const ex = [['s', 'squat'], ['b', 'push_h'], ['r', 'pull_h'], ['h', 'hinge'], ['l', 'side'], ['c', 'bi']].map(([id, pattern]) => ({ id, pattern }));
+  const items = ex.map((e) => ({ exerciseId: e.id, sets: 3, reps: 10 }));
+  assert.ok(quickPlan(items, ex, 5).items.every((i) => i.sets === 1));
+  assert.equal(quickPlan(items, ex, 30).items.length, 6);
+});

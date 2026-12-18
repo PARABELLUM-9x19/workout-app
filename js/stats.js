@@ -1,6 +1,6 @@
 // 통계 계산(순수 함수). 웜업 세트는 볼륨·기록·PR 계산에서 뺌.
 // 종목 기록 방식(kind): w 무게×횟수 → 추정 1RM, r 횟수 / t 시간 → 최고 횟수(초)
-import { PARTS, RECOVERY_HOURS, SECONDARY, MUSCLES, WEEKLY_SET_TARGET, partMin, muscleLoad } from './config.js';
+import { restFor, PARTS, RECOVERY_HOURS, SECONDARY, MUSCLES, WEEKLY_SET_TARGET, partMin, muscleLoad } from './config.js';
 import { dumbbellOptions, stepWeight } from './dumbbell.js';
 import { layoffFactor } from './pasthist.js';
 import { canWarm } from './warmup.js';
@@ -280,13 +280,13 @@ function addSets(out, ex, n) {
 }
 
 // 루틴 1회 세트 수와 예상 시간(분). 실제 기록(80~84분 vs 옛 식 45~51분)에 맞춰 보정:
-// 세트 = 25초 + 횟수×2.5초 + 휴식(최소 2분), 종목 전환(원판·벤치 세팅) 90초, 웜업 세트 90초, 준비·쿨다운 9분
-export function routineLoad(state, r, rest = 120) {
+// 세트 = 25초 + 횟수×2.5초 + 종목별 휴식(restFor: 복합 +30초, 고립 −45초; 짧은 버전은 고정 휴식), 종목 전환(원판·벤치 세팅) 90초, 웜업 세트 90초, 준비·쿨다운 9분
+export function routineLoad(state, r, rest = 120, fixedRest = null) {
   const ex = exMap(state);
   const warm = state.settings?.warmSets === false ? 0 : 1;
   let sec = 9 * 60;
   for (const i of r.items) {
-    sec += i.sets * (25 + (i.reps ?? 10) * 2.5 + Math.max(120, rest)) + 90 + (warm && canWarm(ex[i.exerciseId]) ? 90 : 0);
+    sec += i.sets * (25 + (i.reps ?? 10) * 2.5 + (fixedRest ?? restFor(ex[i.exerciseId], rest))) + 90 + (warm && canWarm(ex[i.exerciseId]) ? 90 : 0);
   }
   return { sets: r.items.reduce((n, i) => n + i.sets, 0), minutes: Math.round(sec / 60) };
 }
