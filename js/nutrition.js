@@ -100,6 +100,20 @@ export function frequentFoods(state, n = 8, now = new Date()) {
   return [...count.values()].sort((a, b) => b.n - a.n).slice(0, n).map(({ food: { name, serving, kcal, p, c, f, water } }) => ({ name, serving, kcal, p, c, f, water }));
 }
 
+// 먹었던 음식 전체(날짜 제한 없음): 이름별로 하나, 영양·분량은 가장 최근 기록 기준. 많이 먹은 순 → 최근 순
+export function eatenFoods(state) {
+  const by = new Map();
+  for (const m of state.meals ?? []) {
+    if (!m?.name) continue;
+    const c = by.get(m.name) ?? { n: 0, food: m };
+    c.n++;
+    if ((m.date ?? '') >= (c.food.date ?? '')) c.food = m;
+    by.set(m.name, c);
+  }
+  return [...by.values()].sort((a, b) => b.n - a.n || String(b.food.date ?? '').localeCompare(String(a.food.date ?? '')))
+    .map(({ food: { name, serving, kcal, p, c, f, water } }) => ({ name, serving, kcal, p, c, f, water }));
+}
+
 // ---------- 냉장고 재고 ----------
 // 같은 이름이면 합침. g↔kg, ml↔L는 기존 단위로 바꿔서 더함. 0 이하가 되면 뺌
 const CONV = { g: ['kg', 1000], kg: ['g', 0.001], ml: ['L', 1000], L: ['ml', 0.001] };
