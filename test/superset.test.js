@@ -48,3 +48,37 @@ test('덤벨 최대 무게면 방식으로 진행', () => {
   const p = progression(s, s.exercises[0], 10, s.settings);
   assert.ok(p && /천천히|정지|1\.5|한 팔/.test(p.reason), p?.reason);
 });
+
+// 슈퍼세트 진행 순서: 기록할 때마다 afterSet이 가라는 곳으로 가서 세트 순서를 뽑아봄
+import { afterSet } from '../js/superset.js';
+function runSS(entries, warm = []) {
+  const left = new Set(warm), log = [];
+  let i = 0;
+  for (let k = 0; k < 40; k++) {
+    const e = entries[i];
+    const type = left.has(i) && !e.sets.length ? 'w' : 'n';
+    if (type === 'n' && e.sets.filter((x) => x.type !== 'w').length >= e.target.sets) break;
+    e.sets.push({ type }); left.delete(i);
+    const r = afterSet(entries, i, type, (j) => left.has(j) && !entries[j].sets.length);
+    log.push(`${type === 'w' ? 'W' : ''}${e.exerciseId}${r.rest ? '|' : ''}`);
+    if (r.next < 0) break;
+    i = r.next;
+  }
+  return log.join(' ');
+}
+const G = (...xs) => xs.map(([id, n]) => ({ exerciseId: id, group: 'g', target: { sets: n }, sets: [] }));
+
+test('슈퍼세트: A → B 쉬지 않고, 휴식 뒤엔 다시 A부터', () => {
+  assert.equal(runSS(G(['a', 3], ['b', 3])), 'a b| a b| a b|');
+});
+test('슈퍼세트: 웜업은 A·B 몰아서 하고 쉰 뒤 A부터', () => {
+  assert.equal(runSS(G(['a', 2], ['b', 2]), [0, 1]), 'Wa Wb| a b| a b|');
+});
+test('슈퍼세트: 세트 수 다르면 끝난 종목은 건너뜀', () => {
+  assert.equal(runSS(G(['a', 3], ['b', 2])), 'a b| a b| a|');
+  assert.equal(runSS(G(['a', 2], ['b', 3])), 'a b| a b| b|');
+});
+test('덤벨 무게 조건이 안 맞으면 안 묶음', () => {
+  const r = pairUp(L('a', 'b'), (i) => pat[i.exerciseId], (i) => i.sets, () => false);
+  assert.ok(r.every((x) => !x.ss));
+});

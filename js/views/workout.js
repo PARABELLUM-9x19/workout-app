@@ -13,7 +13,7 @@ import { targetTags, countNote } from '../target.js';
 import { historyStart, rampInfo } from '../pasthist.js';
 import { setupForm } from './setup.js';
 import { quickPlan } from '../generator.js';
-import { pairUp, condMinutes } from '../superset.js';
+import { pairUp, afterSet, condMinutes } from '../superset.js';
 import { buildGymRoutines, untouched, inMode } from '../gymroutine.js';
 import { ROTATE_DAYS } from '../rotate.js';
 import { reportUi } from './stats.js';
@@ -151,7 +151,9 @@ const autoWarm = (wo, e) => (e.sets.length || wo.routineId === 'mini' || wo.plan
 const warmPending = (wo, e) => !e.sets.length && draft[e.exerciseId]?.type === 'w' && canWarm(exById(e.exerciseId));
 
 // 오늘 세트: 루틴 세트를 최근 7일 부위별 세트로 ±1 조절 (5분 미니 제외)
-const pairItems = (items) => pairUp(items, (i) => exById(i.exerciseId)?.pattern, (i) => i.sets);
+// 덤벨 둘을 묶을 땐 계획 무게가 같아야 함 (원판 안 바꾸고 바로 넘어가야 하니까). 바벨·머신·맨몸이 끼면 상관없음
+const sameDb = (woId, a, b) => !usesDb(exById(a.exerciseId)) || !usesDb(exById(b.exerciseId)) || plannedSet(woId, a).w === plannedSet(woId, b).w;
+const pairItems = (items) => pairUp(items, (i) => exById(i.exerciseId)?.pattern, (i) => i.sets, (a, b) => sameDb(null, { exerciseId: a.exerciseId, target: { reps: a.reps } }, { exerciseId: b.exerciseId, target: { reps: b.reps } }));
 const todayItems = (routine) => (routine.id === 'mini' ? routine.items
   : pairItems(adjustSets(store.state, routine.items).map((it) => { const a = aiFor(it.exerciseId); return a ? { ...it, sets: a.sets ?? it.sets, ai: true, adj: a.sets ? 0 : it.adj } : it; })));
 
@@ -161,7 +163,7 @@ function entriesFor(id, routine, items = todayItems(routine)) {
   const es = orderForPlates(id, items.map((i) => ({ exerciseId: i.exerciseId, target: { sets: light ? Math.max(1, Math.ceil(i.sets / 2)) : i.sets, reps: i.reps }, sets: [] })));
   if (routine.id === 'mini') return es;
   // 슈퍼세트 자동: 안 겹치는 짝(밀기↔당기기, 이두↔삼두)을 붙여서 번갈아. 수동으로 끄고 켜는 건 그대로
-  const paired = pairUp(es, (e) => exById(e.exerciseId)?.pattern, (e) => e.target.sets);
+  const paired = pairUp(es, (e) => exById(e.exerciseId)?.pattern, (e) => e.target.sets, (a, b) => sameDb(id, a, b));
   const out = [];
   for (const { ss, ...e } of paired) {
     if (ss) { const g = out.at(-1).group ?? uid(); out.at(-1).group = g; e.group = g; }
@@ -826,19 +828,15 @@ function logSet(i, override = {}) {
   const secs = wo.orig ? 0 : wo.rest || restFor(ex, store.state.settings.rest); // 짧은 버전이면 그 휴식이 우선, 지난 기록 고칠 땐 휴식 없음
   const routineDone = !wo.orig && set.type !== 'w' && wo.entries.some((x) => x.target) && setsLeft(wo) === 0; // 마지막 세트까지 다 함
   const allDone = e.target && e.sets.filter((x) => x.type !== 'w').length >= e.target.sets;
-  // 슈퍼세트: 묶음 안에 아직 덜 한 종목이 있으면 쉬지 않고 바로 다음 종목
-  let nextI = -1;
-  if (e.group && set.type !== 'w') {
-    const members = wo.entries.map((x, j) => [x, j]).filter(([x]) => x.group === e.group);
-    const behind = members.find(([x, j]) => j > i && workN(x) < workN(e)) ?? members.find(([x]) => workN(x) < workN(e));
-    if (behind) nextI = behind[1];
-  }
+  // 슈퍼세트: 묶음 안에 덜 한 종목이 있으면 쉬지 않고 바로 그 종목, 한 바퀴 돌았으면 쉬고 묶음 첫 종목으로
+  const ss = e.group ? afterSet(wo.entries, i, set.type, (j) => { const x = wo.entries[j]; return !x.sets.length && draftFor(wo, x).type === 'w'; }) : { next: -1, rest: true };
+  const nextI = ss.rest ? -1 : ss.next, backI = ss.rest ? ss.next : -1;
   const lower = !wo.orig && e.target ? dropAdvice(ex, set, e.target.reps, store.state.settings) : null;
   if (lower != null) { // 횟수가 많이 모자랐으면 다음 세트 무게를 한 단계 낮춰둠
     const d2 = draftFor(wo, e); d2.w = lower;
     toast(`횟수가 많이 모자랐어. 다음 세트는 ${lower}kg로 낮춰뒀어`);
   }
-  curEx = nextI >= 0 ? wo.entries[nextI].exerciseId : e.exerciseId;
+  curEx = nextI >= 0 ? wo.entries[nextI].exerciseId : backI >= 0 ? wo.entries[backI].exerciseId : e.exerciseId;
   if (routineDone) {
     timer.end = 0; tick(); // 쉴 필요 없음: 타이머 대신 끝내기 안내
     toast('오늘 운동 다 끝냈어! 운동 끝내기 눌러');
@@ -848,15 +846,17 @@ function logSet(i, override = {}) {
     if (focus.on) focus.i = nextI;
   } else {
     if (set.type === 'w' && secs > 0) startTimer(Math.min(secs, 60), 'rest', '웜업 끝 · 본세트까지', null);
-    else if (secs > 0) startTimer(secs, 'rest', allDone ? '다음 종목까지' : '휴식', null);
-    if (focus.on && allDone) {
+    else if (secs > 0) startTimer(secs, 'rest', allDone && backI < 0 ? '다음 종목까지' : '휴식', null);
+    if (focus.on && backI >= 0) focus.i = backI;
+    else if (focus.on && allDone) {
       const nxt = wo.entries.findIndex((x, j) => j > i && !(x.target && workN(x) >= x.target.sets));
       if (nxt >= 0) focus.i = nxt;
     }
   }
   commit();
   if (routineDone) { window.scrollTo(0, 0); return; }
-  if (nextI >= 0 && !focus.on) document.getElementById(`entry-${nextI}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const toI = nextI >= 0 ? nextI : backI;
+  if (toI >= 0 && toI !== i && !focus.on) document.getElementById(`entry-${toI}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 // 종목 바꾸기: 본세트 기록 전이면 그 자리에서 교체, 이미 했으면 원래 종목은 남기고 바로 뒤에 새 종목 (남은 세트 수만큼)
