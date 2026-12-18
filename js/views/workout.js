@@ -16,7 +16,7 @@ import { quickPlan } from '../generator.js';
 import { buildGymRoutines, untouched, inMode } from '../gymroutine.js';
 import { ROTATE_DAYS } from '../rotate.js';
 import { reportUi } from './stats.js';
-import { routineLoad, adjustSets, volumeChallenge, weekHeat } from '../stats.js';
+import { routineLoad, fitToMinutes, adjustSets, volumeChallenge, weekHeat } from '../stats.js';
 import { MUSCLES } from '../config.js';
 import { rings, recColor } from './bodymap.js';
 import { warmupPlan, warmupSecs, canWarm, warmSet, cooldownPlan, daySeed } from '../warmup.js';
@@ -146,7 +146,7 @@ const snapFor = (ex) => { const opts = usesDb(ex) ? dbOpts() : null; return (w) 
 // 무게 종목은 아직 아무 세트도 안 했으면 웜업 1세트부터 (5분 미니는 생략)
 // 같은 부위를 이미 본세트로 한 종목이 있으면 몸이 데워진 걸로 보고 생략. 설정에서 끌 수 있음
 const warmedUp = (wo, e) => { const part = exById(e.exerciseId)?.part; return !!part && wo.entries.some((x) => x !== e && exById(x.exerciseId)?.part === part && x.sets.some((t) => t.type !== 'w')); };
-const autoWarm = (wo, e) => (e.sets.length || wo.routineId === 'mini' || store.state.settings.warmSets === false || warmedUp(wo, e) ? null : warmSet(exById(e.exerciseId), workWeight(wo, e), snapFor(exById(e.exerciseId))));
+const autoWarm = (wo, e) => (e.sets.length || wo.routineId === 'mini' || wo.plan === 5 || store.state.settings.warmSets === false || warmedUp(wo, e) ? null : warmSet(exById(e.exerciseId), workWeight(wo, e), snapFor(exById(e.exerciseId))));
 const warmPending = (wo, e) => !e.sets.length && draft[e.exerciseId]?.type === 'w' && canWarm(exById(e.exerciseId));
 
 // 오늘 세트: 루틴 세트를 최근 7일 부위별 세트로 ±1 조절 (5분 미니 제외)
@@ -629,19 +629,25 @@ function animate() {
 }
 
 // 시작 전: 원래 루틴대로 할지, 시간 없으면 20·10분 짧은 버전으로 할지
-const longItems = (items) => items.map((i) => ({ ...i, sets: Math.min(5, i.sets + 1) })); // 90분: 전 종목 +1세트
+// 시작 전 시간 선택: 실제 예상 시간이 그 분에 맞도록 오늘 종목·세트를 구성. 5·30분은 큰 종목 위주+짧은 휴식, 준비·쿨다운은 따로(5분은 웜업 세트도 생략)
+function planFor(v, r) {
+  const st = store.state;
+  if (v === '5' || v === '30') {
+    const m = Number(v), q = quickPlan(r.items, st.exercises, m), opt = { prep: false, warm: m !== 5 };
+    return { items: fitToMinutes(st, q.items, m, { fixedRest: q.rest, minSets: 1, maxSets: 3, ...opt }), fixedRest: q.rest, opt };
+  }
+  const m = v === '90' ? 90 : 60;
+  return { items: fitToMinutes(st, todayItems(r), m), fixedRest: null, opt: {} };
+}
 const srcRoutine = (wo) => store.state.routines.find((r) => r.id === wo.routineId);
 function planChooser(wo) {
   const r = srcRoutine(wo);
   if (!r || r.items.length < 3) return '<p class="muted small">첫 세트를 체크하면 그때부터 시간을 재.</p>';
-  const st = store.state, load = (items, fixed = null) => routineLoad(st, { items }, st.settings.rest, fixed).minutes;
-  const quick = (m) => { const q = quickPlan(r.items, st.exercises, m); return [String(m), `${m}분`, load(q.items, q.rest), `${q.items.length}종목·${q.items[0]?.sets ?? 0}세트씩`]; };
-  const long = longItems(r.items);
-  const opts = [quick(5), quick(30), ['full', '60분', load(r.items), `${r.items.length}종목·원래대로`], ['90', '90분', load(long), `${long.length}종목·세트 +1`]];
+  const opts = ['5', '30', 'full', '90'].map((v) => { const p = planFor(v, r); return [v, `${v === 'full' ? 60 : v}분`, routineLoad(store.state, { items: p.items }, store.state.settings.rest, p.fixedRest, p.opt).minutes, `${p.items.length}종목·${p.items.reduce((n, i) => n + i.sets, 0)}세트`]; });
   const cur = String(wo.plan ?? 'full');
   return `<section class="card plan"><p class="small">오늘 시간 얼마나 돼? <span class="muted">첫 세트 체크하면 그때부터 시간 잼</span></p>
     <div class="plan-opts">${opts.map(([v, l, t, n]) => `<button class="${cur === v ? 'on' : ''}" data-act="setPlan" data-v="${v}"><b>${l}</b><span class="small muted">실제 약 ${t}분</span><span class="small muted">${n}</span></button>`).join('')}</div>
-    ${cur === '90' ? '<p class="small muted">모든 종목 +1세트(최대 5). 오래 하는 날.</p>' : cur !== 'full' ? `<p class="small muted">큰 종목만 줄여서, 휴식 ${wo.rest}초로 짧게 했어. 그래도 오늘 출석은 그대로 인정.</p>` : ''}</section>`;
+    ${cur === '5' || cur === '30' ? '<p class="small muted">준비운동·쿨다운은 따로야. 큰 종목 위주에 휴식 짧게. 그래도 오늘 출석은 그대로 인정.</p>' : ''}</section>`;
 }
 
 // 쉬었다 돌아온 램프 위치: 시작 비율이 90%에 닿으면 사라짐
@@ -1030,10 +1036,10 @@ export const workoutActions = {
     const wo = active(), r = srcRoutine(wo);
     if (!wo.pending || !r) return;
     clearDrafts();
-    if (v === 'full') { wo.entries = entriesFor(wo.id, r); delete wo.plan; delete wo.rest; } else if (v === '90') { wo.entries = entriesFor(wo.id, r, longItems(todayItems(r))); wo.plan = 90; delete wo.rest; } else {
-      const q = quickPlan(r.items, store.state.exercises, Number(v));
-      Object.assign(wo, { entries: entriesFor(wo.id, r, q.items), plan: Number(v), rest: q.rest });
-    }
+    const p = planFor(v, r);
+    wo.entries = entriesFor(wo.id, r, p.items);
+    if (v === 'full') delete wo.plan; else wo.plan = Number(v);
+    if (p.fixedRest) wo.rest = p.fixedRest; else delete wo.rest;
     focus.i = 0; swapI = -1;
     commit();
   },

@@ -281,14 +281,33 @@ function addSets(out, ex, n) {
 
 // 루틴 1회 세트 수와 예상 시간(분). 실제 기록(80~84분 vs 옛 식 45~51분)에 맞춰 보정:
 // 세트 = 25초 + 횟수×2.5초 + 종목별 휴식(restFor: 복합 +30초, 고립 −45초; 짧은 버전은 고정 휴식), 종목 전환(원판·벤치 세팅) 90초, 웜업 세트 90초, 준비·쿨다운 9분
-export function routineLoad(state, r, rest = 120, fixedRest = null) {
+export function routineLoad(state, r, rest = 120, fixedRest = null, { prep = true, warm: wantWarm = true } = {}) {
   const ex = exMap(state);
-  const warm = state.settings?.warmSets === false ? 0 : 1;
-  let sec = 9 * 60;
+  const warm = wantWarm && state.settings?.warmSets !== false;
+  let sec = prep ? 9 * 60 : 0;
   for (const i of r.items) {
     sec += i.sets * (25 + (i.reps ?? 10) * 2.5 + (fixedRest ?? restFor(ex[i.exerciseId], rest))) + 90 + (warm && canWarm(ex[i.exerciseId]) ? 90 : 0);
   }
-  return { sets: r.items.reduce((n, i) => n + i.sets, 0), minutes: Math.round(sec / 60) };
+  return { sets: r.items.reduce((n, i) => n + i.sets, 0), minutes: Math.round(sec / 60), seconds: Math.round(sec) };
+}
+
+// 실제 예상 시간이 minutes에 맞도록 종목·세트를 줄이거나 늘림. 앞 종목일수록 우선.
+// 넘치면: 세트 많은 종목(뒤쪽 우선)부터 minSets까지 줄이고, 그래도 넘치면 뒤 종목을 뺌. 남으면: 세트 적은 종목부터 maxSets까지 +1.
+export function fitToMinutes(state, items, minutes, { fixedRest = null, prep = true, warm = true, minSets = 2, maxSets = 5 } = {}) {
+  const cur = items.map((i) => ({ ...i }));
+  const target = minutes * 60;
+  const sec = () => routineLoad(state, { items: cur }, state.settings?.rest ?? 120, fixedRest, { prep, warm }).seconds;
+  while (cur.length && sec() > target) {
+    let k = -1;
+    cur.forEach((i, idx) => { if (i.sets > minSets && (k < 0 || i.sets >= cur[k].sets)) k = idx; });
+    if (k >= 0) cur[k].sets--; else if (cur.length > 1) cur.pop(); else break;
+  }
+  for (;;) {
+    const order = cur.map((_, idx) => idx).filter((idx) => cur[idx].sets < maxSets).sort((x, y) => cur[x].sets - cur[y].sets || x - y);
+    const k = order.find((idx) => { cur[idx].sets++; const ok = sec() <= target; if (!ok) cur[idx].sets--; return ok; });
+    if (k === undefined) break;
+  }
+  return cur;
 }
 
 const addMuscles = (out, ex, n) => { for (const [m, f] of Object.entries(muscleLoad(ex))) out[m] += n * f; };

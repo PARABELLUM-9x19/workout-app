@@ -11,3 +11,16 @@ test('예상 시간에 웜업·준비·전환 포함', () => {
   state.settings.warmSets = false;
   assert.ok(routineLoad(state, { items }, 120).minutes < m);
 });
+
+import { fitToMinutes } from '../js/stats.js';
+test('fitToMinutes: 실제 예상 시간을 목표 분에 맞춤', () => {
+  const state = { settings: { rest: 120 }, exercises: ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => ({ id, kind: 'w', pattern: 'squat' })) };
+  const items = state.exercises.map((e) => ({ exerciseId: e.id, sets: 3, reps: 10 }));
+  const min = (its, o) => routineLoad(state, { items: its }, 120, null, o).minutes;
+  for (const m of [30, 60, 90]) {
+    const f = fitToMinutes(state, items, m);
+    assert.ok(min(f) <= m && min(f) >= m - 8, `${m}: ${min(f)}`);
+  }
+  assert.ok(fitToMinutes(state, items.map((i) => ({ ...i, sets: 2 })), 90).some((i) => i.sets > 2)); // 남으면 세트 늘림
+  assert.ok(fitToMinutes(state, items, 30).length < 6); // 모자라면 종목 뺌
+});
