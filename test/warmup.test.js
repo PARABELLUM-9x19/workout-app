@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { warmupPlan, warmupSecs } from '../js/warmup.js';
+import { warmupPlan, warmupSecs, planOpen } from '../js/warmup.js';
 import { dayStreak, weeklySummary, workoutSets } from '../js/stats.js';
 
 const FULL = ['squat', 'hinge', 'push_h', 'pull_h', 'side', 'bi', 'calf'];
@@ -98,4 +98,13 @@ test('날짜가 바뀌면 같은 역할의 다른 동작이 나오고, 같은 �
     for (const m of p) { assert.ok(hasAnim(m.id), m.id); for (const t of [0, 0.9, 2.1]) assert.ok(!moveFrame(m.id, t).svg.includes('NaN'), m.id); }
   }
   assert.equal(daySeed('2026-12-09T10:00:00') + 1, daySeed('2026-12-10T10:00:00'));
+});
+
+test('시간 고르기 카드: 시작 전에만, 워밍업 시작하면 고른 시간으로 고정돼 숨김', () => {
+  assert.equal(planOpen({ pending: true, plan: 30 }), true);
+  assert.equal(planOpen({ pending: true, timed: true, plan: 30 }), false); // 워밍업 시작
+  assert.equal(planOpen({ pending: true, timed: true, warmup: 'done' }), false); // 워밍업 그만하고 본운동
+  assert.equal(planOpen({ pending: true, warmup: 'skip' }), true); // 건너뛰면 아직 고를 수 있음
+  assert.equal(planOpen({ timed: true }), false); // 첫 세트 체크 후
+  assert.equal(planOpen(null), false);
 });

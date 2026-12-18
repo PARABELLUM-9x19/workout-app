@@ -19,7 +19,7 @@ import { ROTATE_DAYS } from '../rotate.js';
 import { reportUi } from './stats.js';
 import { routineLoad, fitToMinutes, adjustSets, volumeChallenge, weekHeat } from '../stats.js';
 import { MUSCLES } from '../config.js';
-import { warmupPlan, warmupSecs, canWarm, warmSet, cooldownPlan, daySeed } from '../warmup.js';
+import { warmupPlan, warmupSecs, planOpen, canWarm, warmSet, cooldownPlan, daySeed } from '../warmup.js';
 import { moveFrame, moveSvg } from '../stickman.js';
 import { hasExAnim, exFrame, exSvg, exPhase } from '../exanim.js';
 import { hasArt, artHtml, musclesOf } from '../exart.js';
@@ -653,7 +653,7 @@ function workoutView(wo) {
     ${(() => { const r = !wo.orig && srcRoutine(wo); return r && !inMode(store.state, r) && !untouched(wo) ? `<section class="card"><p class="small">${store.state.settings.gymHome ? '헬스장' : '홈트'} 모드로 바뀌었어. 남은 종목을 새 루틴으로 바꿀까?</p><p class="muted small">한 세트라도 한 종목은 그대로 둬</p><button class="big primary" data-act="swapToMode">새 루틴으로 바꾸기</button></section>` : ''; })()}
     ${live ? '' : rampCard()}
     ${warmupCard(wo)}
-    ${wo.pending ? planChooser(wo) : ''}
+    ${planOpen(wo) ? planChooser(wo) : ''}
     <div class="row2 modebar"><button class="chip ${focus.on ? '' : 'on'}" data-act="setFocus" data-v="0">전체 보기</button><button class="chip ${focus.on ? 'on' : ''}" data-act="setFocus" data-v="1">한 종목씩</button></div>
     ${workoutLeft(wo)}
     ${live ? '' : cards}${one}
@@ -1011,7 +1011,7 @@ export const workoutActions = {
   backToWorkout() { go('#today'); },
   setPlan({ v }) {
     const wo = active(), r = srcRoutine(wo);
-    if (!wo.pending || !r) return;
+    if (!planOpen(wo) || !r) return;
     clearDrafts();
     const p = planFor(v, r, wo.cond);
     wo.entries = entriesFor(wo.id, r, p.items);
@@ -1022,7 +1022,7 @@ export const workoutActions = {
   },
   setCond({ v }) {
     const wo = active(), r = srcRoutine(wo);
-    if (!wo.pending || !r) return;
+    if (!planOpen(wo) || !r) return;
     if (v === '보통') delete wo.cond; else wo.cond = v;
     workoutActions.setPlan({ v: String(wo.plan ?? 'full') });
   },
