@@ -5,7 +5,8 @@ import { KEY, load } from './db.js';
 import { rotate } from './rotate.js';
 import { claim, check, setOnLost } from './single.js';
 import { writeRemindMeta } from './remind.js';
-import { scheduleDaily, checkApkUpdate } from './native.js';
+import { scheduleDaily, scheduleNudges, checkApkUpdate } from './native.js';
+import { pullHealth } from './health.js';
 import { pickerOpen, pickerView, pickerActions } from './views/picker.js';
 import { exInfoActions } from './views/exinfo.js';
 import { todayView, workoutActions, afterRender } from './views/workout.js';
@@ -127,12 +128,15 @@ if (restoreY) requestAnimationFrame(() => window.scrollTo(0, restoreY));
 rotateNow();
 
 // 기록 동기화: 열 때, 다시 볼 때, 바뀐 뒤 4초
-setAfterCommit(() => { scheduleSync(); writeRemindMeta(store.state).catch(() => {}); scheduleDaily(store.state); });
+setAfterCommit(() => { scheduleSync(); writeRemindMeta(store.state).catch(() => {}); scheduleDaily(store.state); scheduleNudges(store.state); });
 writeRemindMeta(store.state).catch(() => {});
 scheduleDaily(store.state);
+scheduleNudges(store.state);
 checkApkUpdate();
+const pullHealthNow = () => pullHealth(store.state).then((c) => c && commit());
+pullHealthNow();
 sync();
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && check()) { if (refresh()) render(); rotateNow(); sync(); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && check()) { if (refresh()) render(); rotateNow(); sync(); pullHealthNow(); } });
 window.addEventListener('storage', (e) => { if (e.key === KEY && refresh()) render(); }); // 다른 창에서 저장함
 window.addEventListener('online', () => sync());
 

@@ -1,11 +1,13 @@
 // 안드로이드 앱(APK, native/)으로 열렸을 때만 켜지는 알림. 크롬·홈 화면 설치에서는 아무 일도 안 함.
 // 폰이 정해진 시각에 직접 알림을 띄우므로 앱을 닫아도 온다. (Capacitor 로컬 알림 플러그인, 번들 없이 window.Capacitor로 접근)
 import { remindMeta, ymd } from './remind.js';
+import { proteinNudge, weekPlanLine, NUDGE_HOUR } from './nudge.js';
 
 const LN = () => (window.Capacitor?.isNativePlatform?.() ? window.Capacitor.Plugins?.LocalNotifications : null);
 export const isNative = () => !!LN();
 
 const REST_ID = 1;
+const PROTEIN_ID = 200, WEEK_ID = 201;
 const DAILY_IDS = [100, 101, 102, 103, 104, 105, 106]; // 앞으로 7일치 한 번씩
 
 export async function askPermission() {
@@ -18,13 +20,27 @@ export async function askPermission() {
   } catch { return 'unsupported'; }
 }
 
+// 알림 버튼(잠금화면에서도 보임): 휴식 끝 알림에 '+30초' '건너뛰기'. 누르면 앱이 받아서 처리 (onNotifAction)
+let actionsReady = false;
+async function ensureActions(n) {
+  if (actionsReady) return;
+  actionsReady = true;
+  try { await n.registerActionTypes({ types: [{ id: 'REST', actions: [{ id: 'add30', title: '+30초' }, { id: 'skip', title: '바로 시작' }] }] }); } catch { /* 지원 안 함 */ }
+}
+export function onNotifAction(fn) {
+  const n = LN();
+  if (!n?.addListener) return;
+  n.addListener('localNotificationActionPerformed', (e) => fn(e.actionId, e.notification?.extra ?? {}));
+}
+
 // 휴식 끝 알림: 앱이 화면에서 사라졌을 때만 예약 (화면에 있으면 앱 소리·진동으로 충분)
 export async function scheduleRest(secs, text) {
   const n = LN();
   if (!n || !(secs > 0)) return;
   try {
+    await ensureActions(n);
     await n.cancel({ notifications: [{ id: REST_ID }] });
-    await n.schedule({ notifications: [{ id: REST_ID, title: '핏로그', body: text, schedule: { at: new Date(Date.now() + secs * 1000), allowWhileIdle: true } }] });
+    await n.schedule({ notifications: [{ id: REST_ID, title: '핏로그', body: text, actionTypeId: 'REST', extra: { text }, schedule: { at: new Date(Date.now() + secs * 1000), allowWhileIdle: true } }] });
   } catch { /* 권한 없음 */ }
 }
 export async function cancelRest() {
@@ -49,6 +65,28 @@ export async function scheduleDaily(state, now = new Date()) {
       if (at <= now || (d === 0 && meta.lastDay === ymd(now))) continue;
       list.push({ id: DAILY_IDS[d], title: '오늘 운동 아직이야', body: meta.body, schedule: { at, allowWhileIdle: true } });
     }
+    if (list.length) await n.schedule({ notifications: list });
+  } catch { /* 권한 없음 */ }
+}
+
+// 밤 단백질 알림(오늘만, 모자랄 때만) + 일요일 밤 다음 주 계획 한 줄. 앱을 열거나 기록이 바뀔 때마다 다시 계산해 예약
+let lastNudge = '';
+export async function scheduleNudges(state, now = new Date()) {
+  const n = LN();
+  if (!n) return;
+  const off = state.settings.nudge === false;
+  const p = off ? null : proteinNudge(state, now);
+  const pAt = new Date(now); pAt.setHours(NUDGE_HOUR, 0, 0, 0);
+  const wAt = new Date(now); wAt.setDate(wAt.getDate() + ((7 - wAt.getDay()) % 7)); wAt.setHours(NUDGE_HOUR, 30, 0, 0);
+  if (wAt <= now) wAt.setDate(wAt.getDate() + 7);
+  const list = [];
+  if (p && pAt > now) list.push({ id: PROTEIN_ID, title: '단백질 모자라', body: p.body, schedule: { at: pAt, allowWhileIdle: true } });
+  if (!off) list.push({ id: WEEK_ID, title: '다음 주 계획', body: weekPlanLine(state, wAt), schedule: { at: wAt, allowWhileIdle: true } });
+  const key = JSON.stringify(list.map((x) => [x.id, x.body, +x.schedule.at]));
+  if (key === lastNudge) return;
+  lastNudge = key;
+  try {
+    await n.cancel({ notifications: [{ id: PROTEIN_ID }, { id: WEEK_ID }] });
     if (list.length) await n.schedule({ notifications: list });
   } catch { /* 권한 없음 */ }
 }

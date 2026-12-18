@@ -6,6 +6,7 @@ import { weightTrend, trendText, dayStreak, monthSummary } from '../stats.js';
 import { enableRemind, disableRemind } from '../remind.js';
 import { beep, BEEP_LEVELS } from '../beep.js';
 import { isNative, askPermission, APK_PAGE } from '../native.js';
+import { connectHealth, pullHealth } from '../health.js';
 import { EXTRA } from './bodycard.js';
 import { parseFleek, fleekSessions, applySessions, mappedBest, rampFactor } from '../pasthist.js';
 
@@ -181,6 +182,9 @@ function alarmPage() {
   return `<section class="card">
       <label>타이머 알림음 <select data-change="setting" data-k="beepVol">${Object.entries(BEEP_LEVELS).map(([k, [l]]) => `<option value="${k}" ${(st.beepVol ?? 'high') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <button class="ghost" data-act="beepTest">소리 들어보기</button>
+      <label class="check"><input type="checkbox" data-change="setting" data-k="voice" ${st.voice !== false ? 'checked' : ''}> 음성 안내 (세트 기록·휴식 끝을 말로)</label>
+      <label class="check"><input type="checkbox" data-change="setting" data-k="nudge" ${st.nudge !== false ? 'checked' : ''}> 밤 단백질·일요일 다음 주 계획 알림 (앱)</label>
+      ${isNative() ? `<label class="check"><input type="checkbox" data-change="healthOn" ${st.health ? 'checked' : ''}> 헬스 커넥트 (체중·수면·걸음 자동, 잠 모자라면 컨디션 피곤)</label>${st.healthNote ? `<p class="muted small">${st.healthNote}</p>` : ''}` : ''}
       <label>매일 운동 알림 (그 시간까지 안 했으면) <select data-change="remindHour">${[null, 7, 8, 12, 17, 18, 19, 20, 21, 22].map((h) => `<option value="${h ?? ''}" ${h === (st.remindHour ?? null) ? 'selected' : ''}>${h == null ? '끔' : `${h}시 이후`}</option>`).join('')}</select></label>
       ${st.remindHour != null ? `<p class="muted small">${remindNote[st.remindNote] ?? remindNote.ok}</p>` : ''}
       ${isNative() ? '' : `<a class="ghost" href="${APK_PAGE}" target="_blank" rel="noopener">안드로이드 앱(APK) 받기 · 알림이 더 정확해져</a>`}
@@ -340,6 +344,15 @@ export const meActions = {
     commit();
   },
   beepTest() { beep(); },
+  async healthOn(_, el) {
+    const st = store.state.settings;
+    if (!el.checked) { st.health = false; st.healthNote = undefined; return commit(); }
+    const r = await connectHealth();
+    st.health = r === 'ok';
+    st.healthNote = r === 'ok' ? undefined : r === 'missing' ? '헬스 커넥트 앱이 없어. 플레이스토어에서 "Health Connect" 깔고 다시 켜줘.' : '권한을 못 받았어. 다시 켜서 허용해줘.';
+    if (r === 'ok') await pullHealth(store.state, new Date(), true);
+    commit();
+  },
   setting({ k }, el) {
     const st = store.state.settings;
     st[k] = el.type === 'checkbox' ? el.checked : el.tagName === 'SELECT' ? el.value : Math.max(0, Number(el.value) || 0);

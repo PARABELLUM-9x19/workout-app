@@ -26,7 +26,9 @@ import { hasArt, artHtml, musclesOf } from '../exart.js';
 import { muscleMap, muscleHeat, muscleRecovery } from '../muscles.js';
 import { beep } from '../beep.js';
 import { benchLine } from '../bench.js';
-import { isNative, askPermission, scheduleRest, cancelRest } from '../native.js';
+import { isNative, askPermission, scheduleRest, cancelRest, onNotifAction } from '../native.js';
+import { speak, setLine } from '../voice.js';
+import { tiredToday } from '../health.js';
 import { nutritionTargets, mealsOn, dayTotals } from '../nutrition.js';
 import { geminiKeys, geminiPlan } from '../aiplan.js';
 import { geminiRecheck, recheckDue } from '../nutriai.js';
@@ -179,6 +181,7 @@ export function startWorkout(routine, exerciseIds = []) {
   swapI = -1;
   go('#today');
   commit();
+  if (routine && tiredToday(s)) { workoutActions.setCond({ v: '피곤' }); toast('잠이 모자라서 컨디션을 피곤으로 잡았어'); } // 헬스 커넥트 수면 기준
 }
 
 // ---------- 시작 화면 ----------
@@ -697,6 +700,7 @@ function tick() {
     navigator.vibrate?.([300, 150, 300]);
     beep();
     notify(done ? `${timer.label} 끝` : '휴식 끝, 다음 세트 ㄱㄱ');
+    speak(done ? `${timer.label} 끝` : '휴식 끝');
     if (done) done(); else toast('휴식 끝, 다음 세트 ㄱㄱ');
   }
   const mode = barUpdate(wo, left);
@@ -721,6 +725,12 @@ function nextAlarm() {
   if (cool.end > Date.now() && cool.id) { const w = store.state.workouts.find((x) => x.id === cool.id); if (w) c.push([cool.end, `${coolPlan(w)[cool.i]?.name ?? '쿨다운'} 끝`]); }
   return c.sort((a, b) => a[0] - b[0])[0];
 }
+// 알림 버튼: +30초는 휴식을 30초 더, 바로 시작은 남은 휴식을 끝냄
+onNotifAction((id) => {
+  if (id === 'add30') {
+    if (timer.end && timer.mode === 'rest') { timer.end += 30000; timer.total += 30; tick(); } else if (active()) startTimer(30, 'rest', '휴식 +30초', null);
+  } else if (id === 'skip' && timer.mode === 'rest') { timer.end = 0; tick(); }
+});
 document.addEventListener('visibilitychange', () => {
   if (!isNative()) return;
   const a = document.visibilityState === 'hidden' && nextAlarm();
@@ -811,6 +821,7 @@ function logSet(i, override = {}) {
   if (pr) { set.pr = true; toast(`새 기록 · ${exName(e.exerciseId)} ${pr}`); navigator.vibrate?.(80); }
   if (wo.pending) { delete wo.pending; if (!wo.timed) wo.date = new Date().toISOString(); } // 첫 세트 = 운동 시작 (워밍업을 했으면 워밍업 시작부터 잼)
   e.sets.push(set);
+  if (set.type !== 'w') speak(setLine(e.sets.filter((x) => x.type !== 'w').length, set.w, set.r));
   delete draft[e.exerciseId];
   const secs = wo.orig ? 0 : wo.rest || restFor(ex, store.state.settings.rest); // 짧은 버전이면 그 휴식이 우선, 지난 기록 고칠 땐 휴식 없음
   const routineDone = !wo.orig && set.type !== 'w' && wo.entries.some((x) => x.target) && setsLeft(wo) === 0; // 마지막 세트까지 다 함
