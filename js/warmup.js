@@ -45,6 +45,8 @@ export function warmupPlan(patterns, equipment = [], seed = 0) {
   return [...new Map(out.map(pick).map((m) => [m[0], m])).values()].map(([id, name, secs, how, tip]) => ({ id, name, secs, how, tip }));
 }
 export const warmupSecs = (plan) => plan.reduce((n, m) => n + m.secs, 0);
+// 시간 고르기 카드: 시작 전에만. 워밍업 시작하면(wo.timed) 그때 고른 시간·컨디션으로 고정하고 숨김
+export const planOpen = (wo) => !!wo?.pending && !wo.timed;
 
 // 종목별 웜업 세트: 무게 쓰는 큰 복합 종목만 본 무게의 55%쯤 × 8회 한 세트를 본세트 앞에 기본으로.
 // 큰 복합 55%, 고립(어깨 측면·후면, 팔, 종아리) 50%, 한 세트만. 코어·맨몸·시간형은 없음. snap = 실제로 맞출 수 있는 무게로 맞추는 함수.
