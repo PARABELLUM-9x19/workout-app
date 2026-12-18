@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { e1rm, workoutVolume, lastSets, lastNote, finishWorkout, exerciseHistory, weeklySummary, checkPR, progression, plates, weekStreak, partSets, recovery } from '../js/stats.js';
+import { e1rm, workoutVolume, lastSets, lastNote, finishWorkout, exerciseHistory, weeklySummary, checkPR, progression, plates, weekStreak, partSets, recovery, dropAdvice } from '../js/stats.js';
+import { partMin, restFor } from '../js/config.js';
 import { parseBackup, toCSV, toJSON } from '../js/backup.js';
 import { migrate } from '../js/db.js';
 import { recommendToday } from '../js/recommend.js';
@@ -51,22 +52,29 @@ test('checkPR: 무게 갱신, 1RM 갱신, 웜업·처음 종목은 제외', () =
 
 test('progression: 목표 다 채웠을 때만 제안, 덤벨은 실제 무게, 맨몸은 횟수+변형', () => {
   const ex = (id) => state.exercises.find((e) => e.id === id);
-  assert.equal(progression(state, ex('b'), 8, state.settings).w, 65);
+  const pb = progression(state, ex('b'), 8, state.settings);
+  assert.equal(pb.w, 62.5); // 범위(8~10회) 위쪽이 남았으면 무게는 그대로
+  assert.equal(pb.r, 9);
+  assert.equal(progression(state, ex('b'), 6, state.settings).w, 65); // 범위 위(8회)까지 채웠으면 무게 올림
   assert.equal(progression(state, ex('b'), 10, state.settings), null);
   assert.equal(progression(state, ex('b'), undefined, state.settings), null);
   const s = mk();
   s.workouts.push({ id: '9', date: '2026-12-04T10:00:00Z', finished: true, entries: [
     { exerciseId: 'r', sets: [{ w: 11.5, r: 10, type: 'n' }] }, { exerciseId: 'p', sets: [{ w: 0, r: 15, type: 'n' }, { w: 0, r: 15, type: 'n' }] }] });
-  assert.equal(progression(s, ex('r'), 10, s.settings).w, 13.5); // 덤벨 다음 단계: 1kg 원판 양쪽
+  assert.equal(progression(s, ex('r'), 10, s.settings).w, 11.5);
+  assert.equal(progression(s, ex('r'), 10, s.settings).r, 11); // 10회만 채웠으면 무게 그대로 11회부터
+  assert.equal(progression(s, ex('r'), 8, s.settings).w, 13.5); // 범위 위(10회)까지 채웠으면 덤벨 다음 단계: 1kg 원판 양쪽
   const pu = progression(s, ex('p'), 15, s.settings);
   assert.equal(pu.r, 17);
   assert.equal(pu.harder, '디클라인 푸시업');
   s.workouts.push({ id: '10', date: '2026-12-04T12:00:00Z', finished: true, entries: [{ exerciseId: 'r', sets: [{ w: 35.5, r: 10, type: 'n' }] }] });
-  assert.equal(progression(s, ex('r'), 10, s.settings).r, 12); // 최대 무게면 횟수
+  assert.equal(progression(s, ex('r'), 8, s.settings).r, 12); // 최대 무게면 횟수
   s.workouts.push({ id: '11', date: '2026-12-05T10:00:00Z', finished: true, entries: [
     { exerciseId: 'r', sets: [{ w: 35.5, r: 14, type: 'n' }, { w: 35.5, r: 13, type: 'n' }] }, { exerciseId: 'p', sets: [{ w: 0, r: 25, type: 'n' }, { w: 0, r: 22, type: 'n' }] }] });
   assert.equal(progression(s, ex('r'), 10, s.settings).r, 15); // 최대 무게: 실제 한 횟수(13)에서 +2
-  assert.equal(progression(s, ex('p'), 15, s.settings).r, 24); // 목표보다 더 했으면 한 만큼(22)에서 +2, 17에서 안 멈춤
+  const cap = progression(s, ex('p'), 15, s.settings);
+  assert.equal(cap.r, undefined); // 20회 넘었으면 횟수 대신 어려운 변형으로
+  assert.equal(cap.harder, '디클라인 푸시업');
 });
 
 test('plates: 한쪽 원판 계산', () => {
@@ -92,8 +100,8 @@ test('partSets / recovery', () => {
   assert.equal(p['가슴'], 3);
   assert.equal(p['하체'], 1);
   const r = Object.fromEntries(recovery(state, now).map((x) => [x.part, x.pct]));
-  assert.equal(r['가슴'], 50); // 24h / 48h
-  assert.equal(r['하체'], 33); // 24h / 72h
+  assert.equal(r['가슴'], 67); // 가볍게(2세트) 했으면 회복 ×0.75: 24h / 36h
+  assert.equal(r['하체'], 44); // 1세트 가볍게: 24h / 54h
   assert.equal(r['등'], 100);
 });
 
@@ -242,10 +250,12 @@ test('v4 → v5: 기본 휴식 60초만 120초로', () => {
 test('매일 전신(주 5회 이상)은 하루면 회복', () => {
   const now = new Date('2026-12-05T18:00:00');
   const st = (days) => ({ exercises: [{ id: 'q', part: '하체' }], settings: { split: 'full', days },
-    workouts: [{ finished: true, date: '2026-12-04T18:00:00', end: '2026-12-04T19:00:00', entries: [{ exerciseId: 'q', sets: [{ w: 10, r: 10, type: 'n' }] }] }] });
+    workouts: [{ finished: true, date: '2026-12-04T18:00:00', end: '2026-12-04T19:00:00', entries: [{ exerciseId: 'q', sets: [{ w: 10, r: 10, type: 'n' }, { w: 10, r: 10, type: 'n' }, { w: 10, r: 10, type: 'n' }] }] }] });
   const leg = (s) => recovery(s, now).find((r) => r.part === '하체').pct;
   assert.equal(leg(st(7)), 96);
   assert.equal(leg(st(3)), 32);
+  const hard = st(7); hard.workouts[0].entries[0].sets[2].rpe = 10;
+  assert.equal(leg(hard), 64); // 한계까지 갔으면 회복 ×1.5: 24h / 36h
 });
 
 test('weightTrend: 4주 체중 기울기와 목표 속도', async () => {
@@ -478,4 +488,25 @@ test('exerciseTrend: 세션별 최고 무게, PR, 기간 필터', async () => {
   assert.equal(all.prs, 3); assert.equal(all.best.v, 27.5);
   const q = exerciseTrend(h, 'w', 90, now);
   assert.equal(q.pts.length, 2); assert.equal(q.prs, 1); assert.equal(q.delta, 5.5);
+});
+
+test('부위별 주간 목표: 가슴·등은 12, 부족하면 세트 +1', () => {
+  assert.equal(partMin('가슴'), 12);
+  assert.equal(partMin('팔'), 10);
+});
+
+test('dropAdvice: 횟수가 목표의 70% 이하면 한 단계 낮춤', () => {
+  const ex = { kind: 'w', needs: ['바벨'] }, st = { step: 2.5 };
+  assert.equal(dropAdvice(ex, { w: 60, r: 6, type: 'n' }, 10, st), 57.5);
+  assert.equal(dropAdvice(ex, { w: 60, r: 8, type: 'n' }, 10, st), null);
+  assert.equal(dropAdvice(ex, { w: 60, r: 9, rpe: 10, type: 'n' }, 10, st), 57.5);
+  assert.equal(dropAdvice(ex, { w: 60, r: 6, type: 'w' }, 10, st), null);
+});
+
+test('restFor: 복합 길게, 고립 짧게, 직접 정하면 그대로, 끔(0)이면 0', () => {
+  assert.equal(restFor({ kind: 'w', pattern: 'push_h' }, 120), 150);
+  assert.equal(restFor({ kind: 'w', pattern: 'side' }, 120), 75);
+  assert.equal(restFor({ kind: 'r', pattern: 'push_h' }, 120), 120);
+  assert.equal(restFor({ pattern: 'push_h', rest: 200 }, 120), 200);
+  assert.equal(restFor({ kind: 'w', pattern: 'push_h' }, 0), 0);
 });

@@ -1,8 +1,8 @@
 // 오늘 탭: 추천/시작 화면, 운동 중 기록 화면, 휴식·운동 타이머
-import { DEFAULT_SET, SET_TYPES, BARBELL, START_WEIGHT } from '../config.js';
+import { DEFAULT_SET, SET_TYPES, BARBELL, START_WEIGHT, restFor } from '../config.js';
 import { store, commit, removeWorkout, render, esc, exById, exName, active, unit, fmtDate, fmtDur, clock, toast, bar, go, foldOpen, fmtSet, fmtTarget, today as todayKey } from '../store.js';
 import { uid, canDo, setGym } from '../db.js';
-import { e1rm, working, planSummary, volumeDelta, editSet, setsLeft, exLeft, finishWorkout, resumeWorkout, unfinishedToday, lastSets, lastNote, exerciseNotes, checkPR, progression, plates, weeklySummary, workoutVolume, workoutSets, dayStreak, doneToday, plateaus, deloadAdvice } from '../stats.js';
+import { e1rm, working, planSummary, volumeDelta, editSet, setsLeft, exLeft, finishWorkout, resumeWorkout, unfinishedToday, lastSets, lastNote, exerciseNotes, checkPR, progression, plates, weeklySummary, workoutVolume, workoutSets, dayStreak, doneToday, plateaus, deloadAdvice, dropAdvice } from '../stats.js';
 import { dumbbellOptions, dbCount, nearest, stepWeight, sideText, changeText, dumbbellSvg, plateLegend } from '../dumbbell.js';
 import { recommendToday, aiPlanFor } from '../recommend.js';
 import { openPicker, pickerOpen } from './picker.js';
@@ -837,7 +837,7 @@ function logSet(i, override = {}) {
   if (wo.pending) { delete wo.pending; if (!wo.timed) wo.date = new Date().toISOString(); } // 첫 세트 = 운동 시작 (워밍업을 했으면 워밍업 시작부터 잼)
   e.sets.push(set);
   delete draft[e.exerciseId];
-  const secs = wo.orig ? 0 : wo.rest || ex?.rest || store.state.settings.rest; // 짧은 버전이면 그 휴식이 우선, 지난 기록 고칠 땐 휴식 없음
+  const secs = wo.orig ? 0 : wo.rest || restFor(ex, store.state.settings.rest); // 짧은 버전이면 그 휴식이 우선, 지난 기록 고칠 땐 휴식 없음
   const routineDone = !wo.orig && set.type !== 'w' && wo.entries.some((x) => x.target) && setsLeft(wo) === 0; // 마지막 세트까지 다 함
   const allDone = e.target && e.sets.filter((x) => x.type !== 'w').length >= e.target.sets;
   // 슈퍼세트: 묶음 안에 아직 덜 한 종목이 있으면 쉬지 않고 바로 다음 종목
@@ -846,6 +846,11 @@ function logSet(i, override = {}) {
     const members = wo.entries.map((x, j) => [x, j]).filter(([x]) => x.group === e.group);
     const behind = members.find(([x, j]) => j > i && workN(x) < workN(e)) ?? members.find(([x]) => workN(x) < workN(e));
     if (behind) nextI = behind[1];
+  }
+  const lower = !wo.orig && e.target ? dropAdvice(ex, set, e.target.reps, store.state.settings) : null;
+  if (lower != null) { // 횟수가 많이 모자랐으면 다음 세트 무게를 한 단계 낮춰둠
+    const d2 = draftFor(wo, e); d2.w = lower;
+    toast(`횟수가 많이 모자랐어. 다음 세트는 ${lower}kg로 낮춰뒀어`);
   }
   curEx = nextI >= 0 ? wo.entries[nextI].exerciseId : e.exerciseId;
   if (routineDone) {

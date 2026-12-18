@@ -1,5 +1,5 @@
 // 통계 탭: 부위 균형, 주간 추이, 종목별 추이, 체중
-import { PARTS, WEEKLY_SET_TARGET, MUSCLES, volumeZone } from '../config.js';
+import { PARTS, partMin, MUSCLES, volumeZone } from '../config.js';
 import { store, render, esc, unit, fmtDate, lineChart, bar, exById, fmtSet } from '../store.js';
 import { exerciseHistory, weeklySummary, partSets, muscleSets, workoutVolume, prBoard, monthSummary, compareLine, exerciseTrend } from '../stats.js';
 import { bodyCard, bodyActions } from './bodycard.js';
@@ -17,7 +17,7 @@ export function statsView() {
   const maxSets = Math.max(1, ...weeks.map((w) => w.sets));
   const parts = partSets(s, 7);
   const mus = muscleSets(s, 7);
-  const lacking = PARTS.filter((p) => p !== '코어' && parts[p] < WEEKLY_SET_TARGET / 2);
+  const lacking = PARTS.filter((p) => p !== '코어' && parts[p] < partMin(p) / 2);
   const withData = s.exercises.filter((x) => exerciseHistory(s, x.id).length);
   if (!withData.some((x) => x.id === statsEx)) statsEx = withData[0]?.id ?? null;
   const hist = statsEx ? exerciseHistory(s, statsEx) : [];
