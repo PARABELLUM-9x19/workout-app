@@ -20,7 +20,7 @@ Gemini 결과엔 `by: "gemini:<모델>"`이 붙는다. 예약 처리도 `respons
 처리 못 한 요청은 그대로 남아서 다음 회차가 처리한다. 요청 파일은 지우지 않는다.
 
 ## 요청 (`requests/<id>.json`)
-공통: `id`, `type`(`photo` | `note` | `recipe` | `import` | `cardio_capture` | `plan` | `ex_note`), `createdAt`(ISO)
+공통: `id`, `type`(`photo` | `note` | `recipe` | `import` | `cardio_capture` | `plan` | `ex_note` | `recipe_qty`), `createdAt`(ISO)
 
 재고(`pantry`) 항목: `{id, name, qty, unit, exp?}`. `exp`는 사용자가 적은 소비기한(YYYY-MM-DD, 선택).
 `storage`는 보관 위치(`fridge` 냉장 | `freezer` 냉동 | `room` 실온, 없으면 냉장). 실온은 기한 경고를 안 한다.
@@ -75,6 +75,10 @@ Gemini 결과엔 `by: "gemini:<모델>"`이 붙는다. 예약 처리도 `respons
   레시피가 아닌 게시물(운동 영상 등)이거나, 열었는데 캡션에 레시피가 없으면 `failed`에 짧은 이유(반말, 예: "캡션을 못 읽었어. 캡션 복사해서 링크랑 같이 붙여넣어줘", "레시피 게시물이 아니야").
   Gemini(바로 처리)는 링크를 읽지 않고 `text`와 이미지만 근거로 함. 스크린샷·글만 있고 링크가 없으면 `source`는 "스크린샷"·"붙여넣은 글".
   모든 링크는 `recipes` 아니면 `failed` 중 하나에 꼭 들어가야 함. 앱은 결과를 받으면 레시피북에 바로 넣음(같은 source면 건너뜀).
+
+- `recipe_qty`: 재료 양이 하나도 없는 레시피(링크·캡션에 정량이 없던 것)를 앱이 10개씩 묶어 자동으로 보냄. 요청 `recipes: [{ id, title, servings, uses: [재료이름], steps }]`.
+  결과 `{ "recipes": [{ "id": "<요청의 id 그대로>", "uses": [{ "name": "<요청의 재료이름 그대로>", "qty": 숫자, "unit": "g|ml|개|큰술|작은술|컵|장…" }] }] }`.
+  양은 그 레시피 전체(`servings`인분) 기준, 보통 이 요리에 들어가는 양으로 현실적으로 추정(만드는 법 글에 단서가 있으면 그걸 우선). 근거 없이 못 정하면 그 레시피는 `uses`를 비워서 돌려줌(앱이 목록에서 숨김). 추정값은 앱이 "추정"으로 표시. 22:00 정리 때도 같은 규칙으로 처리.
 
 - `cardio_capture`:
   `{ "sport": "자전거|러닝|걷기|기타", "date": "YYYY-MM-DD", "start": "HH:MM", "km", "sec", "kmh", "maxKmh", "elev", "kcal", "hr", "splits": [{ "km", "sec" }], "app", "note" }`
