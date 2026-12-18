@@ -26,6 +26,8 @@ edit(`${A}/build.gradle`, (s) => {
 edit(`${A}/src/main/AndroidManifest.xml`, (s) => must(s, '</manifest>').replace('</manifest>', '    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />\n</manifest>'));
 
 const res = `${A}/src/main/res`;
+// 헬스 커넥트 권한 창의 '개인정보 처리방침' 링크 (이 앱은 데이터를 폰 밖으로 안 보냄. 동기화 켠 사람의 개인 레포 제외)
+edit(`${res}/values/strings.xml`, (t) => must(t, '</resources>').replace('</resources>', '    <string name="health_connect_privacy_policy_url">https://github.com/parabellum-9x19/workout-app#readme</string>\n</resources>'));
 rmSync(`${res}/mipmap-anydpi-v26`, { recursive: true, force: true }); // 어댑티브 아이콘 대신 우리 아이콘 그대로
 // icons/*.png 는 icon-512.png를 크기별로 줄인 것 (러너에 이미지 도구가 없어서 미리 만들어 둠)
 for (const d of ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi']) {
