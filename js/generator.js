@@ -176,8 +176,10 @@ export function generateRoutines(exercises, { equipment, goal, days, minutes, sp
 // 시간 없는 날 짧은 버전: 오늘 루틴에서 하체·밀기·당기기(20분이면 + 힌지·어깨) 큰 종목만 골라 2세트씩, 휴식 짧게.
 // 슈퍼세트로 안 묶음 (덤벨 원판을 라운드마다 갈아끼우지 않게, 순서는 무게순 정렬이 맡음)
 const QUICK = {
+  5: { rest: 45, sets: 1, slots: ['squat|lunge', 'push_h|push_v', 'pull_h|pull_v'] },
   10: { rest: 60, slots: ['squat|lunge', 'push_h|push_v', 'pull_h|pull_v'] },
   20: { rest: 75, slots: ['squat|lunge', 'push_h|push_v', 'pull_h|pull_v', 'hinge|glute', 'side|push_v|rear'] },
+  30: { rest: 90, slots: ['squat|lunge', 'push_h|push_v', 'pull_h|pull_v', 'hinge|glute', 'side|push_v|rear', 'bi|tri'] },
 };
 export const QUICK_SET_SECONDS = 40; // 세트 수행 시간 (예상 시간 계산용)
 
@@ -193,7 +195,7 @@ export function quickPlan(items, exercises, minutes) {
   // 루틴에 그 동작이 없으면 루틴 앞쪽 종목으로 채움
   const n = q.slots.length;
   for (const it of items) if (out.length < n && !out.includes(it)) out.push(it);
-  const picked = items.filter((i) => out.includes(i)).map((i) => ({ ...i, sets: 2 }));
-  const sets = picked.length * 2;
+  const picked = items.filter((i) => out.includes(i)).map((i) => ({ ...i, sets: q.sets ?? 2 }));
+  const sets = picked.length * (q.sets ?? 2);
   return { items: picked, rest: q.rest, minutes: Math.round((sets * (QUICK_SET_SECONDS + q.rest)) / 60) };
 }
