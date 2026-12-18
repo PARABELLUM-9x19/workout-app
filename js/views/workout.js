@@ -23,7 +23,7 @@ import { moveFrame, moveSvg } from '../stickman.js';
 import { hasExAnim, exFrame, exSvg, exPhase } from '../exanim.js';
 import { hasArt, artHtml, musclesOf } from '../exart.js';
 import { PART_COLOR } from '../target.js';
-import { muscleMap, muscleHeat } from '../muscles.js';
+import { muscleMap, muscleHeat, muscleRecovery } from '../muscles.js';
 import { beep } from '../beep.js';
 import { benchLine } from '../bench.js';
 import { isNative, askPermission, scheduleRest, cancelRest } from '../native.js';
@@ -249,7 +249,7 @@ function home() {
       const t = (val, max, label) => `<div><b>${val}<small>/${max}</small></b><span>${label}</span></div>`;
       return `<section class="card sum3"><div class="sum3-row">${t(Math.min(week.count, 7), perWeek, '운동한 날')}${t(week.sets, Math.round(avgSets * perWeek), '이번 주 세트')}${tg ? t(pr, `${tg.p}g`, '오늘 단백질') : ''}</div>${c ? `<div class="sum3-vol"><span>이번 달 볼륨 ${c.pct}%</span>${bar(c.pct, '')}</div>` : ''}</section>`;
     })()}
-    ${low.length ? `<p class="recov-line">${low.map((r) => r.part).join('·')} 회복 중</p>` : ''}
+    <section class="card map-card recov"><h3>근육 회복</h3>${muscleRecovery(rec.recovery)}<p class="recov-line${low.length ? '' : ' ok'}">${low.length ? `${low.map((r) => r.part).join('·')} 회복 중` : '전부 회복 완료'}</p></section>
     <details class="card more" data-fold="homeMore" ${foldOpen.has('homeMore') ? 'open' : ''}><summary>더보기</summary>${weekHeatCard(s)}
     <div class="group">${row('toggleGym', I.bolt, s.settings.gymHome ? 'green' : 'gray', s.settings.gymHome ? '헬스장 모드 켜짐' : '헬스장 모드', s.settings.gymHome ? '바벨·머신·케이블 종목 켜짐. 홈트 장비는 그대로 저장돼 있어' : '가는 날 바벨·머신·케이블을 한 번에 켜기', `<span class="end btn">${s.settings.gymHome ? '끄기' : '켜기'}</span>`)}${row('startEmpty', I.plus, 'gray', '빈 운동 시작', '종목을 직접 골라서', '›')}${row('goInterval', I.timer, 'gray', '인터벌 타이머', '타바타·서킷', '›')}
       ${(() => { const n = (s.aiReqs ?? []).filter((r) => r.type === 'cardio_capture' && r.status === 'sent').length;
