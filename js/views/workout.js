@@ -634,8 +634,8 @@ const srcRoutine = (wo) => store.state.routines.find((r) => r.id === wo.routineI
 function planChooser(wo) {
   const r = srcRoutine(wo);
   if (!r || r.items.length < 3) return '<p class="muted small">첫 세트를 체크하면 그때부터 시간을 재.</p>';
-  const st = store.state, load = (items, rest = st.settings.rest, minRest = 120) => routineLoad(st, { items }, rest, minRest).minutes;
-  const quick = (m) => { const q = quickPlan(r.items, st.exercises, m); return [String(m), `${m}분`, load(q.items, q.rest, q.rest), `${q.items.length}종목·${q.items[0]?.sets ?? 0}세트씩`]; };
+  const st = store.state, load = (items, fixed = null) => routineLoad(st, { items }, st.settings.rest, fixed).minutes;
+  const quick = (m) => { const q = quickPlan(r.items, st.exercises, m); return [String(m), `${m}분`, load(q.items, q.rest), `${q.items.length}종목·${q.items[0]?.sets ?? 0}세트씩`]; };
   const long = longItems(r.items);
   const opts = [quick(5), quick(30), ['full', '60분', load(r.items), `${r.items.length}종목·원래대로`], ['90', '90분', load(long), `${long.length}종목·세트 +1`]];
   const cur = String(wo.plan ?? 'full');
