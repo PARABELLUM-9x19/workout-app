@@ -2,7 +2,7 @@
 import { DEFAULT_SET, SET_TYPES, BARBELL, START_WEIGHT, restFor } from '../config.js';
 import { store, commit, removeWorkout, render, esc, exById, exName, active, unit, fmtDate, fmtDur, clock, toast, bar, go, foldOpen, fmtSet, fmtTarget, today as todayKey } from '../store.js';
 import { uid, canDo, setGym } from '../db.js';
-import { e1rm, working, volumeDelta, editSet, setsLeft, exLeft, finishWorkout, resumeWorkout, unfinishedToday, lastSets, lastNote, exerciseNotes, checkPR, progression, plates, weeklySummary, workoutVolume, workoutSets, dayStreak, doneToday, plateaus, deloadAdvice, dropAdvice, growthLine } from '../stats.js';
+import { e1rm, working, volumeDelta, editSet, setsLeft, exLeft, allTargetsDone, finishWorkout, resumeWorkout, unfinishedToday, lastSets, lastNote, exerciseNotes, checkPR, progression, plates, weeklySummary, workoutVolume, workoutSets, dayStreak, doneToday, plateaus, deloadAdvice, dropAdvice, growthLine } from '../stats.js';
 import { dumbbellOptions, dbCount, nearest, stepWeight, sideText, changeText, dumbbellSvg } from '../dumbbell.js';
 import { recommendToday, aiPlanFor } from '../recommend.js';
 import { openPicker, pickerOpen } from './picker.js';
@@ -420,6 +420,7 @@ function barMode(wo) {
   if (!wo || wo.orig || document.body.dataset.route !== 'today' || pickerOpen() || document.querySelector('.warmup .dock')) return null; // 워밍업·쿨다운 하단 버튼이 자리 차지
   if (timer.end && timer.mode === 'rest') return 'rest';
   if (timer.end || (warm.id === wo.id && warm.i >= 0)) return null; // 운동 타이머·워밍업 도는 중엔 숨김
+  if (allTargetsDone(wo)) return 'done'; // 목표 세트 다 함: 세트 완료 대신 운동 끝내기 (더 하려면 종목 카드 버튼)
   const i = curIndex(wo), ex = i >= 0 && exById(wo.entries[i].exerciseId);
   return ex && ex.kind !== 't' ? 'next' : null; // 시간형은 버튼 숨김 (종목 카드의 시작 버튼 사용)
 }
@@ -430,7 +431,8 @@ function barUpdate(wo, left) {
     bar.dataset.mode = mode ?? '';
     bar.innerHTML = mode === 'rest'
       ? '<i></i><div class="wb-time"><span>휴식</span><b>0:00</b></div><button data-act="timerAdd" data-d="-10" aria-label="10초 줄이기">−10</button><button data-act="timerAdd" data-d="10" aria-label="10초 늘리기">+10</button><button class="skip" data-act="timerSkip">건너뛰기</button>'
-      : mode === 'next' ? '<button class="primary wb-next" data-act="barLog"><b>세트 완료</b><small></small></button>' : '';
+      : mode === 'next' ? '<button class="primary wb-next" data-act="barLog"><b>세트 완료</b><small></small></button>'
+      : mode === 'done' ? '<button class="primary wb-next" data-act="finish"><b>운동 끝내기</b></button>' : '';
   }
   bar.hidden = !mode;
   if (mode === 'rest') {
@@ -449,7 +451,7 @@ function barUpdate(wo, left) {
     mini.querySelector('.mb-n').textContent = e ? exName(e.exerciseId) : '';
   }
   const top = document.getElementById('wotop');
-  const ci = mode ? curIndex(wo) : -1, cex = ci >= 0 && exById(wo.entries[ci].exerciseId);
+  const ci = mode && mode !== 'done' ? curIndex(wo) : -1, cex = ci >= 0 && exById(wo.entries[ci].exerciseId);
   top.hidden = !cex;
   if (cex) {
     const e = wo.entries[ci], d = draftFor(wo, e), ws = e.sets.filter((y) => y.type !== 'w').length;
