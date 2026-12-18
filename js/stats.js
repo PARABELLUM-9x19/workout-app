@@ -1,6 +1,6 @@
 // 통계 계산(순수 함수). 웜업 세트는 볼륨·기록·PR 계산에서 뺌.
 // 종목 기록 방식(kind): w 무게×횟수 → 추정 1RM, r 횟수 / t 시간 → 최고 횟수(초)
-import { PARTS, RECOVERY_HOURS, SECONDARY, MUSCLES, WEEKLY_SET_TARGET, muscleLoad } from './config.js';
+import { PARTS, RECOVERY_HOURS, SECONDARY, MUSCLES, WEEKLY_SET_TARGET, partMin, muscleLoad } from './config.js';
 import { dumbbellOptions, stepWeight } from './dumbbell.js';
 import { layoffFactor } from './pasthist.js';
 import { canWarm } from './warmup.js';
@@ -195,10 +195,13 @@ export function progression(state, ex, targetReps, settings) {
     const opts = usesDb ? dumbbellOptions(settings.db) : null;
     const step = (w, dir) => (usesDb ? stepWeight(opts, w, dir) : round1(Math.max(0, w + dir * settings.step)));
     if (hit) {
+      // 횟수 범위(목표~목표+2): 여유 없이 채웠고 범위 위쪽이 남았으면 무게는 그대로 두고 횟수부터 올림
+      const ceil = targetReps + 2, minR = Math.min(...atTop.map((s) => s.r));
+      if (!easy && minR < ceil) return { w: top, r: Math.max(targetReps, minR) + 1, reason: `${top}kg ${targetReps}회 채움. 무게는 그대로 두고 ${ceil}회까지 늘린 뒤에 올리자` };
       const two = step(step(top, 1), 1);
       const next = easy && (two - top) / top <= 0.15 ? two : step(top, 1); // 여유 있어도 한 번에 15% 넘게는 안 올림
-      if (next <= top) return { r: targetReps + 2, reason: `덤벨 최대 무게라 횟수를 ${targetReps + 2}회로 늘려봐` };
-      return { w: next, reason: easy ? `지난번 ${top}kg ${targetReps}회가 여유 있었어(RPE 7 이하)` : `지난번 ${top}kg로 ${targetReps}회 다 채움` };
+      if (next <= top) { const r = Math.max(targetReps, Math.min(...atTop.map((s) => s.r))) + 2; return { r, reason: `덤벨 최대 무게라 횟수를 ${r}회로 늘려봐` }; }
+      return { w: next, r: targetReps, reason: easy ? `지난번 ${top}kg ${targetReps}회가 여유 있었어(RPE 7 이하)` : `지난번 ${top}kg로 ${targetReps}회 다 채움` };
     }
     const missedBefore = before && before.some((s) => s.w === top) && !before.filter((s) => s.w === top).every((s) => s.r >= targetReps);
     if (missedBefore) {
@@ -208,8 +211,14 @@ export function progression(state, ex, targetReps, settings) {
     return null;
   }
   if (!hit) return null;
-  const inc = ex.kind === 't' ? 10 : 2;
-  return { r: targetReps + inc, harder: ex.harder, reason: `지난번 ${targetReps}${u} 다 채움` };
+  // 목표보다 더 했으면 실제로 한 횟수(세트 중 가장 적은 값)에서 올림: 목표+2에서 멈추지 않게
+  const inc = ex.kind === 't' ? 10 : 2, got = Math.max(targetReps, Math.min(...last.map((s) => s.r)));
+  // 횟수가 충분히 늘었으면(20회·60초) 더 늘리지 말고 어려운 변형으로. 변형이 없으면 천천히·정지로 난이도 올리기
+  if (got >= (ex.kind === 't' ? 60 : 20)) {
+    return ex.harder ? { harder: ex.harder, reason: `${got}${u}면 충분해. 다음 단계 종목으로 올릴 때야` }
+      : { reason: `${got}${u} 넘었어. 횟수 말고 내릴 때 3초 천천히, 맨 아래서 1초 정지로 난이도를 올려봐` };
+  }
+  return { r: got + inc, harder: ex.harder, reason: `지난번 ${got}${u} 다 채움` };
 }
 
 // 바벨 한쪽에 끼울 원판
@@ -345,20 +354,27 @@ export const dailyFull = (st) => st?.split === 'full' && st.days >= 5;
 export function recovery(state, now = new Date()) {
   const need = (p) => (dailyFull(state.settings) ? 24 : RECOVERY_HOURS[p]);
   const part = partOf(state);
-  const last = {};
+  const last = {}, load = {}; // load: 마지막 운동의 부위별 세트 수·한계 여부 (힘들게 했으면 회복이 더 걸림)
   for (const wo of state.workouts) {
     if (!wo.finished) continue;
     const t = new Date(wo.end ?? wo.date).getTime();
     if (['자전거', '러닝'].includes(wo.cardio?.sport) && (!last['하체'] || t > last['하체'])) last['하체'] = t; // 자전거·러닝은 하체 피로로 셈
     for (const e of wo.entries) {
       const p = part[e.exerciseId];
-      if (working(e.sets).length && (!last[p] || t > last[p])) last[p] = t;
+      const n = working(e.sets).length;
+      if (n && (!last[p] || t >= last[p])) {
+        if (!last[p] || t > last[p]) load[p] = { sets: 0, hard: false };
+        last[p] = t;
+        load[p].sets += n;
+        if (working(e.sets).some((x) => x.type === 'f' || x.rpe >= 9.5)) load[p].hard = true;
+      }
     }
   }
   return PARTS.map((p) => {
     if (!last[p]) return { part: p, pct: 100, hours: null };
     const hours = (now - last[p]) / HOUR;
-    return { part: p, pct: Math.max(0, Math.min(100, Math.round((hours / need(p)) * 100))), hours: Math.max(0, Math.round(hours)) };
+    const l = load[p], f = !l ? 1 : l.hard || l.sets >= 8 ? 1.5 : l.sets <= 2 ? 0.75 : 1; // 힘들게·많이 했으면 ×1.5, 가볍게 했으면 ×0.75
+    return { part: p, pct: Math.max(0, Math.min(100, Math.round((hours / (need(p) * f)) * 100))), hours: Math.max(0, Math.round(hours)) };
   });
 }
 
@@ -446,15 +462,47 @@ export const trendText = (t, goal) => {
 };
 
 // 정체 종목: 최근 3번 세션 최고 기록이 그 전 최고를 못 넘음 (최근 6주 안에 4번 이상 한 종목만)
+// 화면 그릴 때마다(+/− 한 번에도) 불려서, 기록이 그대로면 같은 날 안에서는 지난 결과를 다시 씀
+let plCache = null;
+const recordSig = (state) => {
+  let n = 0, sets = 0, sum = 0;
+  for (const w of state.workouts) {
+    if (!w.finished) continue;
+    n++;
+    for (const e of w.entries) for (const x of e.sets) { sets++; sum += (Number(x.w) || 0) * 31 + (Number(x.r) || 0) + (x.type === 'w' ? 7 : 0); }
+  }
+  return `${n}|${sets}|${sum}|${state.exercises.length}`;
+};
 export function plateaus(state, now = new Date()) {
+  const sig = recordSig(state), day = dayKey(now);
+  if (plCache && plCache.ws === state.workouts && plCache.ex === state.exercises && plCache.sig === sig && plCache.day === day) return plCache.out;
+  const out = plateausOf(state, now);
+  plCache = { ws: state.workouts, ex: state.exercises, sig, day, out };
+  return out;
+}
+function plateausOf(state, now) {
   const since = now - 42 * 24 * HOUR;
   return state.exercises.flatMap((ex) => {
     const h = exerciseHistory(state, ex.id).filter((x) => new Date(x.date) >= since);
     if (h.length < 4) return [];
     const before = Math.max(...h.slice(0, -3).map((x) => x.best));
     const recent = Math.max(...h.slice(-3).map((x) => x.best));
-    return recent <= before ? [{ ex, best: before }] : [];
+    if (recent > before) return [];
+    // 최고 기록은 안 올랐어도 최근 3번 평균 볼륨(횟수)이 그 전보다 5% 넘게 늘었으면 정체 아님
+    const vol = (x) => (ex.kind === 'w' ? x.volume : x.reps), avg = (a) => a.reduce((n, x) => n + vol(x), 0) / a.length;
+    const prev = h.slice(-6, -3);
+    if (prev.length && avg(h.slice(-3)) > avg(prev) * 1.05) return [];
+    return [{ ex, best: before }];
   });
+}
+
+// 세트 중간 대응: 횟수가 목표의 70% 이하로 떨어졌거나 한계(RPE 10)인데 목표 못 채웠으면 다음 세트 무게(무게형 본세트만)
+export function dropAdvice(ex, set, targetReps, settings) {
+  if (ex?.kind !== 'w' || set.type !== 'n' || !targetReps || !(set.w > 0)) return null;
+  if (!(set.r <= Math.floor(targetReps * 0.7) || (set.rpe >= 10 && set.r < targetReps))) return null;
+  const usesDb = ex.needs?.includes('덤벨');
+  const w = usesDb ? stepWeight(dumbbellOptions(settings.db), set.w, -1) : round1(Math.max(0, set.w - settings.step));
+  return w < set.w ? w : null;
 }
 
 // 디로드(가볍게 하는 주) 제안: 마지막 디로드(없으면 첫 운동) 뒤로 꾸준히(주 3회 이상) 5주 넘게 했고
@@ -469,7 +517,7 @@ export function deloadAdvice(state, now = new Date()) {
   const from = Math.max(first, st.deloadAt ? new Date(st.deloadAt).getTime() : 0);
   const weeks = Math.floor((now - from) / (7 * 24 * HOUR));
   if (weeks < 5) return null;
-  const steady = weeklySummary(state, 5, now).slice(1).every((w) => w.count >= 3); // 이번 주 빼고 지난 4주
+  const steady = weeklySummary(state, 5, now).slice(1).filter((w) => w.count >= 3).length >= 3; // 이번 주 빼고 지난 4주 중 3주 이상 (한 주는 쉬어도 됨)
   if (!steady) return null;
   const stuck = plateaus(state, now);
   if (stuck.length < 2 && weeks < 7) return null;
@@ -488,7 +536,7 @@ export function adjustSets(state, items, now = new Date()) {
     const p = ex[it.exerciseId]?.part;
     if (!(p in week) || seen.has(p)) return it;
     seen.add(p);
-    if (week[p] < 10) return { ...it, sets: it.sets + 1, adj: 1 };
+    if (week[p] < partMin(p)) return { ...it, sets: it.sets + 1, adj: 1 };
     if (week[p] > 20 && it.sets > 1) return { ...it, sets: it.sets - 1, adj: -1 };
     return it;
   });

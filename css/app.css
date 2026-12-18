@@ -4,10 +4,10 @@
   /* 토스 다크 팔레트 기반(카드는 테두리 없이 한 단계 밝은 면), 강조는 토스 블루 하나.
      글라스는 애플 Liquid Glass 원칙대로 내비게이션 층(하단 탭·상단 바)에만 */
   --bg: #0a0b0d; --surface: #17191d; --surface2: #22252b; --field: #262930;
-  --fg: #f2f4f6; --sub: #b0b8c1; --muted: #8b95a1; --faint: #4e5968; --line: rgba(255,255,255,.06); --line2: rgba(255,255,255,.10);
+  --fg: #f2f4f6; --sub: #b0b8c1; --muted: #9ba5b1; --faint: #4e5968; --line: rgba(255,255,255,.06); --line2: rgba(255,255,255,.10);
   --glass: var(--surface); --glass2: var(--surface2);
   --acc: #2ee6a6; --acc-2: #2ee6a6; --acc-soft: rgba(46,230,166,.14); --on-acc: #04130d; --blue: #4795ff; --ok: #2fca73; --danger: #f04452; --warn: #ffb547; --violet: #a38bfa;
-  --r: 22px; --r-sm: 14px;
+  --r: 22px; --r-sm: 14px; --glow: rgba(46,230,166,.16);
   --font: "Pretendard", -apple-system, "SF Pro Text", "Apple SD Gothic Neo", system-ui, sans-serif;
 }
 * { box-sizing: border-box; }
@@ -15,7 +15,7 @@ html, body { -webkit-tap-highlight-color: transparent; overscroll-behavior-y: no
 html { scrollbar-gutter: stable; } /* PC: 냉동 0처럼 짧은 칸·팝업에서 스크롤바가 생겼다 없어지며 화면이 옆으로 밀리지 않게 */
 body {
   margin: 0; color: var(--fg);
-  background: radial-gradient(120% 55% at 50% -12%, rgba(46,230,166,.16), transparent 60%) fixed, var(--bg);
+  background: radial-gradient(120% 55% at 50% -12%, var(--glow), transparent 60%) fixed, var(--bg);
   font: 500 16px/1.5 var(--font); letter-spacing: -0.01em; -webkit-font-smoothing: antialiased;
 }
 main { max-width: 560px; margin: 0 auto; padding: calc(20px + env(safe-area-inset-top)) 16px; }
@@ -793,3 +793,52 @@ details > summary.small { margin: 8px 0; cursor: pointer; }
 
 /* 종목 카드의 목표·지난번 줄 크게 */
 .card.ex > p.muted.small { font-size: 1rem; }
+/* 힘든 정도: 세트 종류 버튼 + "더 가능" 개수 버튼 한 줄 */
+.opts.rpe-row { display: flex; align-items: center; gap: 8px; }
+.opts.rpe-row > .chip { width: auto; flex: none; }
+.rpe { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; }
+.rpe small { color: var(--muted); font-size: .75rem; white-space: nowrap; margin-right: 2px; }
+.rpe .chip, .opts .rpe .chip { flex: 1; width: auto; min-width: 0; padding: 10px 0; text-align: center; border-radius: 10px; }
+.sheet .rpe { margin: 4px 0 12px; }
+.sheet .input .stepper { margin-bottom: 8px; }
+.input.two { grid-template-columns: 1fr 1fr; } /* 루틴 편집: 세트·목표 나란히 */
+.input.two .stepper button { min-width: 40px; }
+.input.two .stepper input { font-size: 1.3rem; }
+
+
+/* ===== 디자인 개선 (2026-12-18) ===== */
+/* 탭마다 포인트 색: 운동=초록, 식단=주황, 나·기록·통계=보라 */
+body[data-tab="diet"] { --acc: #ff8a4c; --acc-2: #ff8a4c; --acc-soft: rgba(255,138,76,.15); --glow: rgba(255,138,76,.13); }
+body[data-tab="me"] { --acc: #a38bfa; --acc-2: #a38bfa; --acc-soft: rgba(163,139,250,.16); --glow: rgba(163,139,250,.14); }
+/* 하단: 탭바·도크가 내용 위에 비치지 않게 불투명하게 + 아래쪽 페이드 */
+nav { background: rgba(22,24,29,.95); }
+.warmup .dock { background: rgba(22,24,29,.96); }
+body::after { content: ""; position: fixed; left: 0; right: 0; bottom: 0; height: calc(96px + env(safe-area-inset-bottom)); background: linear-gradient(to top, var(--bg) 35%, transparent); pointer-events: none; z-index: 4; }
+/* 글씨: 흐린 보조 글씨 한 단계 키움 */
+.small { font-size: .92rem; } .eyebrow { font-size: .9rem; }
+.lrow .tx small { font-size: .92rem; color: var(--sub); }
+.rchip, .hero-card .meta span { font-size: .9rem; }
+.ring-legend span { font-size: .92rem; } .bodymap figcaption { font-size: .85rem; }
+/* 홈: 오늘 운동 카드만 크게(포인트 색 그라데이션), 나머지는 촘촘하게 */
+.hero-card { background: linear-gradient(150deg, var(--acc-soft), var(--surface) 62%); box-shadow: inset 0 0 0 1px var(--acc-soft); padding: 26px 22px 22px; }
+.hero-card .big-title, .hero-card h2 { font-size: 1.6rem; }
+.vol-card, .map-card, .heat-card, .ring-card { padding: 16px 18px; }
+.map-card .bodymap { margin: 4px 0 8px; }
+.map-card .bodymap svg { width: 72px; height: 144px; }
+/* 운동 화면: 동작 그림 낮춤 */
+.ex-stage { padding-top: 12px; margin: 6px 0; }
+.ex-fig svg.stick, .ex-art { height: 112px; }
+/* 식단: 끼니별 칼로리 막대 */
+.mbar { height: 5px; margin: 2px 0 10px; }
+/* 나 탭 요약 */
+.me-sum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+.me-sum div { background: var(--surface); border-radius: var(--r-sm); padding: 14px 12px; display: flex; flex-direction: column; gap: 2px; }
+.me-sum b { font-size: 1.5rem; font-weight: 800; letter-spacing: -0.03em; color: var(--acc); font-variant-numeric: tabular-nums; }
+.me-sum b small { font-size: .8rem; font-weight: 600; color: var(--muted); margin-left: 2px; }
+.me-sum span { font-size: .85rem; color: var(--muted); font-weight: 600; }
+/* 눌림·화면 전환 */
+nav a:active { transform: scale(.92); }
+a.lrow:active, button.lrow:active, .chip:active { transform: scale(.985); }
+nav a { transition: color .15s, background-color .2s, transform .12s; }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+main.enter { animation: rise .22s ease-out; }

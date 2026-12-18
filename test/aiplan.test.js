@@ -57,6 +57,13 @@ test('검증: 덤벨 아닌 종목은 step 단위로 맞추고 2칸까지', () =
   assert.equal(validatePlan({ items: { m: { w: 50 } } }, mp, v1).items.m.fixed, true); // 4칸
 });
 
+test('검증: 상한은 실제로 든 무게(last) 기준, 앱이 이미 올린 계획 무게에서 2칸 더 못 감', () => {
+  const mp = [{ exerciseId: 'm', name: '머신', w: 45, last: 40, r: 10, sets: 3 }];
+  assert.equal(validatePlan({ items: { m: { w: 45 } } }, mp, v1).items.m.w, undefined); // 계획 그대로
+  assert.equal(validatePlan({ items: { m: { w: 50 } } }, mp, v1).items.m.fixed, true); // 40에서 4칸
+  assert.equal(validatePlan({ items: { m: { w: 42.5 } } }, mp, v1).items.m.w, 42.5); // 내리는 건 허용
+});
+
 test('검증: 하루 세트 합이 줄면 세트는 원래대로', () => {
   const v = validatePlan({ items: { b: { w: 20, r: 8, sets: 2 }, s: { w: 6, r: 15, sets: 3 } } }, plan, v1);
   assert.equal(v.items.b.sets, undefined);

@@ -41,11 +41,13 @@ function render() {
     jump.mark('draw');
     const snap = same ? snapView($main) : null;
     $main.innerHTML = html;
+    if (!same) { $main.classList.remove('enter'); void $main.offsetWidth; $main.classList.add('enter'); }
     if (snap) { const dy = restoreView($main, snap); if (dy) window.scrollBy(0, dy); }
   } else jump.mark('skip');
   drawn = location.hash;
   document.body.dataset.route = route;
   const tab = tabOf[route] ?? route;
+  document.body.dataset.tab = tab;
   document.querySelectorAll('nav a').forEach((a) => a.classList.toggle('on', a.hash === `#${tab}`));
   afterRender();
 }

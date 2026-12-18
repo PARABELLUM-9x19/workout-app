@@ -2,7 +2,7 @@
 import { store, commit, render, esc, toast, go, today, fmtDate, aiFold, foldOpen } from '../store.js';
 import { uid } from '../db.js';
 import { FOODS, foodFromRow } from '../foods.js';
-import { renameStock, nutritionTargets, mealMenus, mealAt, mealProtein, mealsOn, dayTotals, waterTarget, waterOn, vitaminOn, vitaminStreak, foodWaterOn, estWater, mealWater, mealEff, isSoup, brothFields, workedOn, frequentFoods, aiShownOn, changeStock, undoNote, swapText, expDays, expiringSoon, editMeal, removeMeal, scaleMealStock, mealUses, remakeMeal } from '../nutrition.js';
+import { renameStock, nutritionTargets, mealMenus, mealAt, mealProtein, mealsOn, dayTotals, waterTarget, waterOn, vitaminOn, vitaminStreak, foodWaterOn, estWater, mealWater, mealEff, isSoup, brothFields, workedOn, frequentFoods, eatenFoods, aiShownOn, changeStock, undoNote, swapText, expDays, expiringSoon, editMeal, removeMeal, scaleMealStock, mealUses, remakeMeal } from '../nutrition.js';
 import { sendAiRequest, syncOn, sync, runAiNow, aiRun } from '../sync.js';
 import { resize } from '../photos.js';
 import { geminiKeys } from '../aiplan.js';
@@ -57,6 +57,7 @@ export function dietView() {
     ${SLOTS.map((slot) => { const ms = meals.filter((m) => m.slot === slot); const t = dayTotals(ms); return `<section class="card meal">
       <div class="row"><h3>${slot} ${ms.length ? `<span class="muted small">${t.kcal}kcal</span>` : ''}</h3>
         <button class="chip" data-act="dietOpenAdd" data-slot="${slot}">+ 추가</button></div>
+      ${ms.length && tg ? `<div class="bar mbar"><i style="width:${Math.min(100, (t.kcal / tg.kcal) * 100)}%"></i></div>` : ''}
       ${ms.length ? `<p class="small muted meal-macros">단백질 ${Math.round(t.p)}g · 탄수 ${Math.round(t.c)}g · 지방 ${Math.round(t.f)}g</p>` : ''}
       ${ms.map((m) => `<div class="food-row ${ui.edit === m.id ? 'open' : ''}"><button class="food-main" data-act="dietEdit" data-id="${m.id}" aria-expanded="${ui.edit === m.id}"><span class="pk-name">${esc(m.name)}${m.qty !== 1 ? ` <span class="muted">× ${m.qty}</span>` : ''}${m.unk?.length ? ' <span class="tag">영양 모름</span>' : m.est ? ' <span class="tag">추정</span>' : ''}${mealSuspect(m, store.state.myIngr) ? ' <span class="tag warn">재분석 추천</span>' : ''}</span><span class="pk-nut">${Math.round(m.kcal * mealEff(m))}kcal · 단백질 ${n1(m.p * mealEff(m))}g · 수분 ${Math.round(mealWater(m))}ml</span>${m.serving ? `<span class="pk-sub">${esc(m.serving)}</span>` : ''}</button>
         <span class="qty"><button class="icon" data-act="dietQty" data-id="${m.id}" data-d="-0.5" aria-label="줄이기">−</button><button class="icon" data-act="dietQty" data-id="${m.id}" data-d="0.5" aria-label="늘리기">+</button><button class="icon" data-act="dietRm" data-id="${m.id}" aria-label="삭제">✕</button></span></div>${ui.edit === m.id ? mealEditor(m) : ''}`).join('')}
@@ -681,8 +682,11 @@ function results() {
   const hit = matcher(q);
   const a = mine.filter((f) => hit(f.name)).map((f) => row(f, true));
   const r = searchRecipes(book, q, s.pantry ?? []).slice(0, 8).map(recipeRow);
-  const b = FOODS.map(foodFromRow).filter((f) => hit(f.name) && !mine.some((m) => m.name === f.name)).map((f) => row(f));
-  return [...a, ...r, ...b].join('') || '<p class="muted small">없어. ‘재료로 만들기’에서 레시피를 찾거나 재료를 직접 조합하거나, 포장 제품은 라벨 값으로 넣어줘.</p>';
+  const foods = FOODS.map(foodFromRow);
+  const shown = new Set([...mine.map((m) => m.name), ...book.map((x) => x.title), ...foods.map((x) => x.name)]);
+  const ate = eatenFoods(s).filter((f) => hit(f.name) && !shown.has(f.name)).map((f) => row(f)); // 한 번이라도 먹었던 것
+  const b = foods.filter((f) => hit(f.name) && !mine.some((m) => m.name === f.name)).map((f) => row(f));
+  return [...a, ...ate, ...r, ...b].join('') || '<p class="muted small">없어. ‘재료로 만들기’에서 레시피를 찾거나 재료를 직접 조합하거나, 포장 제품은 라벨 값으로 넣어줘.</p>';
 }
 
 export function dietAddView(slot) {

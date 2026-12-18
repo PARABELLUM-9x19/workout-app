@@ -29,6 +29,13 @@ export const GOALS = { 근비대: '벌크업', 근력: '스트렝스', 체력: '
 // 부위별 회복에 필요한 시간(시간 단위)과 주간 권장 세트 수
 export const RECOVERY_HOURS = { 가슴: 48, 등: 48, 하체: 72, 어깨: 48, 팔: 48, 코어: 24 };
 export const WEEKLY_SET_TARGET = 10;
+// 부위별 주간 최소 세트: 가슴·등은 더 많이 (유관 원칙 10~15), 나머지는 기본값
+export const PART_MIN = { 가슴: 12, 등: 12 };
+export const partMin = (p) => PART_MIN[p] ?? WEEKLY_SET_TARGET;
+// 휴식시간: 큰 복합 종목은 길게, 고립·코어는 짧게 (종목에 rest를 직접 정했으면 그대로)
+const ISO = new Set(['side', 'rear', 'bi', 'tri', 'calf', 'core', 'cardio']);
+const BIG = new Set(['push_h', 'push_v', 'pull_h', 'pull_v', 'squat', 'hinge', 'lunge']);
+export const restFor = (ex, base) => !base ? 0 : ex?.rest || (ex?.kind === 'w' && BIG.has(ex.pattern) ? base + 30 : ISO.has(ex?.pattern) ? Math.max(45, base - 45) : base);
 // 보조로 같이 쓰이는 부위: 0.5세트로 셈 (예: 벤치프레스 → 팔·어깨 반 세트)
 export const SECONDARY = {
   push_h: { 팔: 0.5, 어깨: 0.5 }, push_v: { 팔: 0.5 }, pull_h: { 팔: 0.5, 어깨: 0.5 }, pull_v: { 팔: 0.5 }, hinge: { 하체: 0.5, 등: 0.5 },

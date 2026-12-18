@@ -43,7 +43,7 @@ export function planInput(state, req, { recovery = [], dbOpts = null, now = new 
     recovery: Object.fromEntries(recovery.map((r) => [r.part, r.pct])),
     plan: req.plan.map((p) => {
       const ex = exs.get(p.exerciseId);
-      return { id: p.exerciseId, name: p.name, part: ex?.part, kind: ex?.kind, dumbbell: !!ex?.needs?.includes('덤벨'), w: p.w, r: p.r, sets: p.sets, reps: RANGE[hyperReps(ex)] };
+      return { id: p.exerciseId, name: p.name, part: ex?.part, kind: ex?.kind, dumbbell: !!ex?.needs?.includes('덤벨'), w: p.w, ...(p.last ? { last: p.last } : {}), r: p.r, sets: p.sets, reps: RANGE[hyperReps(ex)] };
     }),
     history,
     workoutNotes: done.filter((x) => x.note).slice(-8).map((x) => ({ date: dayOf(x.date), note: x.note })),
@@ -52,12 +52,12 @@ export function planInput(state, req, { recovery = [], dbOpts = null, now = new 
 }
 
 export const PROMPT = `너는 홈트·헬스 코치야. 사용자의 다음날 운동을 짠다. 입력 JSON:
-- plan: 앱 규칙으로 짠 기본 계획(종목 id, w kg(덤벨은 1개 무게), r 횟수(kind t면 초), sets, reps 목표 횟수 구간)
+- plan: 앱 규칙으로 짠 기본 계획(종목 id, w kg(덤벨은 1개 무게), last 마지막으로 실제 든 무게, r 횟수(kind t면 초), sets, reps 목표 횟수 구간)
 - history: 종목별 최근 4주 본세트("무게x횟수@RPE", "(실패)"=실패 세트)와 종목 메모(note)
 - workoutNotes: 운동 전체 메모, recovery: 부위별 회복도 %, dumbbell: 맞출 수 있는 덤벨 무게, goal, equipment, past: 예전 최고 기록 요약
 메모를 꼭 읽고 근거로 써(사용자가 이유가 있어서 적은 거야). 규칙:
 - 통증·불편 메모(어깨 찌릿 등): 그 종목 무게 유지나 한 단계 내리기, 세트 -1. 비슷한 부위 종목도 조심
-- "가벼웠음/쉬웠음" 메모나 RPE 7 이하가 이어짐: 장비 한 칸(덤벨은 다음 무게, 그 밖엔 step) 올리기. 두 칸 넘게는 안 올림
+- "가벼웠음/쉬웠음" 메모나 RPE 7 이하가 이어짐: 장비 한 칸(덤벨은 다음 무게, 그 밖엔 step) 올리기. last(실제 든 무게)보다 두 칸 넘게는 안 올림
 - 실패 세트나 RPE 9.5 이상 반복: 무게 유지, 필요하면 횟수 낮추기
 - 횟수는 종목의 reps 구간 안에서만. 덤벨이 최대 무게면 횟수를 올림. 모든 본세트는 RIR 1~3
 - 덤벨 종목 무게는 dumbbell 목록에 있는 값만, 나머지는 step(kg) 단위
@@ -68,7 +68,8 @@ export const PROMPT = `너는 홈트·헬스 코치야. 사용자의 다음날 �
 items엔 plan의 모든 종목을 넣는다(안 바꿔도 이유와 함께).`;
 
 // 결과 검증: 모르는 종목은 버리고, 숫자가 이상하면 규칙값으로 (fixed 표시)
-// 무게는 퍼센트 말고 장비 칸 기준: 계획 무게에서 최대 2칸까지만 올림(덤벨은 맞출 수 있는 무게 칸, 그 밖엔 설정 증량 단위 step).
+// 무게는 퍼센트 말고 장비 칸 기준: 마지막으로 실제 든 무게(last, 없으면 계획 무게)에서 최대 2칸까지만 올림(덤벨은 맞출 수 있는 무게 칸, 그 밖엔 설정 증량 단위 step).
+// 계획 무게가 이미 앱 규칙으로 올라가 있어도 거기서 2칸 더 올라가지 않게.
 // 내리는 건 안 막음. 값은 그 장비 칸에 맞춰 반올림
 export const MAX_UP = 2;
 export function validatePlan(res, plan, { dbOpts = null, step = 2, isDb = () => !!dbOpts?.length } = {}) {
@@ -83,7 +84,8 @@ export function validatePlan(res, plan, { dbOpts = null, step = 2, isDb = () => 
     if (Number.isFinite(w) && w >= 0 && p.w > 0) {
       const opts = isDb(p.exerciseId) && dbOpts?.length ? dbOpts.map((o) => o.w).sort((x, y) => x - y) : null;
       const snap = (x) => (opts ? nearest(opts.map((v) => ({ w: v })), x).w : Math.round(x / step) * step);
-      const max = opts ? opts.filter((x) => x > p.w)[MAX_UP - 1] ?? opts.at(-1) : p.w + MAX_UP * step;
+      const base = p.last > 0 ? p.last : p.w;
+      const max = Math.max(p.w, opts ? opts.filter((x) => x > base)[MAX_UP - 1] ?? opts.at(-1) : base + MAX_UP * step);
       w = w > max + 1e-9 ? (fixed = true, p.w) : snap(w);
       if (w !== p.w) it.w = w;
     }

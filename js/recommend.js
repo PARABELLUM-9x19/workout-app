@@ -1,5 +1,5 @@
 // 오늘의 추천 (규칙 기반). 부위별 회복도 + 이번 주 세트 수로 루틴이나 부위를 고르고 근거를 한 줄로 보여줌.
-import { WEEKLY_SET_TARGET } from './config.js';
+import { partMin } from './config.js';
 import { recovery, partSets } from './stats.js';
 import { canDo } from './db.js';
 
@@ -23,14 +23,14 @@ export function recommendToday(state, now = new Date()) {
   const pct = Object.fromEntries(rec.map((r) => [r.part, r.pct]));
   const week = partSets(state, 7, now);
   const partOf = Object.fromEntries(state.exercises.map((e) => [e.id, e.part]));
-  const deficit = (p) => Math.max(0, WEEKLY_SET_TARGET - (week[p] ?? 0)) / WEEKLY_SET_TARGET;
+  const deficit = (p) => Math.max(0, partMin(p) - (week[p] ?? 0)) / partMin(p);
   const score = (parts) => parts.reduce((s, p) => s + (pct[p] ?? 100) + deficit(p) * 30, 0) / parts.length;
 
   const fresh = !state.workouts.some((w) => w.finished);
   const reasonFor = (parts) => {
     if (fresh) return '첫 운동이야. 무게는 가볍게 잡아뒀으니 자세부터 익혀봐.';
     const ready = parts.filter((p) => pct[p] >= 100);
-    const low = parts.filter((p) => week[p] < WEEKLY_SET_TARGET / 2).sort((a, b) => week[a] - week[b]).slice(0, 2);
+    const low = parts.filter((p) => week[p] < partMin(p) / 2).sort((a, b) => week[a] - week[b]).slice(0, 2);
     const tired = parts.filter((p) => pct[p] < 80);
     const bits = [];
     if (ready.length) bits.push(`${ready.slice(0, 3).join('·')} 회복 완료`);
@@ -80,4 +80,15 @@ function pickExercises(state, parts) {
   const eq = state.settings?.equipment ?? [];
   return parts.flatMap((p) => state.exercises.filter((e) => e.part === p && canDo(e, eq))
     .sort((a, b) => (count[b.id] ?? 0) - (count[a.id] ?? 0)).slice(0, 2).map((e) => e.id));
+}
+
+// 다음날 계획에 AI가 손본 값(무게·횟수·세트)을 그날 쓸지: 날짜가 그날이면 그대로.
+// 못 해서 다음날로 넘어온 루틴이면(아직 안 한 계획 날짜와 같고, 지금 모드 루틴이면) 오늘도 그 값을 씀
+export function aiPlanFor(state, day, today) {
+  const p = state.settings?.aiPlan;
+  if (!p) return null;
+  if (p.date === day) return p;
+  if (day !== today || !(p.date < day)) return null;
+  const pend = pendingPlan(state);
+  return pend?.date === p.date && state.routines.some((r) => r.id === pend.routineId && !!r.gym === !!state.settings?.gymHome) ? p : null;
 }
