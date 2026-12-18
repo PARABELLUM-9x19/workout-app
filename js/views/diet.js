@@ -8,6 +8,7 @@ import { resize } from '../photos.js';
 import { geminiKeys } from '../aiplan.js';
 import { foodIcon, emojiIcon } from '../foodicon.js';
 import { geminiNutri, mergeEst, fillMeals, mealUnknowns, geminiLabel, geminiRecheck, recheckDue, LABEL_UNITS, geminiMeal, mealSuspect } from '../nutriai.js';
+import { loadFoodDb, searchFoodDb, dbFood } from '../fooddb.js';
 import { restock, toggleKeep, isKept, shopLeft, toggleGot, checkout, shopPool, shopSuggest, addToShop, shopStorage } from '../shopping.js';
 import { shelvesOf, STORAGES, storageOf, warnable, guessStorage, shelfOf, lookOf, ICON_GROUPS, fillOf, isLow, expLevel } from '../fridge.js';
 import { extractUrls, newUrls, importRequests, hasContent, needsCaption, parseUses } from '../share.js';
@@ -695,13 +696,15 @@ function results() {
       ${!freq.length && !mine.length && !book.length ? '<p class="muted small">음식 이름으로 검색해봐. 닭가슴살, 햇반, 김밥…</p>' : ''}`;
   }
   const hit = matcher(q);
+  loadFoodDb(() => { const el = document.getElementById('dietList'); if (el && ui.q.trim()) el.innerHTML = results(); });
+  const db = searchFoodDb(q, 8).map((x) => row(dbFood(x), false).replace('class="pk-name">', 'class="pk-name"><span class="tag db">식약처</span> '));
   const a = mine.filter((f) => hit(f.name)).map((f) => row(f, true));
   const r = searchRecipes(book, q, s.pantry ?? []).slice(0, 8).map(recipeRow);
   const foods = FOODS.map(foodFromRow);
   const shown = new Set([...mine.map((m) => m.name), ...book.map((x) => x.title), ...foods.map((x) => x.name)]);
   const ate = eatenFoods(s).filter((f) => hit(f.name) && !shown.has(f.name)).map((f) => row(f)); // 한 번이라도 먹었던 것
   const b = foods.filter((f) => hit(f.name) && !mine.some((m) => m.name === f.name)).map((f) => row(f));
-  return [...a, ...ate, ...r, ...b].join('') || '<p class="muted small">없어. ‘재료로 만들기’에서 레시피를 찾거나 재료를 직접 조합하거나, 포장 제품은 라벨 값으로 넣어줘.</p>';
+  return [...a, ...db, ...ate, ...r, ...b].join('') || '<p class="muted small">없어. ‘재료로 만들기’에서 레시피를 찾거나 재료를 직접 조합하거나, 포장 제품은 라벨 값으로 넣어줘.</p>';
 }
 
 export function dietAddView(slot) {
