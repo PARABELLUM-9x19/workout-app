@@ -291,6 +291,9 @@ export function routineLoad(state, r, rest = 120, fixedRest = null, { prep = tru
   return { sets: r.items.reduce((n, i) => n + i.sets, 0), minutes: Math.round(sec / 60), seconds: Math.round(sec) };
 }
 
+// 시간 칩(5·30·60·90분)별 구성 기준: 5·30분은 휴식 고정·준비/쿨다운 제외(5분은 웜업 세트도 생략), 60·90분은 전부 포함
+export const FIT_OPTS = { 5: { fixedRest: 45, prep: false, warm: false, minSets: 1, maxSets: 3 }, 30: { fixedRest: 90, prep: false, minSets: 1, maxSets: 3 }, 60: {}, 90: {} };
+
 // 실제 예상 시간이 minutes에 맞도록 종목·세트를 줄이거나 늘림. 앞 종목일수록 우선.
 // 넘치면: 세트 많은 종목(뒤쪽 우선)부터 minSets까지 줄이고, 그래도 넘치면 뒤 종목을 뺌. 남으면: 세트 적은 종목부터 maxSets까지 +1.
 export function fitToMinutes(state, items, minutes, { fixedRest = null, prep = true, warm = true, minSets = 2, maxSets = 5 } = {}) {

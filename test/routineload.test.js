@@ -24,3 +24,10 @@ test('fitToMinutes: 실제 예상 시간을 목표 분에 맞춤', () => {
   assert.ok(fitToMinutes(state, items.map((i) => ({ ...i, sets: 2 })), 90).some((i) => i.sets > 2)); // 남으면 세트 늘림
   assert.ok(fitToMinutes(state, items, 30).length < 6); // 모자라면 종목 뺌
 });
+
+import { EQ_PRESET } from '../js/generator.js';
+import { FIT_OPTS } from '../js/stats.js';
+test('빠른 루틴 칩: 철봉 장비·5/30/60/90분 기준', () => {
+  assert.deepEqual(EQ_PRESET.철봉, ['매트', '풀업바']);
+  assert.deepEqual(Object.keys(FIT_OPTS), ['5', '30', '60', '90']);
+});
