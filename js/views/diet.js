@@ -361,7 +361,7 @@ function bookList() {
   const book = store.state.recipes ?? [];
   if (!book.length) return '<p class="muted small">마음에 드는 추천을 저장하면 여기 모여.</p>';
   const q = ui.rq.trim();
-  const hit = searchRecipes(book, q, store.state.pantry ?? []).filter(({ r }) => !ui.fav || r.fav);
+  const hit = searchRecipes(book, q, store.state.pantry ?? []).filter(({ r }) => !ui.fav || r.fav).filter(({ r }) => !r.qtyFail || q || ui.all);
   const sig = book.map((r) => r.id ?? r.title).join('|');
   if (ui.bookOrder?.sig !== sig) {
     const ids = book.map((r, i) => String(r.id ?? `${r.title}:${i}`));
