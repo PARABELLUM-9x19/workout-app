@@ -229,7 +229,7 @@ function home() {
     ? `<div class="group">${row('goRoutines', I.swap, 'blue', '고립 종목 바꿨어', `${rn.swaps.slice(0, 2).map(([a, b]) => `${esc(a)} → ${esc(b)}`).join(', ')}${rn.swaps.length > 2 ? ` 외 ${rn.swaps.length - 2}개` : ''}`, '루틴 ›')}</div>`
     : left !== null && left > 0 && left <= 3 ? `<div class="group">${row('goRoutines', I.swap, 'blue', `${left}일 뒤 고립 종목 바꿔`, '4주마다 같은 부위 다른 종목으로. 큰 종목은 그대로', '루틴 ›')}</div>` : '';
   const bn = s.settings.barNote;
-  const barRow = bn && Date.now() - new Date(bn.date) < 7 * 864e5 ? `<div class="group">${row('goRoutines', I.swap, 'blue', '철봉 종목 넣었어', bn.swaps.map(([a, b]) => `${esc(a)} → ${esc(b)}`).join(', '), '루틴 ›')}</div>` : '';
+  const barRow = bn && !bn.closed && Date.now() - new Date(bn.date) < 7 * 864e5 ? `<div class="group closable">${row('goRoutines', I.swap, 'blue', '철봉 종목 넣었어', bn.swaps.map(([a, b]) => `${esc(a)} → ${esc(b)}`).join(', '), '루틴 ›')}<button class="icon" data-act="barNoteClose" aria-label="닫기">✕</button></div>` : '';
   const gl = s.settings.growthSeen !== todayKey().slice(0, 7) && new Date().getDate() <= 7 ? growthLine(s) : null;
   const growthRow = gl ? `<div class="group">${row('growthSeen', I.pulse, 'green', '지난 한 달 성장', esc(gl), '<span class="end btn">확인</span>')}</div>` : '';
   const mini = !today && s.workouts.some((w) => w.finished)
@@ -1029,6 +1029,7 @@ export const workoutActions = {
     workoutActions.setPlan({ v: String(wo.plan ?? 'full') });
   },
   growthSeen() { store.state.settings.growthSeen = todayKey().slice(0, 7); commit(); },
+  barNoteClose() { const bn = store.state.settings.barNote; if (bn) { bn.closed = true; commit(); } },
   swapOpen({ i }) { swapI = swapI === Number(i) ? -1 : Number(i); render(); },
   swapTo({ i, id }) { swapEntry(Number(i), id); },
   swapPick({ i }) { const wo = active(); openPicker((id) => swapEntry(Number(i), id), wo.entries.map((x) => x.exerciseId)); },
