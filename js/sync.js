@@ -1,6 +1,6 @@
 // 비공개 GitHub 레포에 기록 자동 동기화 (backup.json 한 파일)
 // 토큰은 이 기기 localStorage에만 (백업 파일에도 안 들어감)
-import { store, render, toast, refresh } from './store.js';
+import { store, render, toast, refresh, today } from './store.js';
 import { save } from './db.js';
 import { check } from './single.js';
 import { toJSON, parseBackup } from './backup.js';
@@ -172,7 +172,7 @@ async function syncAi() {
     let n = 0; const rid = () => `${r.id}-${n++}`;
     if (r.type === 'note') r.done = applyNote(store.state, r.result, rid, r.slot ? { slot: r.slot, date: r.date } : {}, r.date); // 말로 적은 건 바로 반영 (화면에서 되돌리기 가능)
     const gem = store.state.settings.aiPlan; // 같은 날 제미나이가 짠 게 있으면 그걸 우선
-    if (r.type === 'plan' && !(gem?.date === r.for && String(gem.by).startsWith('gemini'))) store.state.settings.aiPlan = { ...r.result, date: r.for }; // 다음날 운동 손질: 그날만 씀
+    if (r.type === 'plan' && r.for >= today() && !(gem?.date === r.for && String(gem.by).startsWith('gemini'))) store.state.settings.aiPlan = { ...r.result, date: r.for }; // 다음날 운동 손질: 그날만 씀 (지난 날 계획이 늦게 와도 지금 계획 안 덮음)
     if (r.type === 'ex_note') applyNoteReply(store.state, r); // 메모 아래 답변
     if (r.type === 'import') r.added = addImported(store.state, r.result, rid); // 가져온 레시피는 바로 레시피북에
     if (r.type === 'cardio_capture') {
@@ -187,7 +187,7 @@ async function syncAi() {
 // "바로 처리": run/now.json을 올려서 workout-data의 Gemini 워크플로를 깨우고, 결과 올 때까지 잠깐씩 확인
 // (workflow_dispatch는 토큰에 Actions 권한이 따로 필요해서, 이미 있는 Contents 쓰기 권한으로 push 트리거)
 export const aiRun = { busy: false };
-const FAST = ['photo', 'note', 'recipe', 'cardio_capture', 'ex_note', 'import', 'recipe_qty']; // Gemini가 처리하는 종류 (plan은 운동 끝낼 때 앱이 제미나이를 직접 부름(js/aiplan.js), 실패하면 예약 처리. import는 캡션·댓글 글이나 스크린샷이 있을 때만)
+const FAST = ['photo', 'note', 'recipe', 'cardio_capture', 'ex_note', 'import', 'recipe_qty']; // Gemini가 처리하는 종류 (plan은 운동 끝낼 때 앱이 제미나이를 직접 부름(js/aiplan.js), 실패하면 데이터 레포 워크플로가 밤 10시에. import는 캡션·댓글 글이나 스크린샷이 있을 때만)
 const kick = async () => {
   const f = await gh(`repos/${repo()}/contents/run/now.json`);
   await gh(`repos/${repo()}/contents/run/now.json`, { method: 'PUT', body: JSON.stringify({ message: '바로 처리', content: enc(JSON.stringify({ at: new Date().toISOString() })), ...(f?.sha ? { sha: f.sha } : {}) }) });
