@@ -488,6 +488,8 @@ button[disabled], textarea[disabled] { opacity: .5; }
 .lrow .tx small { color: var(--muted); font-size: .84rem; font-weight: 500; }
 .lrow .end { color: var(--muted); font-size: .9rem; font-weight: 600; white-space: nowrap; }
 .lrow .end.btn { color: var(--acc-2); background: var(--acc-soft); padding: 8px 14px; border-radius: 12px; font-size: .88rem; font-weight: 700; }
+.group.closable { display: flex; align-items: center; padding-right: 10px; }
+.group.closable > .lrow { flex: 1; min-width: 0; }
 summary.lrow::after { color: var(--muted); font-size: 1.1rem; margin-left: 0; }
 .ic.blue { background: rgba(71,149,255,.16); color: var(--blue); } .ic.mint { background: var(--acc-soft); color: var(--acc); } .ic.green { background: rgba(47,202,115,.15); color: var(--ok); }
 .ic.orange { background: rgba(255,181,71,.15); color: var(--warn); } .ic.violet { background: rgba(163,139,250,.16); color: var(--violet); } .ic.gray { background: var(--surface2); color: var(--sub); }
