@@ -48,3 +48,10 @@ test('입력칸에 적다 만 게 있으면 다시 그림 (예전처럼 비움)'
   const sel = { tagName: 'SELECT', options: [{ selected: false, defaultSelected: true }, { selected: true, defaultSelected: false }] };
   assert.equal(sameView(root(['a'], [sel]), root(['a'])), false);
 });
+
+test('적다 만 입력칸은 다시 그려도 값 유지', () => {
+  const inp = (name, value, defaultValue) => ({ name, type: 'text', tagName: 'INPUT', value, defaultValue, focus() {}, setSelectionRange() {} });
+  const old = inp('qty_1', '300', ''), fresh = inp('qty_1', '', '');
+  restoreView({ querySelectorAll: (s) => (s.includes('input[name]') ? [fresh] : []) }, snapView({ querySelectorAll: (s) => (s.includes('input[name]') ? [old] : []) }));
+  assert.equal(fresh.value, '300');
+});
