@@ -13,20 +13,37 @@ function keyed(root) {
   });
 }
 
+// 적다 만 입력칸 (이름 있는 것만). 다시 그려도 지워지지 않게 값·포커스를 기억했다가 되돌림
+const fieldDirty = (el) => (el.type === 'checkbox' || el.type === 'radio' ? el.checked !== el.defaultChecked
+  : el.tagName === 'SELECT' ? [...el.options].some((o) => o.selected !== o.defaultSelected)
+  : el.value !== el.defaultValue);
+const named = (root) => [...root.querySelectorAll('input[name], textarea[name], select[name]')].filter((el) => el.name && el.type !== 'file' && el.type !== 'hidden');
 export function snapView(root) {
   const list = keyed(root), open = new Map();
+  const fields = new Map(), act = globalThis.document?.activeElement;
+  let focus = null;
+  for (const el of named(root)) {
+    const k = el.type === 'radio' ? `${el.name}=${el.value}` : el.name;
+    if (fieldDirty(el)) fields.set(k, el.type === 'checkbox' || el.type === 'radio' ? el.checked : el.value);
+    if (el === act) focus = { k, s: el.selectionStart, e: el.selectionEnd };
+  }
   let anchor = null;
   for (const { el, k } of list) {
     if (el.tagName === 'DETAILS') open.set(k, el.open);
     const r = el.getBoundingClientRect();
     if (r.bottom > 0 && (!anchor || Math.abs(r.top) < Math.abs(anchor.top))) anchor = { k, top: r.top };
   }
-  return { open, anchor };
+  return { open, anchor, fields, focus };
 }
 
 // 그린 뒤: 펼침 상태 되돌리고, 기억한 덩어리가 원래 높이에 오게 스크롤만큼 반환 (못 찾으면 0)
 export function restoreView(root, snap) {
   let dy = 0;
+  for (const el of named(root)) {
+    const k = el.type === 'radio' ? `${el.name}=${el.value}` : el.name;
+    if (snap.fields?.has(k)) { if (el.type === 'checkbox' || el.type === 'radio') el.checked = snap.fields.get(k); else el.value = snap.fields.get(k); }
+    if (snap.focus?.k === k) { el.focus({ preventScroll: true }); try { el.setSelectionRange(snap.focus.s, snap.focus.e); } catch {} }
+  }
   for (const { el, k } of keyed(root)) {
     if (el.tagName === 'DETAILS' && snap.open.has(k) && el.open !== snap.open.get(k)) el.open = snap.open.get(k);
     if (snap.anchor?.k === k) dy = el.getBoundingClientRect().top - snap.anchor.top;
