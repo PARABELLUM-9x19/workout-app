@@ -120,7 +120,7 @@ export async function askGemini(input, keys, { fetchImpl = fetch, timeout = 3000
   // 검색 없는 단순 추출·계산은 '생각'을 꺼서 빠르게 (모델이 이 설정을 거부하면 400 → 켠 채로 다시)
   const mk = (think) => JSON.stringify({
     systemInstruction: { parts: [{ text: prompt }] },
-    contents: [{ role: 'user', parts: [...(image ? [{ inlineData: { mimeType: image.mime, data: image.data } }] : []), { text: JSON.stringify(input) }] }],
+    contents: [{ role: 'user', parts: [...[image].flat().filter(Boolean).map((i) => ({ inlineData: { mimeType: i.mime, data: i.data } })), { text: typeof input === 'string' ? input : JSON.stringify(input) }] }],
     ...(search ? { tools: [{ google_search: {} }] } : {}),
     generationConfig: { ...(search ? {} : { responseMimeType: 'application/json' }), temperature: search ? 0.1 : 0.3, ...(think ? { thinkingConfig: { thinkingBudget: 0 } } : {}) },
   });

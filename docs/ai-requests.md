@@ -4,7 +4,7 @@
 예약된 Claude 세션(매일 22:00 KST 한 번)이 처리해서 결과 파일을 같은 레포에 올리고, 앱이 동기화 때 받아간다.
 
 **바로 처리 (Gemini)**: 데이터 레포의 GitHub Actions(`.github/workflows/ai.yml`, `.github/ai/process.mjs`)가 `requests/**`가 올라오거나 앱의 "바로 처리" 버튼이 `run/now.json`을 올리면 바로 돈다. `photo`·`note`·`recipe`·`cardio_capture`·`ex_note`·`recipe_qty`·`import`와, 적용 날(`for`)이 오늘 이후인 `plan`을 처리(지난 날 `plan`은 건너뜀). 매일 22:00 KST에도 한 번 돈다. 글·스크린샷 없이 링크만 있는 `import`는 링크를 못 열어서 바로 `failed`로 답한다. 말로 적기·레시피는 글에 나온 음식 이름과 맞는 식약처 성분표 줄(`data/food-db.json`)을 같이 받으니 맞는 게 있으면 그 값으로 계산하고 출처를 "식약처 성분표"로 쓴다(추정값 아님). `plan`은 `backup.json`에서 추린 최근 3주 기록을 같이 받는다. 이 문서를 그대로 규칙으로 읽는다.
-앱은 `photo`·`note`·`recipe`를 보낸 직후 버튼 없이 결과를 15초마다 받아 보고(최대 4분), 1분 반 지나도 안 오면 `run/now.json`을 한 번 올려 깨운다.
+앱은 `photo`·`note`·`recipe`를 보낸 직후 버튼 없이 결과를 15초마다 받아 보고(최대 4분), 1분 반 지나도 안 오면 `run/now.json`을 한 번 올려 깨운다. 폰에 제미나이 키가 있으면 `photo`·`note`·`recipe`는 앱(`js/fastai.js`)이 바로 처리해 `responses/<id>.json`을 먼저 올리고, 실패하면 워크플로가 한다.
 키는 레포 Secrets `GEMINI_API_KEY`, `GEMINI_API_KEY_2`, `_3`, … (번호만 붙여 추가하면 늘어남). 1번이 한도·막힘이면 2번, 그다음 3번 순서로 이어받는다(사용자 선택, 구글 API 약관 한도 우회 금지 위험 알고 씀). 모델은 `.github/ai/model.json`(급별 flash·lite). Flash 실패하면 Lite, 그것도 실패하면 대기로 남아 예약 처리가 이어받는다. 새 정식 Flash 버전이 나오면 요청 하나로 지금 모델과 비교해 토큰 적은 쪽으로 바꾸고 `log`에 남긴다.
 Gemini 결과엔 `by: "gemini:<모델>"`이 붙는다. 예약 처리도 `responses/<id>.json`이 있으면 건너뛰니 중복 없음.
 
