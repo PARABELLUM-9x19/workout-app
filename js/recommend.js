@@ -2,6 +2,7 @@
 import { partMin } from './config.js';
 import { recovery, partSets } from './stats.js';
 import { canDo } from './db.js';
+import { nextPpl } from './ppl.js';
 
 // 로컬 날짜 YYYY-MM-DD (plan 요청의 for와 같은 형식)
 const localDay = (d) => { const x = new Date(d); x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0, 10); };
@@ -47,6 +48,13 @@ export function recommendToday(state, now = new Date()) {
     const gap = Math.round((new Date(localDay(now)) - new Date(pend.date)) / 864e5);
     const missed = gap > 0 ? `${gap === 1 ? '어제' : '지난번에'} 못 한 ${planned.name} 루틴이야. ` : '';
     return { recovery: rec, week, routine: planned, missed: gap > 0, reason: missed + reasonFor(parts) };
+  }
+
+  // 3분할 순환: 쉬었으면 날짜 상관없이 다음 차례 그대로
+  const pplNext = state.settings.split === 'ppl' && nextPpl(state, state.routines.filter((r) => !!r.gym === !!state.settings.gymHome));
+  if (pplNext) {
+    const parts = [...new Set(pplNext.items.map((i) => partOf[i.exerciseId]).filter(Boolean))];
+    return { recovery: rec, week, routine: pplNext, reason: `3분할 순서대로 ${pplNext.name} 차례야. ${reasonFor(parts)}` };
   }
 
   // 로테이션: 최근에 한 루틴, 지난 운동과 종목이 겹치는 루틴은 뒤로

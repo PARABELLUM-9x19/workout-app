@@ -103,3 +103,11 @@ test('키가 다 실패하면 예약 처리로 돌림(queued), 계획은 안 바
   assert.equal(r.status, 'queued');
   assert.equal(s.settings.aiPlan, undefined);
 });
+
+test('생각 끄기를 400으로 거부하면 켠 채로 다시', async () => {
+  const bodies = [];
+  const fetchImpl = async (url, o) => { bodies.push(o.body); return bodies.length === 1 ? fail(400) : ok({ items: {} }); };
+  const out = await askGemini({}, ['k1'], { fetchImpl });
+  assert.equal(out.key, 1);
+  assert.ok(bodies[0].includes('thinkingBudget') && !bodies[1].includes('thinkingBudget'));
+});

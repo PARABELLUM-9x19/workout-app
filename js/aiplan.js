@@ -117,17 +117,20 @@ export const parse = (text) => {
 // image: { mime, data(base64) } 사진 같이 보냄. search: 구글 검색 그라운딩 켬 (sources = 찾아본 웹 페이지 [{ uri, title }])
 export async function askGemini(input, keys, { fetchImpl = fetch, timeout = 30000, prompt = PROMPT, image = null, search = false } = {}) {
   if (!keys.length) throw new Error('제미나이 키가 없어');
-  const body = JSON.stringify({
+  // 검색 없는 단순 추출·계산은 '생각'을 꺼서 빠르게 (모델이 이 설정을 거부하면 400 → 켠 채로 다시)
+  const mk = (think) => JSON.stringify({
     systemInstruction: { parts: [{ text: prompt }] },
-    contents: [{ role: 'user', parts: [...(image ? [{ inlineData: { mimeType: image.mime, data: image.data } }] : []), { text: JSON.stringify(input) }] }],
+    contents: [{ role: 'user', parts: [...[image].flat().filter(Boolean).map((i) => ({ inlineData: { mimeType: i.mime, data: i.data } })), { text: typeof input === 'string' ? input : JSON.stringify(input) }] }],
     ...(search ? { tools: [{ google_search: {} }] } : {}),
-    generationConfig: { ...(search ? {} : { responseMimeType: 'application/json' }), temperature: search ? 0.1 : 0.3 },
+    generationConfig: { ...(search ? {} : { responseMimeType: 'application/json' }), temperature: search ? 0.1 : 0.3, ...(think ? { thinkingConfig: { thinkingBudget: 0 } } : {}) },
   });
+  let body = mk(!search);
   let last = null;
   for (const model of MODELS) for (let i = 0; i < keys.length; i++) {
     const ac = new AbortController(); const t = setTimeout(() => ac.abort(), timeout);
     try {
       const res = await fetchImpl(URL(model), { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': keys[i] }, body, signal: ac.signal });
+      if (res.status === 400 && !search && body !== mk(false)) { body = mk(false); i--; continue; } // 생각 끄기 거부 → 켠 채로 같은 키 다시
       if (!res.ok) { last = new Error(`${model} 키${i + 1}: ${res.status}`); continue; }
       const j = await res.json();
       const text = (j.candidates?.[0]?.content?.parts ?? []).filter((p) => !p.thought).map((p) => p.text ?? '').join('');

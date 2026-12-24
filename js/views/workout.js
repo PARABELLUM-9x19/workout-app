@@ -2,9 +2,10 @@
 import { DEFAULT_SET, SET_TYPES, BARBELL, START_WEIGHT, restFor } from '../config.js';
 import { store, commit, removeWorkout, render, esc, exById, exName, active, unit, fmtDate, fmtDur, clock, toast, bar, go, foldOpen, fmtSet, fmtTarget, today as todayKey } from '../store.js';
 import { uid, canDo, setGym } from '../db.js';
-import { e1rm, working, volumeDelta, editSet, setsLeft, exLeft, allTargetsDone, finishWorkout, resumeWorkout, unfinishedToday, lastSets, lastNote, exerciseNotes, checkPR, progression, plates, weeklySummary, workoutVolume, workoutSets, dayStreak, doneToday, plateaus, deloadAdvice, dropAdvice, growthLine } from '../stats.js';
+import { halfSplit, e1rm, working, volumeDelta, editSet, setsLeft, exLeft, allTargetsDone, finishWorkout, resumeWorkout, unfinishedToday, lastSets, lastNote, exerciseNotes, checkPR, progression, plates, weeklySummary, workoutVolume, workoutSets, dayStreak, doneToday, plateaus, deloadAdvice, dropAdvice, growthLine } from '../stats.js';
 import { dumbbellOptions, dbCount, nearest, stepWeight, sideText, changeText, dumbbellSvg } from '../dumbbell.js';
 import { recommendToday, aiPlanFor } from '../recommend.js';
+import { varyRoutine } from '../ppl.js';
 import { openPicker, pickerOpen } from './picker.js';
 import { openExInfo } from './exinfo.js';
 import { GUIDES, videoLink } from '../guides.js';
@@ -93,6 +94,7 @@ export const planAi = { busy: false };
 function planRequest(s) {
   const rec = recommendToday(s), r = rec.routine;
   if (!r || r.id === 'mini') return;
+  varyRoutine(s, r); // 3분할: 다음날 종목을 앱이 알아서 돌림
   // 기본 계획은 방금 한 기록 기준 앱 규칙값(오늘 AI 목표값은 안 씀). last = 마지막으로 실제 든 본세트 최고 무게 → 제미나이 증량 상한 기준
   const plan = adjustSets(s, r.items).map((it) => {
     const p = plannedSet(null, { exerciseId: it.exerciseId, target: { sets: it.sets, reps: it.reps } }, undefined, false);
@@ -176,8 +178,11 @@ function entriesFor(id, routine, items = todayItems(routine)) {
 export function startWorkout(routine, exerciseIds = []) {
   const s = store.state;
   const id = uid();
-  const entries = routine ? entriesFor(id, routine) : orderForPlates(id, exerciseIds.map((exerciseId) => ({ exerciseId, sets: [] })));
-  s.workouts.push({ id, date: new Date().toISOString(), routineId: routine?.id ?? null, finished: false, pending: true, note: '', entries });
+  let entries = routine ? entriesFor(id, routine) : orderForPlates(id, exerciseIds.map((exerciseId) => ({ exerciseId, sets: [] })));
+  // 아침·저녁 나눠 하기: 오후 3시 전에 시작하면 앞 절반만 (나머진 저녁에 이어서). 오후에 시작하면 전부 몰아서
+  const hs = routine && s.settings.halves && new Date().getHours() < 15 && !doneToday(s) ? halfSplit(entries) : null;
+  if (hs) entries = hs.now;
+  s.workouts.push({ id, date: new Date().toISOString(), routineId: routine?.id ?? null, finished: false, pending: true, note: '', entries, ...(hs ? { later: hs.later, half: 'am' } : {}) });
   summaryId = null;
   focus.i = 0;
   swapI = -1;
@@ -252,10 +257,10 @@ function home() {
         return `<section class="card done-today"><p class="eyebrow">오늘 운동 끝 ✓</p>${next ? `<p class="muted small">내일 운동: ${next}</p>${list}` : ''}</section>`;
       }
       if (!u) return `<section class="card hero-card"><p class="eyebrow">오늘 할 운동</p>${recCard}</section>`;
-      return `<section class="card hero-card"><p class="eyebrow">오늘 덜 한 운동</p><p class="big-title">오늘 운동</p>
+      return `<section class="card hero-card"><p class="eyebrow">${u.half ? '저녁 운동' : '오늘 덜 한 운동'}</p><p class="big-title">오늘 운동</p>
         <div class="meta"><span>${workoutSets(u)}세트 했어</span><span>${u.left.length}종목 남음</span></div>
         <ol class="preview">${u.left.map(({ e }, i) => `<li><i>${i + 1}</i><span>${esc(exName(e.exerciseId))}</span><small>${e.target ? fmtTarget(exById(e.exerciseId), e.target) : ''}</small></li>`).join('')}</ol>
-        <button class="big primary" data-act="resume" data-id="${u.id}">이어서 하기</button></section>`;
+        <button class="big primary" data-act="resume" data-id="${u.id}">${u.half ? '저녁 운동 시작' : '이어서 하기'}</button></section>`;
     })()}
     ${mini}
     ${(() => {
@@ -1129,7 +1134,7 @@ export const workoutActions = {
     } else {
       finishWorkout(wo);
       summaryId = wo.id;
-      planRequest(s);
+      if (!(wo.half && wo.left?.length)) planRequest(s); // 아침 반만 했으면 저녁까지 끝낸 뒤에 내일 계획
     }
     timer.end = 0;
     clearDrafts();
