@@ -24,7 +24,7 @@ export function presetCard() {
     <p class="label">목표</p>${chips('goal', Object.entries(GOALS).map(([k, g]) => [k, `${k} · ${g}`]))}
     <p class="label">장비</p>${chips('eq', Object.keys(EQ_PRESET).map((k) => [k, k]))}
     <p class="label">한 번에</p>${chips('minutes', MIN_PRESET.map((m) => [m, `${m}분`]))}
-    <button class="primary big" data-act="presetGen">이대로 뽑기</button><p class="muted small">주 ${store.state.settings.days}회, ${store.state.settings.split === 'split' ? '부위별 분할' : '매일 전신'} 기준 (아래에서 바꿀 수 있어)</p></section>
+    <button class="primary big" data-act="presetGen">이대로 뽑기</button><p class="muted small">주 ${store.state.settings.days}회, ${{ split: '부위별 분할', ppl: '3분할 순환' }[store.state.settings.split] ?? '매일 전신'} 기준 (아래에서 바꿀 수 있어)</p></section>
     ${preview ? previewCard() : ''}`;
 }
 
@@ -35,7 +35,7 @@ export function setupForm(title, intro, withPreview = true) {
     <p class="label">가지고 있는 장비 <span class="muted">(맨몸은 기본)</span></p>
     <div class="chips wrap">${EQUIPMENT.map((e) => `<label class="chipbox"><input type="checkbox" name="eq" value="${e}" ${st.equipment.includes(e) ? 'checked' : ''}><span>${e === '덤벨' ? '조절 덤벨' : e === '풀업바' ? '철봉(풀업바)' : e === '밴드' ? '고무 밴드(풀업 밴드)' : e}</span></label>`).join('')}</div>
     <p class="label">목표 <span class="muted">(벌크업 = 근육 크게, 스트렝스 = 중량 올리기, 커팅 = 지방 빼기)</span></p>${radio('goal', Object.entries(GOALS).map(([k, v]) => [k, v]), st.goal)}
-    <p class="label">구성</p>${radio('split', [['full', '매일 전신 (종목 돌려가며)'], ['split', '부위별 분할']], st.split)}
+    <p class="label">구성</p>${radio('split', [['full', '매일 전신 (종목 돌려가며)'], ['split', '부위별 분할'], ['ppl', '3분할 순환 (밀기·당기기·하체)']], st.split)}
     <p class="label">주 몇 회</p>${radio('days', [2, 3, 4, 5, 6, 7].map((d) => [d, `${d}회`]), st.days)}
     <p class="label">한 번에</p>${radio('minutes', MIN_PRESET.map((m) => [m, `${m}분`]), MIN_PRESET.includes(st.minutes) ? st.minutes : 60)}
     <button class="primary big">루틴 뽑기</button></form>

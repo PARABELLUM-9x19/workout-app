@@ -1,0 +1,35 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { generateRoutines } from '../js/generator.js';
+import { switchToPpl, nextPpl } from '../js/ppl.js';
+import { DEFAULT_EXERCISES } from '../js/config.js';
+import { makeExercise } from '../js/db.js';
+
+const ex = DEFAULT_EXERCISES.map(makeExercise);
+const settings = { equipment: ['매트', '덤벨', '벤치', '복근롤러'], goal: '근비대', days: 7, minutes: 60, split: 'full' };
+const base = () => ({ exercises: ex, settings: { ...settings }, routines: [{ id: 'f1', name: '전신 A', items: [] }, { id: 'g1', name: '헬스장 · 상체', gym: true, items: [] }], workouts: [{ id: 'w0', finished: true, date: '2026-12-01', routineId: 'f1', entries: [{ sets: [{}] }] }] });
+
+test('ppl: 밀기·당기기·하체 3개', () => {
+  const { routines } = generateRoutines(ex, { ...settings, split: 'ppl' });
+  assert.deepEqual(routines.map((r) => r.name), ['밀기', '당기기', '하체']);
+  assert.ok(routines.every((r) => r.items.length));
+});
+
+test('전환: 전신 루틴 지우고 기록·헬스장 루틴 유지, 1번만', () => {
+  const s = base();
+  assert.equal(switchToPpl(s), true);
+  assert.deepEqual(s.routines.map((r) => r.name), ['헬스장 · 상체', '밀기', '당기기', '하체']);
+  assert.equal(s.workouts.length, 1);
+  assert.equal(s.settings.split, 'ppl');
+  assert.equal(switchToPpl(s), false);
+});
+
+test('순환: 쉬어도 다음 차례, 하체 다음은 밀기', () => {
+  const s = base(); switchToPpl(s);
+  const mine = s.routines.filter((r) => !r.gym), id = (n) => mine.find((r) => r.name === n).id;
+  assert.equal(nextPpl(s, mine).name, '밀기');
+  s.workouts.push({ finished: true, date: '2026-12-02', routineId: id('밀기'), entries: [{ sets: [{}] }] });
+  assert.equal(nextPpl(s, mine).name, '당기기');
+  s.workouts.push({ finished: true, date: '2026-12-09', routineId: id('하체'), entries: [{ sets: [{}] }] });
+  assert.equal(nextPpl(s, mine).name, '밀기');
+});

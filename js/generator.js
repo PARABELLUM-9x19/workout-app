@@ -140,7 +140,9 @@ export function generateRoutines(exercises, { equipment, goal, days, minutes, sp
   const gw = genWeights(pastHist); // 과거 기록: 많이 해본 종목·약했던 부위를 살짝 앞으로
   const avail = exercises.filter((e) => e.pattern && canDo(e, equipment) && !BAR_LATER.has(e.name));
   const full = mode === 'full';
-  const split = full ? { ...FULL, days: FULL.days.slice(0, Math.min(3, Math.max(2, days))) } : SPLITS[Math.min(6, Math.max(2, days))];
+  const ppl = mode === 'ppl'; // 3분할 순환: 밀기→당기기→하체, 며칠 쉬어도 순서대로 이어감 (주 6회 분량으로 계산)
+  if (ppl) days = 6;
+  const split = ppl ? SPLITS[5] : full ? { ...FULL, days: FULL.days.slice(0, Math.min(3, Math.max(2, days))) } : SPLITS[Math.min(6, Math.max(2, days))];
   // 매일 전신을 주 4회 이상 하면 종목당 세트를 1개 줄여 회복 여유 확보
   const doseFor = (ex, p) => { const d = dose(goal, ex, p); return full && days >= 4 ? { ...d, sets: Math.max(2, d.sets - 1) } : d; };
   const used = new Set();
