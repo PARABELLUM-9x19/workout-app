@@ -1,5 +1,7 @@
 // 비공개 GitHub 레포에 기록 자동 동기화 (backup.json 한 파일)
 // 토큰은 이 기기 localStorage에만 (백업 파일에도 안 들어감)
+import { geminiKeys } from './aiplan.js';
+import { DIRECT, solveDirect } from './fastai.js';
 import { store, render, toast, refresh, today } from './store.js';
 import { save } from './db.js';
 import { check } from './single.js';
@@ -137,6 +139,16 @@ export async function sendAiRequest(req, photo) {
   for (const [i, b] of [photo].flat().filter(Boolean).entries()) await gh(`repos/${repo()}/contents/requests/${req.id}${i ? `-${i + 1}` : ''}.jpg`, { method: 'PUT', body: JSON.stringify({ message: `요청 사진 ${req.id}`, content: await blobB64(b) }) });
   const { status, result, ...body } = req;
   await gh(`repos/${repo()}/contents/requests/${req.id}.json`, { method: 'PUT', body: JSON.stringify({ message: `요청 ${req.type} ${req.id}`, content: enc(JSON.stringify(body, null, 2)) }) });
+  if (DIRECT.includes(req.type) && geminiKeys().length) answerDirect(body, [photo].flat().filter(Boolean)); // 기다리지 않음
+}
+// 폰에서 제미나이를 바로 불러 responses/를 먼저 올림. 실패하면 아무것도 안 함 → 데이터 레포 워크플로가 처리
+async function answerDirect(req, photos) {
+  try {
+    const images = await Promise.all(photos.map(async (b) => ({ mime: 'image/jpeg', data: await blobB64(b) })));
+    const res = await solveDirect(req, images);
+    await gh(`repos/${repo()}/contents/responses/${req.id}.json`, { method: 'PUT', body: JSON.stringify({ message: `response ${req.id} (폰)`, content: enc(JSON.stringify(res, null, 2)) }) });
+    await sync();
+  } catch (e) { console.warn('바로 처리 실패, 서버가 처리', e); } // 워크플로가 먼저 올렸으면(422) 그것도 여기로
 }
 // 연결 전·오프라인에 쌓인 요청(공유한 링크 등) 올리기. 다른 기기가 이미 올렸으면(422) 보낸 걸로
 async function sendQueued() {
