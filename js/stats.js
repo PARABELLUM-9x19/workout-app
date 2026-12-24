@@ -38,6 +38,8 @@ export const allTargetsDone = (wo) => !!wo && !wo.orig && !wo.pending && wo.entr
 export function finishWorkout(wo, now = new Date()) {
   const left = wo.entries.map((e, i) => (e.sets.length ? null : { i, e })).filter(Boolean);
   wo.entries = wo.entries.filter((e) => e.sets.length);
+  if (wo.later?.length) left.push(...wo.later); // 아침 반만 한 운동: 저녁 몫도 남은 종목으로
+  delete wo.later;
   if (left.length && !wo.orig) wo.left = left; else delete wo.left;
   wo.finished = true;
   wo.end ??= now.toISOString();
@@ -48,8 +50,16 @@ export const unfinishedToday = (state, now = new Date()) =>
   state.workouts.filter((w) => w.finished && w.left?.length && dayKey(w.date) === dayKey(now)).at(-1) ?? null;
 export function resumeWorkout(wo) {
   for (const { i, e } of wo.left ?? []) wo.entries.splice(Math.min(i, wo.entries.length), 0, e);
-  delete wo.left; delete wo.end;
+  delete wo.left; delete wo.end; delete wo.half;
   wo.finished = false;
+}
+// 하루 운동을 아침·저녁 반반으로: 앞쪽 절반(슈퍼세트는 안 쪼갬)과 저녁 몫. 4종목 미만이면 안 나눔
+export function halfSplit(entries) {
+  if (entries.length < 4) return null;
+  let h = Math.ceil(entries.length / 2);
+  while (h < entries.length && entries[h].group && entries[h].group === entries[h - 1].group) h++;
+  if (h >= entries.length) return null;
+  return { now: entries.slice(0, h), later: entries.slice(h).map((e, k) => ({ i: h + k, e })) };
 }
 
 const kindOf = (state, id) => state.exercises.find((e) => e.id === id)?.kind ?? 'w';
