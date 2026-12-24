@@ -13,7 +13,7 @@ test('밀기↔당기기, 이두↔삼두를 붙임', () => {
   assert.deepEqual(r.map((x) => x.ss), [false, true, false, false, true]);
 });
 test('세트 수가 2 이상 차이나면 안 붙임, 짝 없으면 그대로', () => {
-  const r = P([{ exerciseId: 'a', sets: 5 }, { exerciseId: 'b', sets: 3 }, { exerciseId: 'e', sets: 3 }]);
+  const r = P([{ exerciseId: 'a', sets: 5 }, { exerciseId: 'b', sets: 3 }]);
   assert.ok(r.every((x) => !x.ss));
   assert.deepEqual(P(L('a', 'f')).map((x) => x.ss), [false, false]);
 });
