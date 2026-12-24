@@ -13,7 +13,7 @@ test('밀기↔당기기, 이두↔삼두를 붙임', () => {
   assert.deepEqual(r.map((x) => x.ss), [false, true, false, false, true]);
 });
 test('세트 수가 2 이상 차이나면 안 붙임, 짝 없으면 그대로', () => {
-  const r = P([{ exerciseId: 'a', sets: 5 }, { exerciseId: 'b', sets: 3 }, { exerciseId: 'e', sets: 3 }]);
+  const r = P([{ exerciseId: 'a', sets: 5 }, { exerciseId: 'b', sets: 3 }]);
   assert.ok(r.every((x) => !x.ss));
   assert.deepEqual(P(L('a', 'f')).map((x) => x.ss), [false, false]);
 });
@@ -81,4 +81,13 @@ test('슈퍼세트: 세트 수 다르면 끝난 종목은 건너뜀', () => {
 test('덤벨 무게 조건이 안 맞으면 안 묶음', () => {
   const r = pairUp(L('a', 'b'), (i) => pat[i.exerciseId], (i) => i.sets, () => false);
   assert.ok(r.every((x) => !x.ss));
+});
+
+test('정석 짝이 없어도 부위 안 겹치면 붙임 (3분할 날 포함)', () => {
+  const p2 = { u: 'side', v: 'push_h', w: 'squat', x: 'calf', y: 'pull_h', z: 'hinge', k: 'core' };
+  const R = (xs) => pairUp(L(...xs), (i) => p2[i.exerciseId], (i) => i.sets).map((x) => x.ss);
+  assert.deepEqual(R(['v', 'u']), [false, true]); // 가슴 + 측면 어깨
+  assert.deepEqual(R(['w', 'x']), [false, true]); // 스쿼트 + 종아리
+  assert.deepEqual(R(['y', 'z']), [false, false]); // 당기기 + 데드류는 안 붙임
+  assert.deepEqual(R(['z', 'k']), [false, true]); // 코어는 아무 데나
 });
