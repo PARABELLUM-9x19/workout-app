@@ -47,3 +47,21 @@ test('다음날 루틴: 첫 종목 고정, 나머지는 같은 동작의 가장 
   s.settings.split = 'full';
   assert.equal(varyRoutine(s, r), 0);
 });
+
+import { halfSplit, finishWorkout, resumeWorkout } from '../js/stats.js';
+test('아침·저녁 반반: 절반만 하고 끝내면 나머지가 저녁 몫으로 남음', () => {
+  const es = ['a', 'b', 'c', 'd', 'e'].map((x) => ({ exerciseId: x, sets: [] }));
+  const h = halfSplit(es);
+  assert.equal(h.now.length, 3); assert.equal(h.later.length, 2);
+  assert.equal(halfSplit(es.slice(0, 3)), null);
+  const wo = { entries: h.now.map((e) => ({ ...e, sets: [{ w: 1, r: 1 }] })), later: h.later, half: 'am' };
+  finishWorkout(wo);
+  assert.deepEqual(wo.left.map((l) => l.e.exerciseId), ['d', 'e']);
+  resumeWorkout(wo);
+  assert.deepEqual(wo.entries.map((e) => e.exerciseId), ['a', 'b', 'c', 'd', 'e']);
+  assert.equal(wo.half, undefined);
+});
+test('슈퍼세트는 안 쪼갬', () => {
+  const es = ['a', 'b', 'c', 'd', 'e', 'f'].map((x, i) => ({ exerciseId: x, sets: [], group: i === 2 || i === 3 ? 'g' : undefined }));
+  assert.equal(halfSplit(es).now.length, 4);
+});
