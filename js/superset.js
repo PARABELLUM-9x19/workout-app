@@ -2,16 +2,31 @@
 const PUSH = new Set(['push_h', 'push_v']), PULL = new Set(['pull_h', 'pull_v']);
 const opposite = (a, b) => (PUSH.has(a) && PULL.has(b)) || (PULL.has(a) && PUSH.has(b)) || (a === 'bi' && b === 'tri') || (a === 'tri' && b === 'bi');
 
+// 1차: 정석 짝(밀기↔당기기, 이두↔삼두). 2차: 정석으로 못 붙은 것끼리 부위가 안 겹치면 (상체 밀기·당기기·하체·코어 중 서로 다른 것) 붙임
+// → 3분할(밀기/당기기/하체)이나 짝 없는 날도 시간이 줄어듦. 데드류(hinge)는 당기기와 악력·허리가 겹쳐서 제외, 코어끼리도 제외.
+const ZONE = { push_h: 'u1', push_v: 'u1', tri: 'u1', side: 'u1', pull_h: 'u2', pull_v: 'u2', bi: 'u2', rear: 'u2', squat: 'l', lunge: 'l', glute: 'l', calf: 'l', hinge: 'l', core: 'c' };
+const apart = (a, b) => ZONE[a] && ZONE[b] && ZONE[a] !== ZONE[b] && !((a === 'hinge' && ZONE[b] === 'u2') || (b === 'hinge' && ZONE[a] === 'u2'));
+
+// 3차(같은 날 부위가 한쪽으로 몰린 3분할용): 서로 힘을 거의 안 뺏는 고립 종목 (종아리↔다른 하체, 측면 어깨↔가슴·삼두, 후면 어깨↔이두)
+const light = (a, b) => (a === 'calf' && ZONE[b] === 'l' && b !== 'calf') || (b === 'calf' && ZONE[a] === 'l' && a !== 'calf') || (a === 'side' && (b === 'push_h' || b === 'tri')) || (b === 'side' && (a === 'push_h' || a === 'tri')) || (a === 'rear' && b === 'bi') || (a === 'bi' && b === 'rear');
+
 // list: [{ exerciseId, ... }], patOf(item) → 패턴, setsOf(item) → 세트 수.
 // 세트 수 차이 1 이하인 짝을 바로 붙이고 뒤쪽을 ss:true로 표시. 짝 안 되는 종목 순서는 그대로.
 // fits(a, b): 추가 조건 (덤벨 둘이면 무게가 같아야 원판 안 바꾸고 바로 넘어감)
 export function pairUp(list, patOf, setsOf, fits = () => true) {
-  const used = new Set(), out = [];
+  const mate = new Map(), taken = new Set();
+  for (const ok of [opposite, apart, light]) {
+    list.forEach((a, i) => {
+      if (taken.has(i)) return;
+      const j = list.findIndex((b, k) => k > i && !taken.has(k) && ok(patOf(a), patOf(b)) && Math.abs(setsOf(a) - setsOf(b)) <= 1 && fits(a, b));
+      if (j >= 0) { mate.set(i, j); taken.add(i); taken.add(j); }
+    });
+  }
+  const second = new Set(mate.values()), out = [];
   list.forEach((a, i) => {
-    if (used.has(i)) return;
-    used.add(i); out.push({ ...a, ss: false });
-    const j = list.findIndex((b, k) => k > i && !used.has(k) && opposite(patOf(a), patOf(b)) && Math.abs(setsOf(a) - setsOf(b)) <= 1 && fits(a, b));
-    if (j >= 0) { used.add(j); out.push({ ...list[j], ss: true }); }
+    if (second.has(i)) return;
+    out.push({ ...a, ss: false });
+    if (mate.has(i)) out.push({ ...list[mate.get(i)], ss: true });
   });
   return out;
 }
