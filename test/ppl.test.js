@@ -33,3 +33,17 @@ test('순환: 쉬어도 다음 차례, 하체 다음은 밀기', () => {
   s.workouts.push({ finished: true, date: '2026-12-09', routineId: id('하체'), entries: [{ sets: [{}] }] });
   assert.equal(nextPpl(s, mine).name, '밀기');
 });
+
+import { varyRoutine } from '../js/ppl.js';
+test('다음날 루틴: 첫 종목 고정, 나머지는 같은 동작의 가장 오래 안 한 종목으로 자동 교체', () => {
+  const s = base(); switchToPpl(s);
+  const r = s.routines.find((x) => x.name === '당기기');
+  const before = r.items.map((i) => i.exerciseId);
+  s.workouts.push({ finished: true, date: '2026-12-10', routineId: r.id, entries: before.map((exerciseId) => ({ exerciseId, sets: [{}] })) });
+  const n = varyRoutine(s, r);
+  assert.ok(n > 0);
+  assert.equal(r.items[0].exerciseId, before[0]);
+  assert.equal(new Set(r.items.map((i) => i.exerciseId)).size, r.items.length);
+  s.settings.split = 'full';
+  assert.equal(varyRoutine(s, r), 0);
+});

@@ -5,6 +5,7 @@ import { uid, canDo, setGym } from '../db.js';
 import { e1rm, working, volumeDelta, editSet, setsLeft, exLeft, allTargetsDone, finishWorkout, resumeWorkout, unfinishedToday, lastSets, lastNote, exerciseNotes, checkPR, progression, plates, weeklySummary, workoutVolume, workoutSets, dayStreak, doneToday, plateaus, deloadAdvice, dropAdvice, growthLine } from '../stats.js';
 import { dumbbellOptions, dbCount, nearest, stepWeight, sideText, changeText, dumbbellSvg } from '../dumbbell.js';
 import { recommendToday, aiPlanFor } from '../recommend.js';
+import { varyRoutine } from '../ppl.js';
 import { openPicker, pickerOpen } from './picker.js';
 import { openExInfo } from './exinfo.js';
 import { GUIDES, videoLink } from '../guides.js';
@@ -93,6 +94,7 @@ export const planAi = { busy: false };
 function planRequest(s) {
   const rec = recommendToday(s), r = rec.routine;
   if (!r || r.id === 'mini') return;
+  varyRoutine(s, r); // 3분할: 다음날 종목을 앱이 알아서 돌림
   // 기본 계획은 방금 한 기록 기준 앱 규칙값(오늘 AI 목표값은 안 씀). last = 마지막으로 실제 든 본세트 최고 무게 → 제미나이 증량 상한 기준
   const plan = adjustSets(s, r.items).map((it) => {
     const p = plannedSet(null, { exerciseId: it.exerciseId, target: { sets: it.sets, reps: it.reps } }, undefined, false);
