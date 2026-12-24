@@ -206,9 +206,9 @@ export async function runAiNow(auto = false) {
       toast('처리 시작. 1~2분 걸려');
     }
     const n0 = left();
-    for (let i = 0; i < (auto ? 16 : 12) && left(); i++) {
-      await new Promise((ok) => setTimeout(ok, 15000)); await sync();
-      if (auto && i === 5 && left() === n0) await kick();
+    for (let i = 0; i < (auto ? 48 : 36) && left(); i++) {
+      await new Promise((ok) => setTimeout(ok, 5000)); await sync();
+      if (auto && i === 17 && left() === n0) await kick();
     }
     if (left() === n0) toast('아직 안 왔어. 예약 처리(밤 10시) 때 반영될 거야');
   } catch (e) { toast(`바로 처리 실패: ${e.message}`); } finally { aiRun.busy = false; render(); }
