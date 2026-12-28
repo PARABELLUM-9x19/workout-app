@@ -74,6 +74,11 @@ const clamp01 = (x, d) => (x == null || x === '' || !Number.isFinite(+x) ? d : M
 export const brothFactor = (m) => 1 - clamp01(m.broth, isSoup(m) ? 0.6 : 0) * (1 - clamp01(m.brothEaten, 1));
 export const mealEff = (m) => (m.qty ?? 1) * brothFactor(m); // 수량 × 국물 보정
 export const brothFields = (x) => (isSoup(x) ? { ...(x.broth != null && { broth: clamp01(x.broth, 0.6) }), brothEaten: clamp01(x.brothEaten, 0.5) } : {});
+// 먹은 만큼의 영양. 국물엔 단백질·탄수가 거의 없어서 남긴 국물은 지방(과 그 kcal)만 뺌. 수분은 mealWater
+export function mealNut(m) {
+  const q = m.qty ?? 1, cut = (m.f || 0) * (1 - brothFactor(m));
+  return { kcal: Math.max(0, (m.kcal || 0) - cut * 9) * q, p: (m.p || 0) * q, c: (m.c || 0) * q, f: ((m.f || 0) - cut) * q };
+}
 export const mealWater = (m) => estWater(m) * mealEff(m);
 export const foodWaterOn = (state, day) => Math.round(mealsOn(state, day).reduce((n, m) => n + mealWater(m), 0) / 10) * 10;
 
@@ -81,7 +86,7 @@ export const mealsOn = (state, day) => (state.meals ?? []).filter((m) => m.date 
 
 export function dayTotals(meals) {
   const t = { kcal: 0, p: 0, c: 0, f: 0 };
-  for (const m of meals) for (const k of Object.keys(t)) t[k] += (m[k] || 0) * mealEff(m);
+  for (const m of meals) { const n = mealNut(m); for (const k of Object.keys(t)) t[k] += n[k]; }
   for (const k of Object.keys(t)) t[k] = Math.round(t[k] * 10) / 10;
   t.kcal = Math.round(t.kcal);
   return t;
