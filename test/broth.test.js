@@ -6,7 +6,7 @@ test('국물 절반이면 국물 몫만 줄어든다', () => {
   const m = { name: '뼈해장국', kcal: 850, p: 40, c: 60, f: 30, water: 650, qty: 1, broth: 0.6, brothEaten: 0.5 };
   assert.equal(brothFactor(m), 0.7);
   assert.equal(Math.round(mealWater(m)), 455);
-  assert.equal(dayTotals([m]).kcal, 595);
+  assert.deepEqual(dayTotals([m]), { kcal: 769, p: 40, c: 60, f: 21 }); // 단백질·탄수는 국물을 남겨도 그대로
 });
 test('국물 칩 없는 옛 기록과 일반 음식은 그대로', () => {
   assert.equal(brothFactor({ name: '뼈해장국', kcal: 850 }), 1);

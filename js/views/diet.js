@@ -2,7 +2,7 @@
 import { store, commit, render, esc, toast, go, today, fmtDate, aiFold, foldOpen } from '../store.js';
 import { uid } from '../db.js';
 import { FOODS, foodFromRow } from '../foods.js';
-import { renameStock, nutritionTargets, mealMenus, mealAt, mealProtein, mealsOn, dayTotals, waterTarget, waterOn, vitaminOn, vitaminStreak, foodWaterOn, estWater, mealWater, mealEff, isSoup, brothFields, workedOn, frequentFoods, eatenFoods, aiShownOn, changeStock, undoNote, swapText, expDays, expiringSoon, editMeal, removeMeal, scaleMealStock, mealUses, remakeMeal } from '../nutrition.js';
+import { renameStock, nutritionTargets, mealMenus, mealAt, mealProtein, mealsOn, dayTotals, waterTarget, waterOn, vitaminOn, vitaminStreak, foodWaterOn, estWater, mealWater, mealNut, isSoup, brothFields, workedOn, frequentFoods, eatenFoods, aiShownOn, changeStock, undoNote, swapText, expDays, expiringSoon, editMeal, removeMeal, scaleMealStock, mealUses, remakeMeal } from '../nutrition.js';
 import { sendAiRequest, syncOn, sync, runAiNow, aiRun } from '../sync.js';
 import { resize } from '../photos.js';
 import { geminiKeys } from '../aiplan.js';
@@ -62,7 +62,7 @@ export function dietView() {
       <div class="row"><h3>${slot} ${ms.length ? `<span class="muted small">${t.kcal}kcal</span>` : ''}</h3>
         <button class="chip" data-act="dietOpenAdd" data-slot="${slot}">+ 추가</button></div>
       ${ms.length && tg ? `<div class="bar mbar"><i style="width:${Math.min(100, (t.kcal / tg.kcal) * 100)}%"></i></div>` : ''}
-      ${ms.map((m) => `<div class="food-row ${ui.edit === m.id ? 'open' : ''}"><button class="food-main" data-act="dietEdit" data-id="${m.id}" aria-expanded="${ui.edit === m.id}"><span class="pk-name">${esc(m.name)}${m.qty !== 1 ? ` <span class="muted">× ${m.qty}</span>` : ''}${m.unk?.length ? ' <span class="tag">영양 모름</span>' : m.est ? ' <span class="tag">추정</span>' : ''}${mealSuspect(m, store.state.myIngr) ? ' <span class="tag warn">재분석 추천</span>' : ''}</span><span class="pk-nut">${Math.round(m.kcal * mealEff(m))}kcal</span>${m.serving ? `<span class="pk-sub">${esc(m.serving)}</span>` : ''}</button>
+      ${ms.map((m) => `<div class="food-row ${ui.edit === m.id ? 'open' : ''}"><button class="food-main" data-act="dietEdit" data-id="${m.id}" aria-expanded="${ui.edit === m.id}"><span class="pk-name">${esc(m.name)}${m.qty !== 1 ? ` <span class="muted">× ${m.qty}</span>` : ''}${m.unk?.length ? ' <span class="tag">영양 모름</span>' : m.est ? ' <span class="tag">추정</span>' : ''}${mealSuspect(m, store.state.myIngr) ? ' <span class="tag warn">재분석 추천</span>' : ''}</span><span class="pk-nut">${Math.round(mealNut(m).kcal)}kcal</span>${m.serving ? `<span class="pk-sub">${esc(m.serving)}</span>` : ''}</button>
         <span class="qty"><button class="icon" data-act="dietQty" data-id="${m.id}" data-d="-0.5" aria-label="줄이기">−</button><button class="icon" data-act="dietQty" data-id="${m.id}" data-d="0.5" aria-label="늘리기">+</button><button class="icon" data-act="dietRm" data-id="${m.id}" aria-label="삭제">✕</button></span></div>${ui.edit === m.id ? mealEditor(m) : ''}`).join('')}
     </section>`; }).join('')}
     ${aiResults()}
@@ -81,7 +81,7 @@ function mealEditor(m) {
     <div class="row2"><label>양 <input name="serving" value="${esc(m.serving ?? '')}" placeholder="예: 1그릇, 200g"></label><label>수량 × <input name="qty" inputmode="decimal" value="${m.qty ?? 1}"></label></div>
     <p class="small muted label">1인분(×1) 기준 · kcal / 단백질 / 탄수 / 지방 g</p>
     <div class="grid4"><input name="kcal" inputmode="decimal" value="${v(m.kcal)}" placeholder="kcal" aria-label="kcal"><input name="p" inputmode="decimal" value="${v(m.p)}" placeholder="단백질" aria-label="단백질 g"><input name="c" inputmode="decimal" value="${v(m.c)}" placeholder="탄수" aria-label="탄수화물 g"><input name="f" inputmode="decimal" value="${v(m.f)}" placeholder="지방" aria-label="지방 g"></div>
-    ${isSoup(m) ? `<p class="small muted label">국물 얼마나 먹었어? (국물 몫만 줄어)</p>
+    ${isSoup(m) ? `<p class="small muted label">국물 얼마나 먹었어? (지방·kcal·물만 줄어)</p>
     <div class="chips">${BROTH.map(([l, x]) => `<label class="chipbox"><input type="radio" name="brothEaten" value="${x}" ${Math.abs((m.brothEaten ?? 1) - x) < 0.05 ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>` : ''}
     <div class="row2"><button type="button" class="ghost" data-act="dietEdit" data-id="${m.id}">닫기</button><button class="primary">저장</button></div>
     ${redoBox(m)}
@@ -130,7 +130,7 @@ const UNITS = ['개', 'g', 'kg', '팩', '봉', 'ml', 'L', '장', '줌'];
 const fmtQ = (x) => (x.qty ? `${Math.round(x.qty * 100) / 100}${x.unit}` : '');
 // 반영 내역은 지금 기록 기준 (옮기거나 고친 값 그대로, 지운 건 빠짐)
 const noteMeals = (d) => d.meals.map((id) => (store.state.meals ?? []).find((m) => m.id === id)).filter(Boolean)
-  .map((m) => `${esc(m.name)} ${Math.round(m.kcal * mealEff(m))}kcal(${m.slot}${m.date !== day() ? ` ${m.date.slice(5)}` : ''})`).join(', ');
+  .map((m) => `${esc(m.name)} ${Math.round(mealNut(m).kcal)}kcal(${m.slot}${m.date !== day() ? ` ${m.date.slice(5)}` : ''})`).join(', ');
 // ✕로 못 돌려놓는 재고 변화 (장본 것 +, 여러 음식이 같이 깎은 것): 이게 남았을 때만 되돌리기 링크
 const undoLeft = (r) => { const d = r.done ?? { pantry: [], meals: [] }; const one = d.meals.length === 1 && r.from !== 'pantry'; return d.pantry.filter((x) => !(one && x.qty < 0)); };
 const noteShown = (only) => dayReqs('note').filter((r) => !r.seen && only(r));
