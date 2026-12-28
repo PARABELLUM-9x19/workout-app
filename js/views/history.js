@@ -74,7 +74,7 @@ export function historyView() {
   const dayMeals = shownDay ? (s.meals ?? []).filter((m) => m.date === `${view.y}-${pad2(view.m + 1)}-${pad2(shownDay)}`) : [];
   const routineName = (id, wo) => (id === 'mini' ? '5분 미니' : id === 'interval' ? '인터벌' : id === 'cardio' ? wo.cardio.sport : s.routines.find((r) => r.id === id)?.name);
   const streak = weekStreak(s);
-  return `<h1 class="hello">기록</h1>
+  return `<div class="subhead"><button class="icon" data-act="meBack" aria-label="뒤로"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h1 class="hello">기록</h1></div>
     <section class="card">
       <div class="row"><button class="icon" data-act="month" data-d="-1" aria-label="이전 달"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
         <h3>${view.y}년 ${view.m + 1}월 · ${inMonth.length}회</h3>

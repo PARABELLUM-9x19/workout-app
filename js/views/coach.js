@@ -176,7 +176,7 @@ const QUICK = ['이번 주 운동 어땠어?', '다음 운동 뭐 하면 좋아?
 
 export function coachView() {
   if (!apiKey()) {
-    return `<h1 class="hello">AI 코치</h1>
+    return `<div class="subhead"><button class="icon" data-act="meBack" aria-label="뒤로"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h1 class="hello">AI 코치</h1></div>
       <section class="card"><p>내 기록을 보고 운동이랑 루틴을 추천해주는 코치야. Claude API 키가 한 번 필요해.</p>
       <ol class="small muted steps"><li><a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a>에 가입하고 크레딧 충전 (claude.ai 구독이랑 별개)</li>
       <li>API Keys에서 키 만들기 → 복사</li><li>아래에 붙여넣기</li></ol>
@@ -184,7 +184,7 @@ export function coachView() {
       <button class="primary big">저장</button></form>
       <p class="muted small">키는 이 폰에만 저장되고 백업 파일에도 안 들어가. 질문 한 번에 대략 몇십 원 정도 들어.</p></section>`;
   }
-  return `<div class="row"><h1 class="hello">AI 코치</h1><span class="tools">
+  return `<div class="row"><div class="subhead"><button class="icon" data-act="meBack" aria-label="뒤로"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h1 class="hello">AI 코치</h1></div><span class="tools">
       <button class="icon" data-act="coachNew" aria-label="새 대화">↺</button>
       <button class="icon" data-act="coachForget" aria-label="키 지우기">키 삭제</button></span></div>
     ${chat.messages.length ? '' : '<p class="muted">내 기록을 다 보고 답해줘. 아래에서 골라도 되고 직접 물어봐도 돼.</p>'}
