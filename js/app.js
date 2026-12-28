@@ -3,7 +3,7 @@ import { store, setRender, setAfterCommit, toast, foldOpen, refresh, commit, tod
 import { sync, scheduleSync } from './sync.js';
 import { KEY, load } from './db.js';
 import { rotate } from './rotate.js';
-import { switchToPpl } from './ppl.js';
+import { switchToPpl, dedupePpl } from './ppl.js';
 import { claim, check, setOnLost } from './single.js';
 import { writeRemindMeta } from './remind.js';
 import { scheduleDaily, scheduleNudges, checkApkUpdate } from './native.js';
@@ -48,7 +48,7 @@ function render() {
   } else jump.mark('skip');
   drawn = location.hash;
   document.body.dataset.route = route;
-  const tab = tabOf[route] ?? route;
+  const tab = location.hash === '#me/fridge' ? 'diet' : tabOf[route] ?? route; // 식재료 설정은 식단에서 들어감
   document.body.dataset.tab = tab;
   document.querySelectorAll('nav a').forEach((a) => a.classList.toggle('on', a.hash === `#${tab}`));
   afterRender();
@@ -123,7 +123,7 @@ $away.querySelector('button').addEventListener('click', () => {
   render(); sync();
 });
 // 4주마다 고립 종목 교체 (열 때, 다시 볼 때)
-const rotateNow = () => { const sw = switchToPpl(store.state); if (sw) toast('운동을 3분할 순환(밀기→당기기→하체)으로 바꿨어'); return (rotate(store.state, today()) || sw) && commit(); };
+const rotateNow = () => { const sw = switchToPpl(store.state); if (sw) toast('운동을 3분할 순환(밀기→당기기→하체)으로 바꿨어'); const dd = dedupePpl(store.state); return (rotate(store.state, today()) || sw || dd) && commit(); };
 render();
 if (restoreY) requestAnimationFrame(() => window.scrollTo(0, restoreY));
 rotateNow();

@@ -13,7 +13,7 @@ export function routinesView() {
   const s = store.state;
   const days = s.settings.days;
   const vol = planVolume(s, s.routines, days);
-  return `<h1 class="hello">루틴</h1>
+  return `<div class="subhead"><button class="icon" data-act="meBack" aria-label="뒤로"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h1 class="hello">루틴</h1></div>
     ${s.routines.length ? `<section class="card"><h3>주 ${days}회 돌리면 근육별 주간 세트</h3>
       <p class="muted small">루틴 ${s.routines.length}개를 번갈아 할 때 예상치. 보조로 쓰이는 근육은 반 세트로 셈 (벤치프레스 → 삼두·전면어깨 0.5)</p>
       ${MUSCLES.filter((m) => vol[m]).map((m) => { const z = volumeZone(vol[m]); return `<div class="kv"><span>${m}</span>${bar((vol[m] / 20) * 100, z.cls)}<span class="small">${vol[m]} ${z.label}</span></div>`; }).join('')}

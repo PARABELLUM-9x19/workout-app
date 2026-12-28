@@ -642,6 +642,12 @@ function shopPut(w, name) {
 const unitPick = (cur, name = 'unit') => `<select name="${name}">${[...new Set([...(cur ? [cur] : []), ...UNITS])].map((u) => `<option ${u === cur ? 'selected' : ''}>${u}</option>`).join('')}</select>`;
 // 장보기 목록 (나 탭에서 바로): 안 산 것 보고 ✕로 빼고, 가진 재료 칩·이름으로 바로 넣기. 마트 가면 장보기 모드로
 let shopFrom = null;
+// 식재료·레시피 ✕: 들어온 화면으로 (나 탭에서 왔으면 나 탭). 하위 화면에서 돌아온 건 기억 안 바꿈
+const closeTo = {};
+window.addEventListener('hashchange', (e) => {
+  const to = location.hash, o = new URL(e.oldURL).hash;
+  if ((to === '#pantry' && !['#recipes', '#me/fridge', '#build'].includes(o)) || (to === '#recipes' && o !== '#build')) closeTo[to] = o;
+});
 window.addEventListener('hashchange', (e) => { if (location.hash === '#shop/list') shopFrom = new URL(e.oldURL).hash || null; });
 export function shopView(step) {
   const left = shopLeft(store.state.shop), got = left.filter((x) => x.got), todo = left.filter((x) => !x.got);
@@ -989,7 +995,7 @@ export const dietActions = {
   noteClose() { if (ui.swap) closeSwap(); else if (ui.link) closeLinkSheet(); else if (stockSheet || groupSheet) closeStock(); else { const box = document.getElementById('sheet'); box.hidden = true; box.innerHTML = ''; document.body.classList.remove('sheet-on'); } },
   dietDay({ d }) { const n = shift(day(), Number(d)); ui.day = n >= today() ? null : n; render(); },
   dietOpenAdd({ slot }) { ui.q = ''; go(`#dietadd/${encodeURIComponent(slot)}`); },
-  dietBack() { ui.q = ''; ui.talk = false; go('#diet'); },
+  dietBack() { ui.q = ''; ui.talk = false; go(closeTo[location.hash] || '#diet'); },
   dietQ(_, el) { ui.q = el.value; document.getElementById('dietList').innerHTML = results(); },
   dietAdd(_, el) { addMeal(JSON.parse(el.dataset.food)); },
   dietQty({ id, d }) {

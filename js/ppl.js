@@ -17,6 +17,20 @@ export function switchToPpl(state) {
   return true;
 }
 
+// 기기 두 곳에서 각자 3분할로 바꾼 뒤 동기화하면 밀기·당기기·하체가 2벌이 됨 → 이름별 하나만 남김.
+// 어느 기기에서 돌려도 같은 게 남게 id가 가장 작은 것. 지운 쪽으로 한 운동 기록은 남긴 루틴에 연결. 바꿨으면 true
+export function dedupePpl(state) {
+  const to = new Map();
+  for (const name of PPL) {
+    const [keep, ...rest] = (state.routines ?? []).filter((r) => !r.gym && r.name === name).sort((a, b) => a.id.localeCompare(b.id));
+    for (const r of rest) to.set(r.id, keep.id);
+  }
+  if (!to.size || !state.settings.pplV) return false;
+  state.routines = state.routines.filter((r) => !to.has(r.id));
+  for (const w of state.workouts ?? []) if (to.has(w.routineId)) w.routineId = to.get(w.routineId);
+  return true;
+}
+
 // 마지막으로 제대로 한 3분할 루틴 다음 차례 (한 적 없으면 밀기)
 export function nextPpl(state, mine) {
   const byName = PPL.map((n) => mine.find((r) => r.name === n));

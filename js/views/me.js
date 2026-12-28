@@ -88,10 +88,10 @@ const row = (href, ic, title, sub, cls = '') => `<a class="lrow" href="${href}">
 
 const PAGES = { body: ['신체 기록', bodyPage], photo: ['눈바디', photoPage], db: ['내 덤벨', dbPage], settings: ['운동 설정', settingsPage], fridge: ['식재료 설정', fridgePage], alarm: ['알림·소리', alarmPage], sync: ['자동 동기화', () => syncCard() + geminiCard()], backup: ['백업', backupPage], past: ['과거 기록', pastPage] };
 
-// 하위 화면 뒤로: 나 탭에서 들어왔으면 history.back (폰 뒤로가기와 같은 흐름), 바로 열었으면 나 탭으로 바꿔치기
+// 하위 화면 뒤로: 나·운동 탭에서 들어왔으면 history.back (폰 뒤로가기와 같은 흐름), 바로 열었으면 나 탭으로 바꿔치기
 let fromMe = false;
 let fromPantry = false;
-window.addEventListener('hashchange', (e) => { const o = new URL(e.oldURL).hash; fromMe = o === '#me'; fromPantry = o === '#pantry'; });
+window.addEventListener('hashchange', (e) => { const o = new URL(e.oldURL).hash; fromMe = o === '#me' || o === '#today' || o === ''; fromPantry = o === '#pantry'; });
 
 export function meView(sub) {
   const page = PAGES[sub];
