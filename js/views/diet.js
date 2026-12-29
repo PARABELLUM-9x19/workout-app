@@ -188,7 +188,6 @@ function waterCard(d) {
 
 function vitaminCard(d) {
   const s = store.state, on = vitaminOn(s, d), st = vitaminStreak(s, d);
-  if (!on && d === today() && new Date().getHours() < 18) return ''; // 저녁부터만 물어봄
   const dots = Array.from({ length: 7 }, (_, i) => { const x = shift(d, i - 6); return `<i class="${vitaminOn(s, x) ? 'on' : ''}" title="${x}"></i>`; }).join('');
   return `<section class="card vit"><div class="vit-info"><span class="small muted">비타민</span><span class="vit-dots" aria-label="최근 7일">${dots}</span><span class="small muted">${st ? `연속 ${st}일` : '아직 연속 없음'}</span></div>
     <button class="${on ? 'tint done' : 'tint'}" data-act="vitamin" aria-pressed="${on}">${on ? '먹었어 ✓' : '먹었어?'}</button></section>`;
